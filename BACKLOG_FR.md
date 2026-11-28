@@ -4,7 +4,7 @@
 
 Ce qui est prévu ou en attente, trié par gravité. Chaque ligne est un point du backlog du mainteneur ; son identifiant ne change jamais (les numéros absents sont des points déjà traités : voir le [journal des modifications](CHANGELOG_FR.md)). **Prévu** donne la version visée, ou `pending` quand aucune n'est fixée.
 
-Dernière mise à jour : 27 novembre 2026.
+Dernière mise à jour : 28 novembre 2026.
 
 ## Gravité
 
@@ -22,21 +22,18 @@ Dernière mise à jour : 27 novembre 2026.
 
 | Gravité | ID | Description | Prévu |
 |---|---|---|---|
-| 🟡 BASSE | B-053 | Aligner « plafond / ceiling » de l'aide et des écrans sur « seuil de rétention ». | 0.44.0 |
-| 🟡 BASSE | B-054 | Garde contre le mktemp par test et contre les comptes de l'hôte dans les tests d'écran. | 0.44.0 |
-| 🟡 BASSE | B-057 | README : le lien des périmètres d'équipe dit « qui peut faire quoi », plus que ce que font les périmètres. | 0.44.0 |
+| 🟡 BASSE | B-056 | Parité des langues : DISTRO_MATRIX.md et SNAPSHOT.md n'ont pas encore de version française. | 0.45.0 |
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
-| 🟡 BASSE | B-056 | Parité des langues : DISTRO_MATRIX.md et SNAPSHOT.md n'ont pas encore de version française. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | B-050 | Plafond réglable des journaux avec rotation chaînée (la partie rapports est publiée en 0.43.0). | 0.44.0 |
-| 🟢 ÉVOLUTION | B-051 | Basculer d'un assistant à l'autre par raccourci (touches de fonction). | 0.44.0 |
-| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : collecte privilégiée minimale, tout le reste sous le compte de l'appelant, périmètres appliqués par Linux ; étapes 0 et 1 en 0.44.0, la suite après. | 0.44.0 |
+| 🟢 ÉVOLUTION | B-045 | Courriels au maître pour les actions hors périmètre (socle publié en 0.43.0) ; attend l'étape 3 de B-055. | 0.45.0 |
+| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0, reste l'équivalent rpm. | 0.45.0 |
+| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.45.0 |
+| 🟢 ÉVOLUTION | B-048 | Écran d'édition des fichiers de configuration (SSH puis Samba), avec validation et copies. | 0.45.0 |
+| 🟢 ÉVOLUTION | B-049 | Passation du rôle de maître, puis co-maîtres ; attend l'étape 3 de B-055. | 0.45.0 |
+| 🟢 ÉVOLUTION | B-050 | Supprimer les archives des journaux : action du maître, qu'il peut déléguer à un ou plusieurs comptes, tracée (plafond et rotation chaînée publiés en 0.44.0, rapports en 0.43.0). | 0.45.0 |
 | 🟢 ÉVOLUTION | B-052 | Blocs-notes d'équipe dans --manage-team : un ouvert à tous, un par compte, droits de lecture et d'écriture de chacun vers les autres posés par des ACL Linux. | 0.45.0 |
-| 🟢 ÉVOLUTION | B-045 | Courriels au maître pour les actions hors périmètre (socle publié en 0.43.0) ; attend l'étape 3 de B-055. | pending |
-| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0, reste l'équivalent rpm. | pending |
-| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | pending |
-| 🟢 ÉVOLUTION | B-048 | Écran d'édition des fichiers de configuration (SSH puis Samba), avec validation et copies. | pending |
-| 🟢 ÉVOLUTION | B-049 | Passation du rôle de maître, puis co-maîtres ; attend l'étape 3 de B-055. | pending |
+| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : collecte privilégiée minimale, tout le reste sous le compte de l'appelant, périmètres appliqués par Linux ; étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0, étape 4 ensuite. | 0.45.0 |
+| 🟢 ÉVOLUTION | B-058 | --bob-tui sans root : sur un écran qui demande root, la touche r relance tout le menu avec sudo (le mot de passe est demandé par sudo, jamais vu par BOB). | 0.45.0 |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
@@ -45,8 +42,8 @@ Annexe ci-dessous : [B-055](#annexe--b-055).
 
 ## Annexe — B-055
 
-**État (27 novembre 2026, 0.44.0) : les étapes 0 et 1 ci-dessous sont faites et mesurées en
-0.44.0 ; les étapes 2 à 4 n'ont pas encore de version.** Les points de « Ce que montre le code »
+**État (28 novembre 2026) : les étapes 0 et 1 ci-dessous sont faites et mesurées, publiées en
+0.44.0 ; les étapes 2 et 3 sont prévues en 0.45.0, l'étape 4 n'a pas encore de version.** Les points de « Ce que montre le code »
 décrivent la 0.44.0, d'après la lecture de son code, ceux des greffons mesurés ; tant que la
 conception ne change pas davantage, tenez-les pour vrais.
 

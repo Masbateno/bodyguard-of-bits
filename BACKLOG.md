@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-11-27.
+Last updated: 2026-11-28.
 
 ## Severity
 
@@ -22,21 +22,18 @@ Last updated: 2026-11-27.
 
 | Severity | ID | Description | Planned |
 |---|---|---|---|
-| 🟡 LOW | B-053 | Align the help's and screens' "ceiling" with the changelog's "retention threshold". | 0.44.0 |
-| 🟡 LOW | B-054 | A guard against a per-test mktemp and against the host's accounts in screen tests. | 0.44.0 |
-| 🟡 LOW | B-057 | README: the team-perimeters link says "who may do what", more than perimeters do. | 0.44.0 |
+| 🟡 LOW | B-056 | Language parity: DISTRO_MATRIX.md and SNAPSHOT.md have no French version yet. | 0.45.0 |
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
-| 🟡 LOW | B-056 | Language parity: DISTRO_MATRIX.md and SNAPSHOT.md have no French version yet. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-050 | A settable size ceiling for the journals, with chained rotation (the reports' part shipped in 0.43.0). | 0.44.0 |
-| 🟢 ENHANCEMENT | B-051 | Switch from one wizard to another with a shortcut (function keys). | 0.44.0 |
-| 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: a minimal privileged collection, everything else as the calling user, perimeters enforced by Linux; steps 0 and 1 in 0.44.0, the rest later. | 0.44.0 |
+| 🟢 ENHANCEMENT | B-045 | Mail the master about actions outside a perimeter (base shipped in 0.43.0); waits for B-055 step 3. | 0.45.0 |
+| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0, the rpm equivalent remains. | 0.45.0 |
+| 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.45.0 |
+| 🟢 ENHANCEMENT | B-048 | A screen to edit configuration files (SSH, then Samba), with validation and copies. | 0.45.0 |
+| 🟢 ENHANCEMENT | B-049 | Hand over the master role, then co-masters; waits for B-055 step 3. | 0.45.0 |
+| 🟢 ENHANCEMENT | B-050 | Deleting journal archives: the master's action, which they may delegate to one or more accounts, recorded (ceiling and chained rotation shipped in 0.44.0, reports in 0.43.0). | 0.45.0 |
 | 🟢 ENHANCEMENT | B-052 | Team notepads in --manage-team: one open to all, one per account, each account's read and write rights towards the others set by Linux ACLs. | 0.45.0 |
-| 🟢 ENHANCEMENT | B-045 | Mail the master about actions outside a perimeter (base shipped in 0.43.0); waits for B-055 step 3. | pending |
-| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0, the rpm equivalent remains. | pending |
-| 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | pending |
-| 🟢 ENHANCEMENT | B-048 | A screen to edit configuration files (SSH, then Samba), with validation and copies. | pending |
-| 🟢 ENHANCEMENT | B-049 | Hand over the master role, then co-masters; waits for B-055 step 3. | pending |
+| 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: a minimal privileged collection, everything else as the calling user, perimeters enforced by Linux; steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0, step 4 later. | 0.45.0 |
+| 🟢 ENHANCEMENT | B-058 | --bob-tui without root: on a screen that needs root, the r key relaunches the whole menu with sudo (the password is asked by sudo, never seen by BOB). | 0.45.0 |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.
@@ -45,8 +42,8 @@ Annex below: [B-055](#annex--b-055).
 
 ## Annex — B-055
 
-**Status (27 November 2026, 0.44.0): steps 0 and 1 below are done and measured in 0.44.0;
-steps 2 to 4 have no version yet.** The points under "What the code shows" describe 0.44.0, from
+**Status (28 November 2026): steps 0 and 1 below are done and measured, shipped in 0.44.0;
+steps 2 and 3 are planned for 0.45.0, step 4 has no version yet.** The points under "What the code shows" describe 0.44.0, from
 reading its code, the plugin points measured; until the design changes further, treat them as
 true.
 
