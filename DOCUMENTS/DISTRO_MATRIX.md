@@ -1,3 +1,5 @@
+*[Lire en français](DISTRO_MATRIX_FR.md)*
+
 # BOB — Distribution particularities matrix
 
 A field-tested catalogue of the distribution quirks that matter to BOB's checks:

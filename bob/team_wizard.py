@@ -49,6 +49,36 @@ def _command(t, args: "list[str]") -> None:
         print("  ✖ " + t(f"team.err.{exc.key}", **exc.vars))
 
 
+def _mail_from_book(t) -> None:
+    """v0.45.0 (B-045, asked by the user, 29 November 2026) — the master's
+    address from their address book, the one of --manage-cron; another one
+    typed is added to it."""
+    from bob.config import EmailStore
+    store = EmailStore.load()
+    other, none = t("team_wizard.mail_other"), t("team_wizard.mail_none")
+    print("  " + t("team_tui.mail_pick_hint", path=str(store._path)))
+    for choice in _pick(t, store.all() + [other, none], "team_wizard.pick_mail")[:1]:
+        if choice == none:
+            _command(t, ["mail", "off"])
+            continue
+        address = choice
+        if choice == other:
+            address = _ask(t, "team_tui.mail_pick_new_prompt")
+            if not address:
+                continue
+            if not team.valid_address(address):
+                print("  ✖ " + t("team.err.bad_address", address=address))
+                continue
+            try:
+                store.add(address)
+                print("  ✔ " + t("team_tui.mail_pick_added", address=address))
+            except (ValueError, OSError) as exc:
+                print("  ✖ " + t("team_tui.mail_pick_not_added", address=address,
+                                 reason=getattr(exc, "strerror", None) or str(exc)))
+                continue
+        _command(t, ["mail", address])
+
+
 def _members(t) -> "list[str]":
     decl = team.load()
     return sorted(decl.members) if decl else []
@@ -101,7 +131,12 @@ def run(t) -> int:
         options = [("show", "team_wizard.opt.show")]
         options += [("init", "team_wizard.opt.init")] if decl is None else [
             ("grant", "team_wizard.opt.grant"), ("revoke", "team_wizard.opt.revoke"),
-            ("remove", "team_wizard.opt.remove")]
+            ("remove", "team_wizard.opt.remove"),
+            # v0.45.0 (B-049, B-045) — the masters and their mail.
+            ("master_add", "team_wizard.opt.master_add"), ("master_remove", "team_wizard.opt.master_remove"),
+            ("handover", "team_wizard.opt.handover"), ("mail", "team_wizard.opt.mail"),
+            ("mail_when", "team_wizard.opt.mail_when"), ("mail_at", "team_wizard.opt.mail_at"),
+            ("mail_test", "team_wizard.opt.mail_test")]
         options += [("journals", "team_wizard.opt.journals")]
         for i, (_op, key) in enumerate(options, 1):
             print(f"    {i}  {t(key)}")
@@ -136,4 +171,32 @@ def run(t) -> int:
                     _command(t, ["remove", account])
         elif op == "journals":
             _journals_menu(t)
+        elif op in ("master_add", "handover"):
+            account = _ask_account(t, decl, "revoke")        # the members, or a name
+            if account:
+                _command(t, ["master", "add", account] if op == "master_add" else ["handover", account])
+        elif op == "master_remove":
+            for account in _pick(t, team.masters(decl), "team_wizard.pick_master")[:1]:
+                _command(t, ["master", "remove", account])
+        elif op == "mail":
+            _mail_from_book(t)
+        elif op == "mail_test":
+            # v0.45.0 (asked by the user, 29 November 2026) — a test message to
+            # your own address, as the masters' mail goes (root, sendmail).
+            me = team._actor()
+            address = decl.mail.get(me or "") if decl else None
+            if not address:
+                print("  ℹ " + t("team_tui.mail_test_none", account=me or "—"))
+            elif team.gate("config", "test_email", t):
+                from bob import mail_probe, team_mail
+                ok, said = mail_probe.send_test(address, t, "masters", account=me or "",
+                                                offline=team_mail.OFFLINE)
+                print(("  ✔ " if ok else "  ✖ ") + said)
+        elif op == "mail_when":
+            for when in _pick(t, list(team.MAIL_WHEN), "team_wizard.pick_mail_when")[:1]:
+                _command(t, ["mail-when", when])
+        elif op == "mail_at":
+            at = _ask(t, "team_tui.mail_at_prompt")
+            if at:
+                _command(t, ["mail-at", at])
         sys.stdout.flush()

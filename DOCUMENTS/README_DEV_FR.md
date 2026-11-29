@@ -37,7 +37,7 @@ Cette séparation permet de tester toute la logique métier en instanciant direc
 
 | Module | Rôle |
 |---|---|
-| `__main__.py` | Orchestrateur — parsing des arguments, collecte des snapshots, appelle `run_checks()`, affiche le résumé (~1249 lignes) |
+| `__main__.py` | Orchestrateur — parsing des arguments, collecte des snapshots, appelle `run_checks()`, affiche le résumé (~1299 lignes) |
 | `runner.py` | Moteur d'exécution de l'audit — `run_checks()` avec closure `_sec` (57 sections filtrables + 10 always-on), `_section_enabled()` (~1362 lignes) |
 | `cli.py` | Parsing des arguments — retourne un `AuditConfig` dataclass |
 | `config.py` | Configuration utilisateur — `UserConfig` (`~/.config/bob/config.conf`), `EmailStore` |
@@ -376,8 +376,8 @@ README.md / README_FR.md           # Documentation utilisateur (EN/FR)
 CHANGELOG.md / CHANGELOG_FR.md     # Tableau des versions (EN/FR)
 SECURITY.md / SECURITY_FR.md       # Modèle de menace et divulgation des vulnérabilités (EN/FR)
 DOCUMENTS/                         # README_TECH, README_DEV (ce fichier), TUTORIAL, AUTOMATION, TESTING,
-                                   #   CHANGELOG_FULL, CONVENTIONS, DOCTRINE, RASPBERRY_PI (EN et FR),
-                                   #   SNAPSHOT et DISTRO_MATRIX (EN seulement)
+                                   #   CHANGELOG_FULL, CONVENTIONS, DOCTRINE, RASPBERRY_PI, CI, FIX_JOURNAL,
+                                   #   DISTRO_MATRIX (EN et FR) ; SNAPSHOT (EN seulement : carte de travail du code)
 man/                               # bob.1, bob.conf.5, bob-profile.5
 debian/ · packaging/rpm/           # Paquet source Debian · spec RPM
 scripts/                           # mutate.py (banc de mutations), lint_locales.py, regen_loc.py, gen_cis_benchmarks.py
@@ -548,8 +548,8 @@ print(f'Same order: {en == fr}')
 
 Résultat attendu — les deux fichiers ont les mêmes clés **dans le même ordre** :
 ```
-EN keys: 3775
-FR keys: 3775
+EN keys: 4221
+FR keys: 4221
 Missing in FR: none
 Same order: True
 ```
@@ -566,7 +566,7 @@ cp bob/locales/en.json bob/locales/de.json
 
 ### 2. Traduire toutes les valeurs
 
-Le fichier contient exactement 3775 clés organisées en sections (vérifié par le test de stricte parité `bob/locales/en.json` vs `fr.json`). Traduire toutes les valeurs en conservant les placeholders `{variable}` intacts.
+Le fichier contient exactement 4221 clés organisées en sections (vérifié par le test de stricte parité `bob/locales/en.json` vs `fr.json`). Traduire toutes les valeurs en conservant les placeholders `{variable}` intacts.
 
 Exemple :
 ```json

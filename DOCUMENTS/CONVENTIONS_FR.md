@@ -276,13 +276,15 @@ l'équipe de `--manage-team`, l'accueil et la liste des dossiers de
 journaux, les sélecteurs de `--explain` et les listes de `--manage-cron` le
 faisaient. *Gardé :* les quatre corrigés.
 
-**F2 à F5 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
-par l'user le 23 novembre 2026). F2 `--manage-logs`, F3 `--manage-cron`, F4
-`--manage-team`, F5 `--explain`, depuis l'écran d'accueil de chacun d'eux —
+**F2 à F6 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
+par l'user le 23 novembre 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
+`--manage-logs`, F5 `--manage-config`, F6 `--explain` — l'ordre du menu, les
+touches le suivent (0.45.0, décidé par l'user le 29 novembre 2026 ; en 0.44.0 F2
+était `--manage-logs` et F4 `--manage-team`), depuis l'écran d'accueil de chacun d'eux —
 **et de là seulement** (l'user, le 27 novembre 2026, le même jour : ni depuis
 les écrans sous un écran d'accueil, ni depuis une saisie en cours). Basculer
 remplace l'assistant. Les touches sont annoncées sur les écrans d'accueil
-(« F2-F5 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
+(« F2-F6 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
 et n'agissent que là où elles sont annoncées. Un assistant
 que la session ne peut pas ouvrir (`--manage-logs` et `--manage-cron` exigent
 root, comme leurs commandes ; les rapports avant un premier audit) est dit sur
@@ -297,7 +299,7 @@ saisies de texte, où elles ne font rien.
 l'ouvre** (v0.44.0, demandé par l'user le 27 novembre 2026 — une exception à
 « Échap remonte d'une étape », décidée en connaissance de cause et écrite ici).
 Le menu liste les quatre assistants avec leurs touches : les flèches et Entrée,
-un chiffre, ou F2-F5 en ouvrent un ; l'assistant qu'on vient de quitter est
+un chiffre, ou F2-F6 en ouvrent un ; l'assistant qu'on vient de quitter est
 marqué et sélectionné. Certains préfèrent les touches de fonction, d'autres les
 flèches, Entrée et Échap seulement : avec ce menu, les deux circulent librement
 entre tous les assistants. Ctrl+G l'ouvre de partout ; **Échap sur l'écran
@@ -306,10 +308,67 @@ dont l'assistant a été ouvert** (directement par sa commande, ou depuis le
 menu). `q` sur un écran d'accueil quitte toujours BOB, et `q` dans le menu aussi ;
 là, Échap ne fait rien (il ne ferait que répéter `q`). Sous un écran d'accueil, Échap remonte d'une étape comme
 toujours. Le menu s'ouvre sans root ; les rapports et les audits programmés le
-demandent toujours, dit sur un écran à part. *Gardé :* Échap lève le menu sur
+demandent toujours, dit sur un écran à part. **Sur cet écran, `r` relance tout
+le menu en root** (v0.45.0, B-058, demandé par l'user le 28 novembre 2026 —
+**une exception à « dit, jamais exécuté », décidée en connaissance de cause et
+écrite ici**) : BOB suspend son écran et lance `sudo bob --bob-tui=ÉCRAN` (ou
+doas) dans le terminal, commande écrite en entier sur l'écran avant qu'on appuie
+sur la touche, ouverte sur l'assistant demandé. `bob` est nommé, pas le chemin de
+la copie en cours (root lance ce que son propre PATH trouve ; la copie du compte
+appelant pourrait être modifiée par ce compte). sudo demande le mot de passe ;
+BOB ne lit ni ne transmet rien. Quitter ce menu ferme aussi le premier (un seul
+`q`) ; une commande qui se termine autrement est dite sur le même écran, avec son
+code et la dernière ligne qu'elle a écrite. Ni sudo ni doas sur l'hôte, ou déjà
+root : la touche n'est pas proposée.
+
+**Les blocs-notes de l'équipe : BOB pose lui-même leurs ACL** (v0.45.0, B-052,
+décidé par l'user le 27 novembre 2026 — **une exception à « comptes et sudoers
+dits, jamais exécutés », décidée en connaissance de cause et écrite ici**). Ce
+sont les fichiers de BOB (`/var/lib/bob/notepads`), et une ACL se défait comme
+elle se pose : BOB montre ce qu'il va faire (l'équivalent `setfacl`), demande, la
+pose, la relit, et l'écrit au journal d'équipe. Le noyau applique les droits ;
+BOB ne décide jamais qui lit quoi. L'édition passe par sudo (le journal est à
+root) mais l'éditeur et la réécriture tournent sous le compte appelant, jamais en
+root. Les comptes et les sudoers restent dits, jamais exécutés. *Gardé :* Échap lève le menu sur
 les écrans d'accueil seulement, annoncé « Esc menu BOB » ; le menu touche par
 touche ; la liste cron (qui lit ses touches brutes) ; l'option, et son repli
 texte sans terminal.
+
+**`h`, l'aide de l'écran où on la demande** (v0.45.0, B-059, demandé par
+l'user le 29 novembre 2026). Chaque écran d'assistant, d'accueil ou en
+dessous, annonce `h aide` : un écran de texte, dans les deux langues, qui dit
+à quoi sert cet écran, ce que fait chacune de ses touches, et le contexte qui
+manque à un nouveau venu (l'exemple de l'user : l'attribut d'équipe `note`
+concerne les notes sur les rapports d'audit, pas les blocs-notes — son libellé
+le dit aussi). Échap revient à l'écran tel qu'il était. L'historique des
+rapports d'un hôte, sur `h` jusque-là, passe sur `i`. Pas d'aide dans un champ
+en cours de saisie ni sur une question o/n : chaque touche imprimable y est
+tapée. Une aide ne nomme que les touches de son écran. *Gardé :* chaque tuple de
+touches des assistants la porte (les exceptions nommées) ; aucun écran ne lie
+`h` à autre chose ; chaque sujet qu'un écran nomme a son texte dans les deux
+langues, et aucun texte ne reste sans son écran ; `h` puis Échap sur les
+journaux, touche par touche.
+
+**Le résumé quotidien des maîtres : BOB écrit et démarre son propre minuteur**
+(v0.45.0, B-045, décidé avec l'user le 22 novembre 2026 — **une exception à
+« dit, jamais exécuté », décidée en connaissance de cause et écrite ici**). Un
+résumé quotidien demande quelque chose qui tourne chaque jour : BOB écrit
+`bob-team-mail.service` et `.timer` (`Persistent=true`) et lance `systemctl
+daemon-reload` et `enable --now` sur ce seul minuteur — ses propres fichiers,
+comme `--manage-cron` écrit ses propres tâches ; sans systemd,
+`/etc/cron.d/bob_team_mail` (pas `bob-*` : `--manage-cron` les liste comme des
+audits) ou un bloc de la crontab de root. Retiré de la même façon quand aucun
+résumé n'est dû. *Gardé :* les fichiers et les deux appels à `systemctl` ; le
+repli cron ; le retrait ; aucun test ne touche au systemd de l'hôte ni n'envoie
+de courriel (tests/conftest.py fait échouer un test qui essaie).
+
+**L'action d'un maître seul : refusée, pas demandée** (v0.45.0, B-049, décidé
+avec l'user le 29 novembre 2026). Nommer, retirer un maître ou transmettre le
+rôle, et les courriels des maîtres, sont refusés à tout autre qu'un maître —
+pas demandés comme une action hors périmètre — et le refus est écrit au journal
+d'équipe : « seul un maître nomme un maître » est une règle, pas un périmètre.
+root qui modifie `team.conf` à la main le peut toujours, et c'est vu. *Gardé :*
+refusé et écrit, pour chacune.
 
 **Une ligne vide sous le bandeau d'en-tête** (v0.43.0, demandé par l'user le
 23 novembre 2026). Sur chaque écran, la ligne 0 est le bandeau et la ligne 1

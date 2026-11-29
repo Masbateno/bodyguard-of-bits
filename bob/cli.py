@@ -199,8 +199,11 @@ class AuditConfig:
 
     manage_team: bool = False
     """--manage-team (v0.43.0): the team, managed step by step (bob/team_wizard.py)."""
+    manage_config: bool = False
+    """--manage-config (v0.45.0, B-048): the configuration files BOB audits (bob/tui/config.py)."""
 
     bob_tui: bool = False
+    bob_tui_start: "str | None" = None   # v0.45.0 (B-058) — --bob-tui=SCREEN
     """--bob-tui (v0.44.0): the menu of every wizard (bob/tui/switch.py)."""
 
     journals: bool = False
@@ -275,6 +278,11 @@ def _validate_lang(value: str) -> str:
 # explicit "requires a value" error. ``-e/--explain`` and ``--watch``
 # are intentionally absent — they have a documented no-arg behaviour
 # (interactive picker / default 60 s loop respectively).
+#: v0.45.0 (B-058) — the screens ``--bob-tui=`` opens on; the order and names
+#: of ``bob.tui.switch.TARGETS`` (a test holds them equal: the parser does not
+#: import the curses package).
+BOB_TUI_SCREENS = ("team", "cron", "logs", "config", "explain")
+
 _VALUE_TAKING_OPTS = frozenset({
     "--lang",
     "-l", "--log-days",
@@ -700,9 +708,20 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
 
         elif arg == "--manage-team":
             config.manage_team = True
+        elif arg == "--manage-config":
+            config.manage_config = True
 
         elif arg == "--bob-tui":
             config.bob_tui = True
+
+        # v0.45.0 (B-058) — the menu opened on one wizard: what ``r`` runs, as
+        # root, from the screen that says that wizard needs root.
+        elif arg.startswith("--bob-tui="):
+            value = arg.split("=", 1)[1]
+            if value not in BOB_TUI_SCREENS:
+                raise CLIError(f"--bob-tui= takes one of: {', '.join(BOB_TUI_SCREENS)} (got {value!r})")
+            config.bob_tui = True
+            config.bob_tui_start = value
 
         elif arg == "--journals":
             config.journals = True
@@ -997,7 +1016,9 @@ def print_help(t, version: str) -> None:
     opt("    --team-journal",    "help.opt.team_journal")
     opt("    --journals [ACTION]", "help.opt.journals")
     opt("    --manage-team",     "help.opt.manage_team")
+    opt("    --manage-config",   "help.opt.manage_config")
     opt("    --bob-tui",         "help.opt.bob_tui")
+    opt("    --bob-tui=SCREEN",  "help.opt.bob_tui_start")
     opt("    --log-max-size=SIZE", "help.opt.log_max_size")
 
     section("standalone")

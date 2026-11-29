@@ -12,6 +12,7 @@ import re
 import shlex
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -166,6 +167,67 @@ def _stop_tree(proc) -> None:
         pass
 
 
+def apply_native_for_caller(action: dict):
+    """v0.45.0 (B-055 step 3, decided with the user, 28 November 2026) — the
+    root collector's side of a sysctl fix asked by the split's child: carried
+    out only if the account behind sudo or doas may run anything as root (its
+    rules, as ``sudo -l`` lists them); reduced to BOB, or rules that cannot be
+    read: refused — a kernel change is not made on a guess. The account is
+    read here, in root's own environment, never sent by the child."""
+    from bob import i18n, team
+    from bob.sysinfo import invoking_user_name
+    account = invoking_user_name()
+    if not account or team.full_sudo(account) is not True:
+        from bob._privilege import privilege_prefix
+        # Measured on the real Alpine: the text said "its sudo rules" there.
+        return "failed", None, i18n.t("fixes.native_refused", account=account or "?",
+                                      tool=privilege_prefix()).encode()
+    return _apply_native(action)
+
+
+def _in_child() -> bool:
+    from bob import _collector
+    return _collector.in_child()
+
+
+def _through_privilege(argv: "list[str]") -> "list[str]":
+    """v0.45.0 (B-055 step 3) — in the split's child, a command runs through
+    the person's own sudo or doas, non-interactively (``-n``: the password was
+    asked once, before the first command); a command BOB wrote without the
+    prefix gets the host's."""
+    if not argv:
+        return argv
+    from bob._privilege import privilege_prefix
+    tool = argv[0].rsplit("/", 1)[-1]
+    if tool not in _PRIVILEGE:
+        tool = privilege_prefix()
+        argv = [tool, "--", *argv]
+    # doas: no -n — measured on the real Alpine 3.24.2 (doas 6.8.2), after a
+    # successful doas, "doas -n" was refused everywhere ("Authentication
+    # required"), persist or not: doas asks for each command (decided with the
+    # user, 29 November 2026).
+    if tool == "doas":
+        return list(argv)
+    return [argv[0], "-n", *argv[1:]] if argv[1:2] != ["-n"] else list(argv)
+
+
+def _authenticate(t) -> None:
+    """Once, before the first command, in the foreground: sudo asks for the
+    password on the terminal (measured on the real Fedora 44: the ticket then
+    serves ``sudo -n`` in the same session, in a process group of its own —
+    not in a new session). Without a terminal: nothing asked, each command
+    then says what sudo said."""
+    from bob._privilege import privilege_prefix
+    tool = privilege_prefix()
+    if tool == "doas":
+        print(f"  {t('fixes.doas_each')}")
+        return
+    if tool != "sudo" or not sys.stdin.isatty():
+        return
+    print(f"  {t('fixes.sudo_once')}")
+    subprocess.run([tool, "-v"])
+
+
 def _run_fix_command(argv, timeout):
     """Run *argv* to completion, or stop its whole process tree trying.
 
@@ -182,10 +244,20 @@ def _run_fix_command(argv, timeout):
     `start_new_session=True` makes the child a process-group leader, so the
     timeout can signal the group and actually stop what BOB started.
     """
+    # v0.45.0 — in the split's child, a process group of its own in the same
+    # session: a new session has no terminal, and sudo's ticket is the
+    # terminal's (measured). SIGTERM to the group is relayed by sudo to the
+    # command (measured: nothing left).
+    if not _in_child():
+        group = {"start_new_session": True}
+    elif argv and argv[0].rsplit("/", 1)[-1] == "doas":
+        group = {}      # in BOB's foreground group: doas reads the terminal for each command
+    else:
+        group = {"process_group": 0}
     proc = subprocess.Popen(
         argv, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        start_new_session=True,
+        **group,
     )
     try:
         _, stderr = proc.communicate(timeout=timeout)
@@ -426,6 +498,8 @@ def run_fixes(engine, config, t) -> None:
     unknown_cmds = []
     skipped_cmds = 0
     journal_entries = 0
+    if sorted_items and _in_child():
+        _authenticate(t)
 
     print()
     for msg, cmd, action, key in sorted_items:
@@ -481,7 +555,8 @@ def run_fixes(engine, config, t) -> None:
                     status, rc, err = _apply_native(action)
                 else:
                     timeout = _timeout_for(argv)
-                    status, rc, err = _run_fix_command(argv, timeout)
+                    run_argv = _through_privilege(argv) if _in_child() else argv
+                    status, rc, err = _run_fix_command(run_argv, timeout)
                     if status == "ok" and _UFW_ENABLE.search(cmd):
                         state = _ufw_read_back(argv)
                         if state is False:

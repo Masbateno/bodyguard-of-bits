@@ -37,7 +37,7 @@ This separation allows the entire business logic to be tested by instantiating s
 
 | Module | Role |
 |---|---|
-| `__main__.py` | Orchestrator — argument parsing, snapshot collection, calls `run_checks()`, displays summary (~1249 lines) |
+| `__main__.py` | Orchestrator — argument parsing, snapshot collection, calls `run_checks()`, displays summary (~1299 lines) |
 | `runner.py` | Audit execution engine — `run_checks()` with `_sec` section closure (57 filterable + 10 always-on sections), `_section_enabled()` (~1362 lines) |
 | `cli.py` | Argument parsing — returns an `AuditConfig` dataclass |
 | `config.py` | User configuration — `UserConfig` (`~/.config/bob/config.conf`), `EmailStore` |
@@ -376,8 +376,8 @@ README.md / README_FR.md           # User documentation (EN/FR)
 CHANGELOG.md / CHANGELOG_FR.md     # Release table (EN/FR)
 SECURITY.md / SECURITY_FR.md       # Threat model and vulnerability disclosure (EN/FR)
 DOCUMENTS/                         # README_TECH, README_DEV (this file), TUTORIAL, AUTOMATION, TESTING,
-                                   #   CHANGELOG_FULL, CONVENTIONS, DOCTRINE, RASPBERRY_PI (EN and FR),
-                                   #   SNAPSHOT and DISTRO_MATRIX (EN only)
+                                   #   CHANGELOG_FULL, CONVENTIONS, DOCTRINE, RASPBERRY_PI, CI, FIX_JOURNAL,
+                                   #   DISTRO_MATRIX (EN and FR); SNAPSHOT (EN only: a working map of the code)
 man/                               # bob.1, bob.conf.5, bob-profile.5
 debian/ · packaging/rpm/           # Debian source package · RPM spec
 scripts/                           # mutate.py (mutation bench), lint_locales.py, regen_loc.py, gen_cis_benchmarks.py
@@ -548,8 +548,8 @@ print(f'Same order: {en == fr}')
 
 Expected output — the two files hold the same keys **in the same order**:
 ```
-EN keys: 3775
-FR keys: 3775
+EN keys: 4221
+FR keys: 4221
 Missing in FR: none
 Same order: True
 ```
@@ -566,7 +566,7 @@ cp bob/locales/en.json bob/locales/de.json
 
 ### 2. Translate all values
 
-The file contains exactly 3775 keys organised into sections (verified with `bob/locales/en.json` vs `fr.json` strict-parity test). Translate all values while keeping `{variable}` placeholders intact.
+The file contains exactly 4221 keys organised into sections (verified with `bob/locales/en.json` vs `fr.json` strict-parity test). Translate all values while keeping `{variable}` placeholders intact.
 
 Example:
 ```json

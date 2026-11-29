@@ -130,6 +130,9 @@ def verdict_lines(verdict: "W.Verdict", journal: "FJ.Journal", t) -> "list[tuple
     if journal.skipped:                       # v0.44.0 (B-050) — archives beyond the read budget
         out.append(("  " + t("journals.skipped", count=journal.skipped,
                              budget=_size(FJ.CHAIN_BUDGET, t)), "info"))
+    if getattr(journal, "deleted", None):     # v0.45.0 (B-050) — the oldest archives, deleted through BOB
+        from bob.journals import deleted_text
+        out.append(("  " + deleted_text(journal.deleted, t), "warn"))
     return out
 
 

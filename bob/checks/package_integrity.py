@@ -88,6 +88,15 @@ _FALLBACK: "dict[str, tuple[str, tuple[str, ...]]]" = {
 _DPKG_STATUS = "/var/lib/dpkg/status"
 _DPKG_INFO = "/var/lib/dpkg/info"
 
+#: v0.45.0 (B-046) — the words of each verifier's database: (not counted,
+#: the line, its detail). Written in full, so each key can be found.
+_NO_DIGEST_KEYS = {
+    "dpkg": ("package_integrity.no_digest_not_counted", "package_integrity.no_digest",
+             "package_integrity.no_digest_detail"),
+    "rpm": ("package_integrity.no_digest_not_counted_rpm", "package_integrity.no_digest_rpm",
+            "package_integrity.no_digest_detail_rpm"),
+}
+
 #: How many packages to name in the "no recorded digest" line before eliding.
 _SAMPLE_PACKAGES = 8
 
@@ -319,6 +328,65 @@ def _dpkg_undigested(status_path: str = _DPKG_STATUS,
     return found
 
 
+#: v0.45.0 (B-046) — per file of every installed package: its mode, flags,
+#: verify flags and digest. ``%{=NAME}`` repeats the package's name on each.
+_RPM_FILES_QF = ("[%{=NAME}\t%{FILEMODES}\t%{FILEFLAGS}\t%{FILEVERIFYFLAGS}"
+                 "\t%{FILEDIGESTS}\t%{FILENAMES}\n]")
+_RPMFILE_CONFIG = 1
+_RPMFILE_GHOST = 64
+_RPMVERIFY_FILEDIGEST = 1
+
+
+def _parse_rpm_undigested(out: str, lstat=os.lstat) -> "dict[str, int]":
+    """Per package, the regular files outside /etc whose content ``rpm -V``
+    does not compare: no digest recorded, or the digest excluded from the
+    verify flags (``%verify(not md5)``). Config and ghost files are left out,
+    as ``rpm -Va``'s comparison leaves them; a file gone from disk too (rpm
+    says "missing", not this)."""
+    found: "dict[str, int]" = {}
+    for line in out.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 6 or "(none)" in parts[1:4]:
+            continue  # a package that placed no file
+        name, mode, flags, vflags, digest, path = parts
+        try:
+            mode, flags, vflags = int(mode), int(flags), int(vflags)
+        except ValueError:
+            continue
+        if not stat.S_ISREG(mode) or flags & (_RPMFILE_CONFIG | _RPMFILE_GHOST):
+            continue
+        if not path.startswith("/") or _is_config_path(path):
+            continue
+        if digest and vflags & _RPMVERIFY_FILEDIGEST:
+            continue  # compared
+        try:
+            if not stat.S_ISREG(lstat(path).st_mode):
+                continue
+        except OSError:
+            continue
+        found[name] = found.get(name, 0) + 1
+    return found
+
+
+def _rpm_undigested() -> "dict[str, int] | None":
+    """v0.45.0 (B-046) — the rpm half of 0.43.0's count: files ``rpm -V`` does
+    not compare, per package; ``None`` when rpm's database could not be read
+    (not counted, never "none").
+
+    Measured in containers (28 November 2026): Fedora 44 (rpm 6.0.2, 153
+    packages, 8003 regular non-config files) — no empty digest, 3 files
+    excluded by ``%verify(not md5)`` (glibc's gconv-modules.cache,
+    authselect-libs' checksum, libdnf5's system-repo.lock); one of them changed
+    in content and in size, with its mtime kept: ``rpm -V`` silent, while a
+    covered witness (/usr/bin/ls) showed ``S.5......``. Leap 16.0 (rpm 4.20.1,
+    128 packages): none. Only ``lstat`` is called on the listed paths.
+    """
+    out, ok, timed_out, _found = _run_capped(("rpm", "-qa", "--qf", _RPM_FILES_QF))
+    if timed_out or not ok:
+        return None
+    return _parse_rpm_undigested(out)
+
+
 _PARSERS = {
     "debsums": _parse_debsums,
     "dpkg": _parse_dpkg_verify,
@@ -384,6 +452,9 @@ class PackageIntegritySnapshot:
         if mgr == "apt":
             snap.undigested_checked = True
             snap.undigested = _dpkg_undigested()
+        elif snap.tool == "rpm":
+            snap.undigested_checked = True
+            snap.undigested = _rpm_undigested()
         return snap
 
 
@@ -445,8 +516,11 @@ def check_package_integrity(snapshot: PackageIntegritySnapshot,
         # v0.43.0 (B-046) — a file with no recorded digest is compared by
         # neither verifier (measured): said, so "no file differs" is not read
         # as covering it. INFO, no point: the section was read.
+        # v0.45.0 (B-046) — rpm's own words: the database is rpm's, and a file
+        # can keep its digest while its package excludes it from the check.
+        not_counted, said, detail = _NO_DIGEST_KEYS["rpm" if snapshot.tool == "rpm" else "dpkg"]
         if snapshot.undigested is None:
-            result.info(message=_t("package_integrity.no_digest_not_counted"),
+            result.info(message=_t(not_counted),
                         key="package_integrity.no_digest_not_counted")
         elif snapshot.undigested:
             names = sorted(snapshot.undigested)
@@ -454,10 +528,10 @@ def check_package_integrity(snapshot: PackageIntegritySnapshot,
             listing = ", ".join(f"{n} ({snapshot.undigested[n]})" for n in shown) \
                 + more_suffix(_t, len(names), len(shown))
             result.info(
-                message=_t("package_integrity.no_digest",
+                message=_t(said,
                            files=sum(snapshot.undigested.values()),
                            count=len(names), packages=listing),
-                detail=_t("package_integrity.no_digest_detail"),
+                detail=_t(detail),
                 key="package_integrity.no_digest",
             )
 

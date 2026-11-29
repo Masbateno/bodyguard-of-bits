@@ -186,7 +186,7 @@ Le carnet d'adresses (`m`) permet de gérer les adresses de notification enregis
   >
 ```
 
-Dans un terminal, le carnet est lui aussi un écran curses : `Espace` / `a` marquent une adresse ou toutes, `n` en ajoute une, `d` supprime des adresses par leurs numéros (la saisie part des marquées, sinon de celle sous le curseur ; `3`, `1,3`, `2-5` ou `all`), `Échap` revient en arrière. Depuis la v0.39.0, les adresses et les crons sont numérotés, et toute suppression est confirmée.
+Dans un terminal, le carnet est lui aussi un écran curses : `Espace` / `a` marquent une adresse ou toutes, `n` en ajoute une, `d` supprime des adresses par leurs numéros (la saisie part des marquées, sinon de celle sous le curseur ; `3`, `1,3`, `2-5` ou `all`), `e` envoie un message d'essai à celle sous le curseur (0.45.0), `Échap` revient en arrière. Depuis la v0.39.0, les adresses et les crons sont numérotés, et toute suppression est confirmée.
 
 | Commande | Action |
 |----------|--------|
@@ -258,6 +258,15 @@ commande emprunte le même chemin de code que le script cron et sort en non-zér
 quand `sendmail` refuse le message. Une sortie zéro signifie que le MTA l'a
 *accepté* — un relais ou un filtre anti-spam peut encore le jeter, vérifiez donc
 la boîte de réception une fois.
+
+Le même essai depuis les écrans (0.45.0, demandé par l'utilisateur) : `e` envoie
+un message d'essai à l'adresse sous le curseur dans le carnet d'adresses de
+`--manage-cron`, dans la liste des adresses d'un cron (`--install-cron` et
+`--manage-cron`), et dans l'écran des maîtres de `--manage-team` et son carnet ;
+`e 2` dans le carnet en mode texte ; *Envoyer un message d'essai à votre adresse*
+dans le menu texte de l'équipe. Mêmes vérifications (une adresse valide, un
+binaire `sendmail`, puis la vraie réponse), même trace au journal admin — pour un
+maître, le compte, jamais l'adresse — et `--offline` n'envoie rien.
 
 La notification est envoyée **uniquement quand l'audit sort en non-zéro** — avertissements, alertes, erreur technique ou `--target` manqué. Si votre configuration est saine, vous ne recevez rien : le silence seul ne prouve donc pas que la route du mail fonctionne, c'est le rôle de `bob --test-email`.
 
@@ -495,15 +504,32 @@ son périmètre) et seul BOB l'écrit. Chaque écriture est inscrite au journal
 d'équipe avec l'empreinte du fichier ; une déclaration modifiée à la main est
 signalée à chaque action, inscrite une fois au journal, et reste appliquée.
 
+**Blocs-notes** (v0.45.0) — le troisième choix de l'accueil. Dans
+`/var/lib/bob/notepads` : `equipe.md`, lu et écrit par chaque compte de la
+déclaration (une entrée d'ACL chacun, tenue à jour quand l'équipe change), et un
+`<compte>.md` par membre, privé tant que son propriétaire ou le maître ne donne
+pas à un compte le droit de le lire, ou de l'écrire. Le maître les crée tous
+d'un coup (`sudo`, montré et confirmé). Chaque ligne dit ce que *vous* pouvez en
+faire, selon les règles du noyau (entrée et masque), et ce qui ne va pas — un
+masque réduit par un `chmod`, un bloc-notes remplacé par un renommage et devenu
+lisible par tous, un bloc-notes d'équipe en retard sur l'équipe ; `p` répare ce
+qu'une réparation sait réparer. Touches : `Entrée` lit (sans root), `e` modifie,
+`p` règle qui peut lire ou écrire le bloc-notes d'un membre (Espace : aucun
+accès → lecture → lecture et écriture ; Entrée applique). L'édition et les
+droits passent par `sudo` — chacun est écrit au journal d'équipe, jamais le
+texte — et l'éditeur tourne sous votre compte, jamais en root. Rien ici n'est
+secret : root lit tous les blocs-notes.
+
 | Attribut | Couvre |
 |---|---|
 | `audit` | tout audit, y compris `--exhaustive`, `--watch`, `--diff` |
 | `fix:<domaine>` | les commandes de `--fix --apply` qui répondent à un constat de ce domaine de score (`firewall_network`, `exposure_services`, `access_control`, `system_hardening`, `health_resilience`, `detection`) ; `fix:*` pour tous |
-| `note` | ajouter une note, modifier ou retirer ses propres notes (`--manage-logs`) |
+| `note` | les notes sur les rapports d'audit (`--manage-logs`), pas les blocs-notes : en ajouter une, modifier ou retirer les siennes |
 | `note-autres` | modifier ou retirer les notes d'un autre compte ; purger des notes |
 | `purge` | supprimer des rapports (`--manage-logs`), `--reset-baseline` |
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
-| `equipe` | `--team grant`, `revoke`, `remove` |
+| `equipe` | `--team grant`, `revoke`, `remove`, ce qui est enregistré (`--journals`) |
+| `archives` | supprimer les plus anciennes archives des journaux (0.45.0) |
 
 Le maître a tous les attributs. Lire (`--help`, `--explain`, `--history`,
 `--fix-journal`, `--team`, les vues de `--manage-logs`) n'en demande aucun.
@@ -532,6 +558,88 @@ telle.
 - Sans terminal pour demander (un script), l'action est faite et inscrite
   *non confirmée*.
 - La question part sur stderr : une sortie `--json` reste propre.
+- **Appliqué** (0.45.0) : un membre dont les règles n'accordent pas toutes les
+  commandes — lues par `sudo -l` (pas de `ALL`) ou dans `/etc/doas.conf` et
+  `/etc/doas.d` (un `cmd` sur chaque `permit`) — voit l'action *refusée*, et
+  inscrite ainsi (`✖ … Refusé : dave ne peut lancer que certaines commandes en
+  root…`). Mesuré avec un compte limité à BOB, qui ne peut pas contourner le
+  refus ; BOB ne juge pas si une commande permise à un membre (un shell, un
+  éditeur) donne root quand même. Un membre qui peut tout lancer est interrogé, comme ci-dessus ; quand
+  les règles ne peuvent pas être lues, rien n'est refusé sur une supposition.
+
+### Les maîtres et leurs courriels (0.45.0)
+
+```bash
+sudo bob --team master add carol              # un deuxième maître (trois au plus)
+sudo bob --team master remove carol           # jamais le dernier
+sudo bob --team handover dave                 # votre rôle à dave ; vous restez, sans attribut
+sudo bob --team mail alice@example.com        # votre propre adresse, en tant que maître (off : aucune)
+sudo bob --team mail-when first               # each | first (par défaut) | summary | off
+sudo bob --team mail-at 23:59                 # l'heure du résumé quotidien
+```
+
+Aussi le quatrième choix de `--manage-team`, *Les maîtres et leurs courriels*
+(`n` nomme un maître, `d` retire celui sous le curseur, `t` transmet votre rôle,
+Entrée sur une ligne change votre adresse, la fréquence ou l'heure ; `e` envoie
+un message d'essai à l'adresse du maître sous le curseur). Entrée sur
+votre propre ligne ouvre votre carnet d'adresses — `~/.config/bob/emails`, celui
+que `--manage-cron` tient pour l'envoi des rapports : Entrée choisit une adresse,
+`n` en ajoute une au carnet, la première ligne (*aucune adresse*) arrête vos
+courriels. Le menu texte propose le même carnet.
+
+- **Maîtres** : tous les attributs ; trois au plus ; seul un maître en nomme,
+  en retire ou transmet son rôle — tout autre compte est refusé, et le refus
+  écrit. Chaque changement est écrit au journal d'équipe, en rouge, et envoyé
+  aux autres maîtres.
+- **Ce qui est envoyé** : une action hors d'un périmètre déclaré (confirmée,
+  abandonnée, non confirmée, refusée), à chaque maître qui a une adresse —
+  chacune (`each`) ; la première du jour (`first`), les autres dans le résumé
+  (par défaut) ; le résumé seul (`summary`) ; jamais (`off`). Une action sans
+  session de connexion (cron) n'est que résumée. Le courriel part de root, là
+  où la tentative est écrite.
+- **Le résumé quotidien** : le journal d'équipe du jour — ou « rien à
+  signaler », signe de vie — et si sa chaîne est intacte. BOB écrit et démarre
+  un minuteur systemd, `bob-team-mail.timer`, avec `Persistent=true` : une heure
+  manquée machine éteinte est rattrapée au démarrage suivant (mesuré sur Linux
+  Mint 22.3 le 29 novembre 2026 : minuteur arrêté pendant son heure, puis
+  démarré — le résumé est parti aussitôt). Sans systemd,
+  `/etc/cron.d/bob_team_mail`, ou un bloc de la crontab de root (BusyBox).
+  `mail-when off`, ou plus aucune adresse, le retire.
+- **Rien de manqué n'est tu** : un courriel non envoyé est écrit au journal
+  d'équipe avec sa raison — `--offline`, pas de sendmail, refusé par sendmail ;
+  un résumé non parti à son heure est écrit, puis envoyé en retard, en le
+  disant, avec ce qui est établi de la cause : **éteinte** quand l'heure tombe
+  entre deux démarrages que le journal système connaît ; **non établie** quand
+  un démarrage la couvre (machine allumée — ou en veille) ou qu'elle est plus
+  ancienne que le plus vieux démarrage dont le journal système se souvient.
+  31 jours au plus sont rattrapés ; les plus anciens sont dits.
+- « Remis à sendmail » n'est pas « livré » : BOB prouve la remise, pas la
+  livraison (`--test-email` prouve un transport).
+- Les adresses sont dans `/etc/bob/team-mail.conf`, à root seul (`0600`) —
+  pas dans `/etc/bob/team.conf`, que chaque compte lit (décidé avec
+  l'utilisateur le 29 novembre 2026). Le journal d'équipe, lu par l'équipe, nomme le maître et
+  jamais l'adresse (*adresse posée*, *adresse retirée*, *courriel remis à
+  sendmail … à alice*). Son empreinte est enregistrée à côté de celle de la
+  déclaration : un changement à la main est dit et écrit une fois ; un fichier
+  qui n'appartient pas à root n'est pas utilisé. Choisir une adresse la recopie :
+  changer le carnet ensuite ne la change pas.
+
+### Le groupe de l'équipe, ses rapports et ses journaux (0.45.0)
+
+Un seul groupe Linux, `bob` : la déclaration est comparée à ses vrais membres,
+et l'écart est dit avec les commandes qui le comblent (`groupadd bob`, `usermod
+-aG bob <compte>`, `gpasswd -d <compte> bob`) — dites, jamais lancées. Les
+périmètres restent dans `/etc/bob/team.conf`.
+
+Avec une équipe déclarée et le groupe présent :
+
+- les nouveaux rapports `-d` vont dans `/var/lib/bob/reports` (root:bob,
+  `2770` ; chaque rapport et son `.state` en `0640`) : le groupe les lit sans
+  root. Un compte hors du groupe garde son propre dossier, et le sait ;
+  `--output-dir` reste prioritaire ; les anciens rapports restent où ils sont.
+- les journaux (`/var/log/bob`) passent de root:adm à root:bob : les membres
+  d'`adm` hors de `bob` ne les lisent plus. Un journal existant suit à sa
+  prochaine écriture.
 
 ### Les journaux : ce qui a été fait, quel que soit l'auteur
 
@@ -586,9 +694,22 @@ son attribut d'ajout seul ; la première ligne du nouveau journal s'enchaîne su
 cette dernière ligne. Lus bout à bout, les archives et le journal forment une
 seule chaîne : une archive supprimée ou modifiée la rompt, et la rupture est
 dite dans son propre fichier (« ligne 812 (cron.journal.0002, ligne 3) »).
-**BOB ne supprime aucune archive** — la place qu'elles prennent continue de
-croître, et l'écran dit combien ; leur suppression, par le maître ou les comptes
-à qui il la délègue, viendra plus tard. Un lecteur relit les archives, les plus
+La place qu'elles prennent continue de croître, et l'écran dit combien.
+**Supprimer les plus anciennes archives** (0.45.0) : `sudo bob --journals
+delete-archives team|cron|admin|fixes N`, ou `d` dans l'écran des journaux de
+`--manage-logs` — action du maître, qu'il peut déléguer par l'attribut d'équipe
+`archives` ; demandée d'abord. Seulement les plus anciennes, d'un seul tenant (un
+trou au milieu ne se distinguerait pas d'une falsification) ; la suppression est
+d'abord écrite dans le journal lui-même — quelles archives, et l'empreinte que
+suit sa première ligne gardée — si bien que la chaîne se lit ensuite comme
+commençant là, et le journal le dit. Pour le journal des correctifs, les lignes
+du témoin dans le journal système jusqu'à la dernière ligne supprimée ne sont pas
+prises pour des lignes retirées (mesuré sur la vraie Mint : à l'heure seule, des
+lignes écrites dans la même seconde se lisaient retirées). Une limite : les
+lignes d'une vie antérieure du journal sous la même étiquette du journal système,
+plus anciennes que la coupe, sont écartées avec elle — la chaîne restante est
+reconnue à partir de la coupe, pas tout l'historique d'avant. Une archive
+supprimée autrement rompt toujours la chaîne. Un lecteur relit les archives, les plus
 récentes d'abord, jusqu'à 32 Mio (on n'en demande pas plus à une petite
 machine) ; les plus anciennes non relues sont comptées et dites, et leurs lignes
 dans le journal système ne sont pas prises pour des lignes retirées. Régler le
@@ -694,7 +815,11 @@ assistant — plus profond, `Échap` recule d'un écran et rien ne sort d'un cou
 une seule touche ne peut pas abandonner un cron à moitié saisi trois écrans
 plus haut. Sur une première page, `Échap` ouvre `bob --bob-tui`, le menu de tous
 les assistants (v0.44.0) ; dans ce menu, `q` quitte BOB
-et `Échap` ne fait rien.
+et `Échap` ne fait rien. Lancé sans root, le menu dit sur un écran à part que
+`--manage-logs` et `--manage-cron` le demandent ; là, `r` (v0.45.0) relance tout le
+menu en root sur cet assistant — `sudo bob --bob-tui=logs`, ou doas, écrit en
+entier sur cet écran ; sudo demande le mot de passe, BOB ne le voit jamais — et
+quitter ce menu ferme aussi le premier.
 
 **`l` bascule la langue de l'interface**, sur les premières pages uniquement.
 Cette touche existe parce que ces assistants tournent sous `sudo`, qui
@@ -726,7 +851,8 @@ pas :
 | `n` | Afficher / masquer le bloc des notes — proposé quand le rapport a des notes |
 | `a` | Gérer les notes (ajouter, modifier, retirer, purger, journal) |
 | `c` | Afficher / masquer la comparaison avec le rapport précédent |
-| `h` | Afficher / masquer l'historique des rapports de cet hôte |
+| `i` | Afficher / masquer l'historique des rapports de cet hôte (sur `h` jusqu'en v0.45.0) |
+| `h` | L'aide de cet écran (depuis v0.45.0 ; chaque écran d'assistant a la sienne) |
 | `b` | Afficher / masquer le calcul du score, comme `--breakdown` l'affiche (depuis la v0.40.0) |
 | `t` | Tout afficher d'un coup — les notes avec leur journal, la comparaison, l'historique, le calcul, la numérotation des lignes (journal complet) ; à nouveau, tout masquer (depuis la v0.43.0) |
 | `#` | Numéroter les lignes du rapport (log complet seulement) |
@@ -823,7 +949,7 @@ de fichiers — gardent ce qu'elles contiennent.
 **`c` — la comparaison** avec le rapport précédent **du même hôte** dans le
 dossier (un dossier partagé peut contenir plusieurs hôtes), dite exactement
 comme le dit `--diff` : score, constats apparus ou résolus, ports, services.
-**`h` — l'historique** des rapports de cet hôte dans le dossier, jusqu'à celui
+**`i` — l'historique** des rapports de cet hôte dans le dossier, jusqu'à celui
 affiché, dessiné comme le dessine `--history`. Les deux viennent d'un petit
 fichier d'état que BOB écrit à côté de chaque rapport `-d` depuis la v0.39.0 ; un
 rapport écrit avant n'en a pas, et le bloc le dit — aucune comparaison n'est

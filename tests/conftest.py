@@ -111,6 +111,31 @@ def _output_state_restored():
 
 
 @pytest.fixture(autouse=True)
+def _team_mail_out_of_the_host(_host_dirs_root, monkeypatch):
+    """v0.45.0 (B-045) — no test mails anyone or schedules the team's summary
+    on the host: a mail handed over fails the test (a BaseException, which
+    team_mail's own ``except Exception`` cannot swallow); the timer's files go
+    to a directory of the test's own, and systemd is never asked."""
+    from bob import team_mail
+    here = _host_dir(_host_dirs_root, "team-mail")
+    monkeypatch.setattr(team_mail, "UNIT_DIR", here / "systemd")
+    monkeypatch.setattr(team_mail, "CRON_FILE", here / "cron.d" / team_mail.CRON_FILE.name)
+    monkeypatch.setattr(team_mail, "_systemd", lambda: False)
+    monkeypatch.setattr(team_mail, "_systemctl", lambda *a: pytest.fail(f"systemctl {a} asked"))
+    monkeypatch.setattr(team_mail, "_deliver", lambda to, subject, body: pytest.fail(f"mailed {to}"))
+    # v0.45.0 — the test messages of the screens (bob/mail_probe.py) neither.
+    from bob import mail_probe
+    monkeypatch.setattr(mail_probe, "_send", lambda to, *a: pytest.fail(f"test-mailed {to}"))
+    monkeypatch.setattr(team_mail, "_crontab_read", lambda: "")
+    monkeypatch.setattr(team_mail, "_crontab_write", lambda text: pytest.fail("root's crontab written"))
+    monkeypatch.setattr(team_mail, "_use_crontab", lambda: False)
+    monkeypatch.setattr(team_mail, "OFFLINE", False)
+    # The program the timer calls, fixed: the developer's ~/.local/bin/bob
+    # and the CI runner's differ (a test that needs it missing sets that).
+    monkeypatch.setattr(team_mail, "_binary", lambda: ("/usr/local/bin/bob", True))
+
+
+@pytest.fixture(autouse=True)
 def _no_live_ssh_session_for_fail2ban(monkeypatch):
     """v0.26.0 — ``Fail2banSnapshot.from_system`` reads the host's live SSH
     sessions and ``/var/log`` when there is no journal entry to compare a
@@ -126,6 +151,12 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     every audit a test runs. Each test sees none, unless it writes its own."""
     from bob import team
     monkeypatch.setattr(team, "CONF", _host_dir(_host_dirs_root, "team") / "team.conf")
+    monkeypatch.setattr(team, "MAIL_CONF", _host_dir(_host_dirs_root, "team") / "team-mail.conf")
+    # v0.45.0 (B-048) — nor the settings and copies of bob --manage-config.
+    from bob import config_files
+    monkeypatch.setattr(config_files, "SETTINGS", _host_dir(_host_dirs_root, "team") / "config-files.conf")
+    monkeypatch.setattr(config_files, "COPIES_DIR", _host_dir(_host_dirs_root, "team") / "config-copies")
+    monkeypatch.setattr(config_files, "_SETTINGS_UID", os.geteuid())
     monkeypatch.setattr(team, "_CONF_UID", os.geteuid())
     # The same for what is recorded (bob/journals.py): the host's settings
     # would switch journals off under the suite.

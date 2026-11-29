@@ -67,8 +67,9 @@ Where to read it: `sudo bob --manage-logs`, second choice on the landing screen
 up to 16 MiB (`sudo bob --journals max-size SIZE`). Past it, the journal is
 archived — `fixes.journal.0001`, never renamed again, append-only kept — and the
 next one chains onto its last line, so an entry begun in the archive and
-finished in the new journal reads whole; nothing is cut and BOB deletes no
-archive ([AUTOMATION.md](AUTOMATION.md#the-ceiling-archived-never-cut-0440)).
+finished in the new journal reads whole; nothing is cut. Since 0.45.0 the oldest
+archives can be deleted through BOB, and say so (`--journals delete-archives
+fixes N`, [AUTOMATION.md](AUTOMATION.md#the-ceiling-archived-never-cut-0440)).
 
 ## 3. How a falsification shows — four measures
 

@@ -108,8 +108,9 @@ def _english(monkeypatch):
 
 # --- the keys ------------------------------------------------------------------------
 
-@pytest.mark.parametrize("ch, target", [(266, "logs"), (267, "cron"), (268, "team"),
-                                        (269, "explain"), (7, None), ("\x07", None)])
+# v0.45.0 (the user, 29 November 2026) — the menu's order, the keys following it.
+@pytest.mark.parametrize("ch, target", [(266, "team"), (267, "cron"), (268, "logs"),
+                                        (269, "config"), (7, None), ("\x07", None)])
 def test_each_switch_key_names_its_screen(ch, target):
     assert _keys.switch_request(_Curses, ch) == (True, target)
 
@@ -122,7 +123,7 @@ def test_other_keys_switch_nothing(ch):
 def test_a_landing_screen_switches():
     with pytest.raises(_keys.SwitchScreen) as asked:
         _keys.resolve(_Curses, 268, _keys.NAVIGATION + _keys.LANDING_EXIT)
-    assert asked.value.target == "team"
+    assert asked.value.target == "logs"
 
 
 @pytest.mark.parametrize("ch", [266, 269, 7])
@@ -141,7 +142,7 @@ def test_only_landing_screens_announce_them():
     assert _keys.SCREENS in _keys.LANDING_EXIT and _keys.SCREENS not in _keys.NESTED_EXIT
     landing = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.LANDING_EXIT, width=200))
     nested = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.NESTED_EXIT, width=200))
-    assert "F2-F5 ^G screens" in landing and "F2-F5" not in nested
+    assert "F2-F6 ^G screens" in landing and "F2-F6" not in nested
 
 
 # --- the switcher --------------------------------------------------------------------
@@ -220,14 +221,17 @@ def test_the_reports_before_any_audit_are_said(monkeypatch):
 
 def test_the_menu_marks_the_wizard_just_left_and_picks_by_number():
     scr = _Screen([ord("3")])
-    assert switch.hub(scr, i18n.t, "logs") == "team"
+    assert switch.hub(scr, i18n.t, "logs") == "logs"
     frame = scr.frame()
-    assert "bob --bob-tui" in frame and "F2  Reports and journals" in frame and "last opened" in frame
+    assert "bob --bob-tui" in frame and "F4  Reports and journals" in frame and "last opened" in frame
+    rows = [r for r in frame.splitlines() if "  F" in r and "(--" in r]
+    assert [r.split("(--")[1].split(")")[0] for r in rows] == [
+        "manage-team", "manage-cron", "manage-logs", "manage-config", "explain"]
 
 
 def test_the_menu_moves_from_the_wizard_just_left_and_selects():
     scr = _Screen([_Curses.KEY_DOWN, 10])
-    assert switch.hub(scr, i18n.t, "cron") == "team"
+    assert switch.hub(scr, i18n.t, "cron") == "logs"
 
 
 def test_q_leaves_the_menu():
@@ -237,14 +241,14 @@ def test_q_leaves_the_menu():
 def test_esc_in_the_menu_does_nothing_and_is_not_announced():
     """The user, 27 November 2026: Esc quitting the menu only repeated q."""
     scr = _Screen([27, ord("3")])
-    assert switch.hub(scr, i18n.t, None) == "team"
+    assert switch.hub(scr, i18n.t, None) == "logs"
     assert "Esc" not in scr.frame() and "q quit" in scr.frame()
 
 
 def test_a_function_key_in_the_menu_opens_its_wizard():
     with pytest.raises(_keys.SwitchScreen) as asked:
         switch.hub(_Screen([_Curses.KEY_F5]), i18n.t, None)
-    assert asked.value.target == "explain"
+    assert asked.value.target == "config"
 
 
 # --- Esc: the menu from a landing screen, back from any other -----------------------------
@@ -282,7 +286,7 @@ def test_without_a_terminal_the_wizards_and_their_commands_are_listed(capsys, mo
     monkeypatch.setattr(M, "run_checks", no_audit)
     assert M.main(["--bob-tui", "--lang=en"]) == M.EXIT_OK
     out = capsys.readouterr().out
-    assert "need a terminal" in out and "F4  The team (--manage-team)" in out
+    assert "need a terminal" in out and "F2  The team (--manage-team)" in out
 
 
 # --- a field being typed keeps them out (landing screens only) --------------------------

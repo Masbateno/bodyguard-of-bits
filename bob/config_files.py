@@ -1,0 +1,1319 @@
+"""v0.45.0 (B-048) — the configuration files BOB audits, opened, edited, kept.
+
+Asked by the user (23 November 2026), its safeguards decided with the user the
+same day, its scope on 29 November 2026: SSH, ``.bashrc`` (the caller's own and
+the system's), the package sources (apt first) and Samba, in ``bob
+--manage-config``.
+
+For each tool, the files the service really reads (``Include`` followed), the
+missing ones, the unreadable ones. Editing never writes a file the tool would
+refuse:
+
+1. root reads the file and its digest;
+2. a child, become the calling account, writes the text in a private folder of
+   its own, runs the editor there and sends the new text back through a pipe —
+   the caller never holds a handle on root's file (as bob/notepads.py does);
+3. root validates the new text on a copy (``sshd -t -f``, ``bash -n``,
+   ``apt-get … indextargets``, ``testparm -s`` — whose warnings count: it
+   exits 0 on an unknown parameter, measured on the Mint, 29 November 2026);
+   refused, nothing is installed;
+4. the file is read again: changed since it was opened, nothing is installed;
+5. the text it had is kept as a copy (on by default, a number to keep, the
+   oldest removed — written), timestamped, its author named;
+6. the new text is installed atomically, owner, mode, SELinux context and ACL
+   kept; the change written to the admin journal (category ``fichiers``) with
+   the digests before and after, never the text;
+7. nothing is restarted: the reload is proposed, and run only when confirmed.
+
+The caller's own ``~/.bashrc`` is the caller's: read, edited, validated, kept
+and written under that account alone, its copies in its own home.
+
+Like every module above bob/tui, this one never imports curses.
+"""
+
+from __future__ import annotations
+
+import difflib
+import glob
+import hashlib
+import os
+import re
+import shutil
+import stat
+import subprocess
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+#: The tools, in the order of the screen.
+TOOLS = ("ssh", "bashrc", "sources", "samba")
+#: The team attribute each tool's root files need (the caller's own ~/.bashrc
+#: needs none: it is theirs).
+ATTRIBUTES = {tool: f"edit:{tool}" for tool in TOOLS}
+#: Where the settings live, root's, read by everyone (seams for the tests).
+SETTINGS = Path("/etc/bob/config-files.conf")
+COPIES_DIR = Path("/var/lib/bob/config-copies")
+#: Under the caller's home, for their own ~/.bashrc.
+USER_COPIES = Path(".local/share/bob/config-copies")
+COPIES_DEFAULT = 5
+COPIES_CHOICES = (0, 3, 4, 5, 6, 8, 10)
+_SETTINGS_UID = 0
+_MAX = 1 << 20
+_TIMEOUT = 20
+#: Where an edited file, or a path given for one, may be: what only root writes.
+_ROOT_TREES = ("/etc/", "/usr/etc/")
+_SSH_DIR = Path("/etc/ssh")
+_SSHD_CONFIG = Path("/etc/ssh/sshd_config")
+_SSHD_VENDOR = Path("/usr/etc/ssh/sshd_config")
+_SMB_CONF = Path("/etc/samba/smb.conf")
+_SSH_CONFIG = Path("/etc/ssh/ssh_config")
+_SSH_KNOWN_HOSTS = Path("/etc/ssh/ssh_known_hosts")
+_BASHRC_SYSTEM = (Path("/etc/bash.bashrc"), Path("/etc/bashrc"), Path("/etc/bash/bashrc"))
+_PROFILE = Path("/etc/profile")
+_PROFILE_D = Path("/etc/profile.d")
+_BASH_LOGOUT = (Path("/etc/bash.bash_logout"), Path("/etc/bash/bash_logout"))
+#: v0.45.0 (the user, 29 November 2026: "every configuration file, server,
+#: client…") — a login shell's files in the order bash reads them, then the
+#: rest; ``.bashrc`` always listed (BOB may create it).
+_OWN_BASH = (".bash_profile", ".bash_login", ".profile", ".bashrc", ".bash_logout")
+#: Read by sh as well as bash: checked by both.
+_SH_READ = (".profile", "profile")
+_APT_LIST = Path("/etc/apt/sources.list")
+_APT_PARTS = Path("/etc/apt/sources.list.d")
+_APT_PREFS = Path("/etc/apt/preferences")
+_APT_PREFS_D = Path("/etc/apt/preferences.d")
+_APT_CONF = Path("/etc/apt/apt.conf")
+_APT_CONF_D = Path("/etc/apt/apt.conf.d")
+_HEADER = ("# BOB — the configuration files of bob --manage-config: copies kept, paths\n"
+           "# changed or added. Written by BOB, not by hand (a change by hand is seen).\n")
+#: The settings' paths that the audit follows too (the screen and the audit
+#: must not contradict each other — decided with the user, 23 November 2026).
+AUDITED = ("ssh", "samba")
+
+
+class ConfigError(Exception):
+    """Why nothing was done: *key* under ``config_files.err``, *vars* fill it."""
+
+    def __init__(self, key: str, **vars_: object) -> None:
+        super().__init__(key)
+        self.key = key
+        self.vars = vars_
+
+
+def _root() -> bool:
+    """Whether BOB acts as root here (a seam for the tests)."""
+    return os.geteuid() == 0
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Settings: copies, a tool's main path, files added
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Settings:
+    copies: int = COPIES_DEFAULT
+    paths: "dict[str, str]" = field(default_factory=dict)
+    added: "dict[str, list[str]]" = field(default_factory=dict)
+    unread: "list[str]" = field(default_factory=list)
+
+
+def parse_settings(text: str) -> Settings:
+    s = Settings()
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.partition(":")
+        words, value = name.split(), value.strip()
+        if sep and words == ["copies"]:
+            if value == "off":
+                s.copies = 0
+            elif value.isdigit() and 1 <= int(value) <= 99:
+                s.copies = int(value)
+            else:
+                s.unread.append(raw)
+        elif sep and len(words) == 2 and words[0] in ("path", "add") and words[1] in TOOLS and value:
+            if not safe_path(value):
+                s.unread.append(raw)
+            elif words[0] == "path" and words[1] in AUDITED:
+                s.paths[words[1]] = value
+            elif words[0] == "add":
+                s.added.setdefault(words[1], []).append(value)
+            else:
+                s.unread.append(raw)
+        else:
+            s.unread.append(raw)
+    return s
+
+
+def render_settings(s: Settings) -> str:
+    lines = [_HEADER]
+    if s.copies != COPIES_DEFAULT:
+        lines.append(f"copies: {s.copies or 'off'}\n")
+    for tool in TOOLS:
+        if tool in s.paths:
+            lines.append(f"path {tool}: {s.paths[tool]}\n")
+        for added in s.added.get(tool, []):
+            lines.append(f"add {tool}: {added}\n")
+    return "".join(lines)
+
+
+def load_settings() -> Settings:
+    """The settings; the defaults when there are none, or when they are not
+    root's (a file someone else owns would choose what root edits)."""
+    from bob.annotations import _read_raw
+    raw, _why, uid = _read_raw(SETTINGS, 64 << 10)
+    if not raw or (uid is not None and uid != _SETTINGS_UID):
+        return Settings()
+    return parse_settings(raw)
+
+
+def write_settings(s: Settings) -> None:
+    if not _root():
+        raise ConfigError("needs_root")
+    from bob._atomic import atomic_write
+    SETTINGS.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    text = render_settings(s)
+    if text == _HEADER:
+        try:
+            SETTINGS.unlink()
+        except FileNotFoundError:
+            pass
+        return
+    atomic_write(SETTINGS, text, mode=0o644)
+
+
+def safe_path(path: str) -> bool:
+    """A path BOB may edit as root: absolute, under /etc or /usr/etc, every
+    directory on the way root's and writable by root alone — a file in a tree
+    another account can write would let it choose what root replaces."""
+    if not path.startswith("/") or "\0" in path:
+        return False
+    real = os.path.realpath(path)
+    if not real.startswith(_ROOT_TREES):
+        return False
+    d = os.path.dirname(real)
+    while True:
+        try:
+            st = os.stat(d)
+        except OSError:
+            return False
+        if st.st_uid != 0 or st.st_mode & 0o022:
+            return False
+        if d == "/":
+            return True
+        d = os.path.dirname(d)
+
+
+def main_path(tool: str, settings: "Settings | None" = None) -> "Path | None":
+    """The main file the audit reads for *tool* (``ssh``, ``samba``): the path
+    set in ``bob --manage-config``, else the distribution's."""
+    settings = settings or load_settings()
+    if tool in settings.paths:
+        return Path(settings.paths[tool])
+    if tool == "ssh":
+        return _SSHD_CONFIG if os.path.lexists(_SSHD_CONFIG) or not os.path.lexists(_SSHD_VENDOR) else _SSHD_VENDOR
+    if tool == "samba":
+        return _SMB_CONF
+    return None
+
+
+_UNITS = {"ssh": ("ssh.service", "sshd.service", "ssh@.service", "sshd@.service"),
+          "samba": ("smbd.service", "smb.service", "samba.service")}
+#: How each daemon is told another file: sshd -f, smbd -s / --configfile.
+_FILE_FLAG = {"ssh": re.compile(r"(?:^|\s)-f\s*(\S+)"),
+              "samba": re.compile(r"(?:^|\s)(?:-s|--configfile[= ])\s*(\S+)")}
+
+
+def service_reads(tool: str, _show=None) -> "Path | None":
+    """The main file the service itself reads, from its systemd unit's start
+    line (a ``-f`` for sshd, ``-s``/``--configfile`` for smbd), the
+    distribution's when the line names none; None when no unit is known (no
+    systemd, the daemon not installed): then nothing is said (decided with the
+    user, 23 November 2026: say when the service does not use the file)."""
+    show = _show or (lambda unit, prop="ExecStart": _run(["systemctl", "show", "-p", prop, "--value", unit])[1]
+                     if shutil.which("systemctl") else "")
+    for unit in _UNITS.get(tool, ()):
+        line = show(unit)
+        if "argv[]=" not in line and "path=" not in line:
+            continue
+        argv = line.split("argv[]=", 1)[-1].split(" ;", 1)[0]
+        if "$" in argv:
+            # Debian's unit runs ``sshd -D $SSHD_OPTS``: a -f may hide in the
+            # variable, set by the unit's environment files (measured on the
+            # Mint, 29 November 2026: EnvironmentFile=-/etc/default/ssh).
+            argv = _expand(argv, show(unit, "Environment"), show(unit, "EnvironmentFiles"))
+        m = _FILE_FLAG[tool].search(argv)
+        if m:
+            return Path(m.group(1).rstrip(";"))
+        return _SSHD_CONFIG if tool == "ssh" else _SMB_CONF
+    return None
+
+
+def _expand(argv: str, environment: str, files_: str) -> str:
+    """*argv* with ``$VAR``/``${VAR}`` taken from the unit's Environment= and
+    its environment files (``NAME=value`` lines; a missing file is nothing)."""
+    values: "dict[str, str]" = {}
+    for word in environment.split():
+        name, sep, value = word.partition("=")
+        if sep:
+            values[name] = value.strip("'\"")
+    for item in files_.splitlines():
+        path = item.split(" (", 1)[0].strip().lstrip("-")
+        try:
+            text = _read(Path(path)).decode("utf-8", "replace")
+        except OSError:
+            continue
+        for ln in text.splitlines():
+            name, sep, value = ln.strip().partition("=")
+            if sep and not name.startswith("#") and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                values[name] = value.strip().strip("'\"")
+    return re.sub(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?", lambda m: values.get(m.group(1), ""), argv)
+
+
+def set_copies(value: int, t, *, ask=None, say=None) -> str:
+    from bob import journals, team
+    if value not in COPIES_CHOICES and not 1 <= value <= 99:
+        raise ConfigError("bad_copies", value=value)
+    if not team.gate("config", "config_files", t, ask=ask, say=say):
+        return ""
+    s = load_settings()
+    s.copies = value
+    write_settings(s)
+    journals.record("fichiers", "config_file", op="copies", value=str(value or "off"), say=say)
+    return t("config_files.done.copies_off") if not value else t("config_files.done.copies", count=value)
+
+
+def set_path(tool: str, path: str, t, *, ask=None, say=None) -> str:
+    """The main file of *tool* (ssh, samba) moved: the screen and the audit
+    read it. "" brings the distribution's back."""
+    from bob import journals, team
+    if tool not in AUDITED:
+        raise ConfigError("no_path", tool=tool)
+    if path and not safe_path(path):
+        raise ConfigError("unsafe_path", path=path)
+    if not team.gate("config", "config_files", t, ask=ask, say=say):
+        return ""
+    s = load_settings()
+    if path:
+        s.paths[tool] = path
+    else:
+        s.paths.pop(tool, None)
+    write_settings(s)
+    journals.record("fichiers", "config_file", op="path", tool=tool, path=path, say=say)
+    return t("config_files.done.path", tool=t(f"config_files.tool.{tool}"), path=path) if path \
+        else t("config_files.done.path_default", tool=t(f"config_files.tool.{tool}"))
+
+
+def add_file(tool: str, path: str, t, *, remove: bool = False, ask=None, say=None) -> str:
+    from bob import journals, team
+    if tool not in TOOLS:
+        raise ConfigError("no_tool", tool=tool)
+    if not remove and not safe_path(path):
+        raise ConfigError("unsafe_path", path=path)
+    if not team.gate("config", "config_files", t, ask=ask, say=say):
+        return ""
+    s = load_settings()
+    have = s.added.setdefault(tool, [])
+    if remove:
+        if path not in have:
+            raise ConfigError("not_added", path=path)
+        have.remove(path)
+    elif path not in have:
+        have.append(path)
+    write_settings(s)
+    journals.record("fichiers", "config_file", op="remove" if remove else "add", tool=tool, path=path, say=say)
+    return t("config_files.done.removed" if remove else "config_files.done.added", path=path)
+
+
+# ---------------------------------------------------------------------------
+# The files of each tool
+# ---------------------------------------------------------------------------
+
+@dataclass
+class File:
+    tool: str
+    path: Path
+    #: main | include | client | own | system | list | prefs | conf | added
+    role: str
+    #: How a new text is checked: sshd | ssh | keys | bash | profile |
+    #: apt_sources | apt_prefs | apt_conf | smb. ``pub`` is shown, never
+    #: edited (a public key goes with its private one); ``private`` is never
+    #: even opened (v0.45.0, asked by the user: the keys in the SSH screen).
+    kind: str = ""
+    #: readable | absent | unreadable | not_regular | not_opened (a private key)
+    state: str = "absent"
+    size: int = 0
+    mode: int = 0
+    owner: str = ""
+    #: The file is edited by the calling account, not by root (its ~/.bashrc).
+    own: bool = False
+    #: Where it came from ("" for the main file): the file whose Include named it.
+    via: str = ""
+
+
+def _probe(f: File) -> File:
+    try:
+        st = os.stat(f.path)
+    except FileNotFoundError:
+        f.state = "absent"
+        return f
+    except OSError:
+        f.state = "unreadable"
+        return f
+    import pwd
+    try:
+        f.owner = pwd.getpwuid(st.st_uid).pw_name
+    except KeyError:
+        f.owner = str(st.st_uid)
+    f.mode, f.size = stat.S_IMODE(st.st_mode), st.st_size
+    if not stat.S_ISREG(st.st_mode):
+        f.state = "not_regular"
+        return f
+    if f.kind == "private":
+        # A private key is never opened by BOB, not even to see if it can be.
+        f.state = "not_opened"
+        return f
+    if f.own and _root():
+        # A file of the caller's home is never opened by root: it is read,
+        # edited and written under the caller's account (bob/notepads.py).
+        f.state = "readable"
+        return f
+    try:
+        fd = os.open(f.path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        os.close(fd)
+        f.state = "readable"
+    except OSError:
+        f.state = "unreadable"
+    return f
+
+
+def _read(path: Path) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(0, "not a regular file")
+        data = os.read(fd, _MAX + 1)
+    finally:
+        os.close(fd)
+    if len(data) > _MAX:
+        raise OSError(0, "larger than BOB reads")
+    return data
+
+
+_SSH_INCLUDE = re.compile(r"^\s*include\s+(.+?)\s*$", re.I)
+
+
+def _ssh_includes(path: Path, depth: int = 0, base: "Path | None" = None) -> "list[tuple[Path, Path]]":
+    """(file, the file naming it) for every file an ``Include`` reaches, in the
+    order sshd (or ssh) reads them: each pattern's matches sorted, relative
+    ones under *base* — /etc/ssh for the system's files, ~/.ssh for a user's
+    (sshd_config(5), ssh_config(5))."""
+    base = base or _SSH_DIR
+    if depth > 8:
+        return []
+    try:
+        text = _read(path).decode("utf-8", "replace")
+    except OSError:
+        return []
+    out: "list[tuple[Path, Path]]" = []
+    for line in text.splitlines():
+        m = _SSH_INCLUDE.match(line)
+        if not m:
+            continue
+        for pattern in m.group(1).split():
+            full = pattern if pattern.startswith("/") else str(base / os.path.expanduser(pattern))
+            for match in sorted(glob.glob(os.path.expanduser(full))):
+                out.append((Path(match), path))
+                out += _ssh_includes(Path(match), depth + 1, base)
+    return out
+
+
+_SMB_INCLUDE = re.compile(r"^\s*include\s*=\s*(.+?)\s*$", re.I)
+
+
+def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
+    """The files of *tool*, each probed (never read past its state): every
+    configuration file of the tool, server and client (the user, 29 November
+    2026), in the order the tool reads them."""
+    settings = settings or load_settings()
+    from bob.sysinfo import get_user_home
+    home = get_user_home()
+    found: "list[File]" = []
+
+    def add(path, role, kind, own=False, via=""):
+        found.append(_probe(File(tool, Path(path), role, kind, own=own, via=str(via))))
+        return found[-1]
+
+    if tool == "ssh":
+        main = add(main_path("ssh", settings), "main", "sshd")
+        if main.state == "readable":
+            for inc, via in _ssh_includes(main.path):
+                add(inc, "include", "sshd", via=via)
+        client = add(_SSH_CONFIG, "client", "ssh")
+        if client.state == "readable":
+            for inc, via in _ssh_includes(client.path):
+                add(inc, "client_include", "ssh", via=via)
+        if os.path.lexists(_SSH_KNOWN_HOSTS):
+            add(_SSH_KNOWN_HOSTS, "system_hosts", "keys")
+        for pub in sorted(glob.glob(str(_SSH_DIR / "ssh_host_*_key.pub"))):
+            add(pub, "host_pub", "pub")
+            if os.path.lexists(pub[:-4]):
+                add(pub[:-4], "host_private", "private")
+        found += _own_ssh(tool, home)
+    elif tool == "bashrc":
+        for name in _OWN_BASH:
+            path = home / name
+            if name == ".bashrc" or os.path.lexists(path):
+                add(path, "own", "profile" if name in _SH_READ else "bash", own=True)
+        add(next((p for p in _BASHRC_SYSTEM if os.path.lexists(p)), _BASHRC_SYSTEM[0]), "system", "bash")
+        if os.path.lexists(_PROFILE):
+            add(_PROFILE, "system", "profile")
+        for p in sorted(glob.glob(str(_PROFILE_D / "*.sh"))):
+            add(p, "system", "profile")
+        for p in _BASH_LOGOUT:
+            if os.path.lexists(p):
+                add(p, "system", "bash")
+    elif tool == "sources":
+        if shutil.which("apt-get"):
+            add(_APT_LIST, "list", "apt_sources")
+            for p in sorted(glob.glob(str(_APT_PARTS / "*.list")) + glob.glob(str(_APT_PARTS / "*.sources"))):
+                add(p, "list", "apt_sources")
+            if os.path.lexists(_APT_PREFS):
+                add(_APT_PREFS, "prefs", "apt_prefs")
+            for p in sorted(glob.glob(str(_APT_PREFS_D / "*"))):
+                name = os.path.basename(p)
+                # apt(5)'s rule: no extension, or .pref; the rest is ignored.
+                if "." not in name or name.endswith(".pref"):
+                    add(p, "prefs", "apt_prefs")
+            if os.path.lexists(_APT_CONF):
+                add(_APT_CONF, "conf", "apt_conf")
+            for p in sorted(glob.glob(str(_APT_CONF_D / "*"))):
+                if re.fullmatch(r"[A-Za-z0-9_.-]+", os.path.basename(p)) and not p.endswith((".dpkg-old", ".dpkg-dist", ".bak", "~")):
+                    add(p, "conf", "apt_conf")
+    elif tool == "samba":
+        main = add(main_path("samba", settings), "main", "smb")
+        if main.state == "readable":
+            try:
+                text = _read(main.path).decode("utf-8", "replace")
+            except OSError:
+                text = ""
+            for line in text.splitlines():
+                m = _SMB_INCLUDE.match(line)
+                if m and "%" not in m.group(1):
+                    add(m.group(1), "include", "smb", via=main.path)
+    seen = {str(f.path) for f in found}
+    default_kind = {"ssh": "sshd", "bashrc": "bash", "samba": "smb"}
+    for added in settings.added.get(tool, []):
+        if added not in seen:
+            kind = default_kind.get(tool) or ("apt_sources" if added.endswith((".list", ".sources"))
+                                              else "apt_prefs" if "preferences" in added else "apt_conf")
+            add(added, "added", kind)
+    return found
+
+
+#: ~/.ssh's files BOB lists by name; the others are keys (a .pub, or a file
+#: whose .pub is beside it, or id_*) or not listed.
+_OWN_SSH_NAMED = {"config": ("own", "ssh"), "authorized_keys": ("own_keys", "keys"),
+                  "authorized_keys2": ("own_keys", "keys"), "known_hosts": ("own_hosts", "keys")}
+
+
+def _own_ssh_files(tool: str, home: Path) -> "list[File]":
+    ssh = home / ".ssh"
+    out: "list[File]" = []
+    for name in ("config", "authorized_keys", "authorized_keys2", "known_hosts"):
+        path = ssh / name
+        if name in ("config", "authorized_keys", "known_hosts") or os.path.lexists(path):
+            role, kind = _OWN_SSH_NAMED[name]
+            out.append(_probe(File(tool, path, role, kind, own=True)))
+            if name == "config" and out[-1].state == "readable":
+                for inc, via in _ssh_includes(path, base=ssh):
+                    out.append(_probe(File(tool, inc, "own_include", "ssh", own=True, via=str(via))))
+    try:
+        names = sorted(os.listdir(ssh))
+    except OSError:
+        names = []
+    for name in names:
+        if name in _OWN_SSH_NAMED or name.startswith("known_hosts"):
+            continue
+        if name.endswith(".pub"):
+            out.append(_probe(File(tool, ssh / name, "own_pub", "pub", own=True)))
+        elif name.startswith("id_") or name + ".pub" in names:
+            out.append(_probe(File(tool, ssh / name, "own_private", "private", own=True)))
+    return out
+
+
+def _own_ssh(tool: str, home: Path) -> "list[File]":
+    """The caller's ~/.ssh: as root, listed under the caller's account — a
+    ~/.ssh linked to /root/.ssh would have root list root's own keys."""
+    if not _root():
+        return _own_ssh_files(tool, home)
+    import json
+    code, raw = _caller_child(lambda: json.dumps([dict(f.__dict__, path=str(f.path))
+                                                  for f in _own_ssh_files(tool, home)]).encode())
+    if code != 0:
+        return [File(tool, home / ".ssh" / "config", "own", "ssh", "unreadable", own=True)]
+    return [File(**dict(d, path=Path(d["path"]))) for d in json.loads(raw or b"[]")]
+
+
+#: v0.45.0 (the user, 29 November 2026: "organise the list so it reads — keep
+#: the keys clearly apart from the configuration files") — each role's group,
+#: the groups in the order shown.
+GROUPS = (
+    ("ssh_server", ("main", "include")), ("ssh_client", ("client", "client_include")),
+    ("ssh_own", ("own", "own_include")), ("ssh_access", ("own_keys", "own_hosts", "system_hosts")),
+    ("ssh_host_keys", ("host_pub", "host_private")), ("ssh_own_keys", ("own_pub", "own_private")),
+    ("bash_own", ()), ("bash_system", ()), ("apt_sources", ("list",)), ("apt_prefs", ("prefs",)),
+    ("apt_conf", ("conf",)), ("added", ("added",)),
+)
+
+
+def group_of(f: File) -> str:
+    if f.tool == "bashrc" and f.role in ("own", "system"):
+        return "bash_own" if f.own else "bash_system"
+    if f.tool == "samba" and f.role in ("main", "include"):
+        return "samba"
+    return next((g for g, roles in GROUPS if f.role in roles), "added")
+
+
+def grouped(found: "list[File]") -> "list[tuple[str, list[File]]]":
+    """The files under their groups, in the groups' order; each group's files
+    in the order the tool reads them."""
+    order = [g for g, _r in GROUPS] + ["samba"]
+    out: "dict[str, list[File]]" = {}
+    for f in found:
+        out.setdefault(group_of(f), []).append(f)
+    return [(g, out[g]) for g in sorted(out, key=order.index)]
+
+
+def available(tool: str) -> "str | None":
+    """Why *tool* cannot be edited on this host (the key), or None."""
+    if tool == "sources" and not shutil.which("apt-get"):
+        return "no_apt"
+    if tool == "ssh" and not (_sshd() or shutil.which("ssh")):
+        return "no_sshd"
+    if tool == "samba" and not shutil.which("testparm"):
+        return "no_testparm"
+    if tool == "bashrc" and not shutil.which("bash"):
+        return "no_bash"
+    return None
+
+
+def _checker(kind: str) -> "str | None":
+    """Why a file of *kind* cannot be checked here (the key), or None."""
+    if kind in ("pub", "private"):
+        return "read_only"
+    need = {"sshd": _sshd(), "ssh": shutil.which("ssh"), "keys": shutil.which("ssh-keygen"),
+            "bash": shutil.which("bash"),
+            "profile": shutil.which("bash") and shutil.which("sh"), "apt_sources": shutil.which("apt-get"),
+            "apt_prefs": shutil.which("apt-cache"), "apt_conf": shutil.which("apt-config"),
+            "smb": shutil.which("testparm")}
+    keys = {"sshd": "no_sshd", "ssh": "no_ssh", "keys": "no_ssh", "bash": "no_bash", "profile": "no_bash",
+            "apt_sources": "no_apt", "apt_prefs": "no_apt", "apt_conf": "no_apt", "smb": "no_testparm"}
+    return None if need.get(kind) else keys.get(kind, "no_checker")
+
+
+def _sshd() -> "str | None":
+    return shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
+
+
+# ---------------------------------------------------------------------------
+# Validation of a new text, on a copy
+# ---------------------------------------------------------------------------
+
+def _run(argv: "list[str]", *, err_only: bool = False) -> "tuple[int, str]":
+    """Its exit code and what it said (stderr, then stdout unless *err_only*),
+    in the C locale: the paths in its messages are given back their names."""
+    env = dict(os.environ, LC_ALL="C", LANG="C", LANGUAGE="")
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT, env=env,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, str(exc)
+    return done.returncode, (done.stderr or "") + ("" if err_only else (done.stdout or ""))
+
+
+def _run_env(argv: "list[str]", extra: "dict[str, str]") -> "tuple[int, str]":
+    env = dict(os.environ, LC_ALL="C", LANG="C", LANGUAGE="", **extra)
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT, env=env,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, str(exc)
+    return done.returncode, done.stderr or ""
+
+
+#: testparm's words for a line it skipped: exit 0, the parameter ignored.
+_TESTPARM_IGNORED = re.compile(r"^(Unknown parameter encountered|Ignoring unknown parameter|WARNING: Ignoring)", re.M)
+
+
+def _main_of(f: File) -> "tuple[Path, Path]":
+    """The file whose Include reaches *f*, and where its relative Includes are."""
+    from bob.sysinfo import get_user_home
+    if f.role == "own_include":
+        return get_user_home() / ".ssh" / "config", get_user_home() / ".ssh"
+    if f.role == "client_include":
+        return _SSH_CONFIG, _SSH_DIR
+    return main_path("ssh"), _SSH_DIR
+
+
+def _apt_tree(work: str, f: File, text: bytes, kinds: "tuple[str, ...]") -> "dict[str, str]":
+    """The apt files of *kinds* copied under *work* as apt lays them out, *f*
+    replaced by *text*: {copy: real path}."""
+    names: "dict[str, str]" = {}
+    layout = {_APT_LIST: "sources.list", _APT_PREFS: "preferences", _APT_CONF: "apt.conf"}
+    folder = {"apt_sources": "sources.list.d", "apt_prefs": "preferences.d", "apt_conf": "apt.conf.d"}
+    for k in folder.values():
+        os.makedirs(os.path.join(work, k), exist_ok=True)
+    for g in files("sources") + ([f] if f.role == "added" else []):
+        if g.kind not in kinds:
+            continue
+        dest = os.path.join(work, layout[g.path]) if g.path in layout else os.path.join(work, folder[g.kind], g.path.name)
+        if g.path == f.path:
+            data = text
+        elif g.state == "readable":
+            data = _read(g.path)
+        else:
+            continue
+        with open(dest, "wb") as fh:
+            fh.write(data)
+        names[dest] = str(g.path)
+    return names
+
+
+def validate(f: File, text: bytes) -> "tuple[bool, list[str]]":
+    """Whether the tool accepts *f* with *text*, and what it said (the copy's
+    paths given back their real names)."""
+    import tempfile
+    why = _checker(f.kind)
+    if why:
+        return False, [why]
+    with tempfile.TemporaryDirectory(prefix="bob-config-") as work:
+        os.chmod(work, 0o700)
+        copy = os.path.join(work, f.path.name or "file")
+        with open(copy, "wb") as fh:
+            fh.write(text)
+        names = {copy: str(f.path)}
+        if f.kind == "bash":
+            code, said = _run(["bash", "-n", copy])
+            ok = code == 0
+        elif f.kind == "profile":
+            # read by sh at a login (dash on Debian) and by bash: both must accept it.
+            code, said = _run(["sh", "-n", copy])
+            if code == 0:
+                code, said = _run(["bash", "-n", copy])
+            ok = code == 0
+        elif f.kind in ("sshd", "ssh"):
+            target = copy
+            if f.role in ("include", "client_include", "own_include"):
+                main, base = _main_of(f)
+                target = os.path.join(work, main.name)
+                names[target] = str(main)
+                with open(target, "w", encoding="utf-8") as fh:
+                    fh.write(_redirect_includes(_read(main).decode("utf-8", "replace"), f.path, copy, base))
+            if f.kind == "sshd":
+                code, said = _run([_sshd() or "sshd", "-t", "-f", target])
+            else:
+                # -G prints the configuration it reads and connects nowhere.
+                code, said = _run(["ssh", "-G", "-F", target, "localhost"], err_only=True)
+                said = "\n".join(ln for ln in said.splitlines() if not ln.startswith("Pseudo-terminal"))
+            ok = code == 0
+        elif f.kind == "keys":
+            code, said, ok = _check_keys(f, text, copy, work)
+        elif f.kind == "apt_sources":
+            # The edited file in its place among the others: apt reads the
+            # whole set, the way it would after the write.
+            names = _apt_tree(work, f, text, ("apt_sources",))
+            code, said = _run(["apt-get", "-o", f"Dir::Etc::SourceList={work}/sources.list", "-o",
+                               f"Dir::Etc::SourceParts={work}/sources.list.d", "-o", "Debug::NoLocking=1",
+                               "indextargets"], err_only=True)
+            ok = code == 0
+        elif f.kind == "apt_prefs":
+            names = _apt_tree(work, f, text, ("apt_prefs",))
+            code, said = _run(["apt-cache", "-o", f"Dir::Etc::Preferences={work}/preferences", "-o",
+                               f"Dir::Etc::PreferencesParts={work}/preferences.d", "policy"], err_only=True)
+            ok = code == 0
+        elif f.kind == "apt_conf":
+            # apt reads its configuration folder before any -o: named through
+            # APT_CONFIG (measured on the Mint, 29 November 2026).
+            names = _apt_tree(work, f, text, ("apt_conf",))
+            main = os.path.join(work, "main.conf")
+            with open(main, "w", encoding="utf-8") as fh:
+                fh.write(f'Dir::Etc::Parts "{work}/apt.conf.d";\nDir::Etc::main "{work}/apt.conf";\n')
+            code, said = _run_env(["apt-config", "dump"], {"APT_CONFIG": main})
+            ok = code == 0
+        else:
+            code, said = _run(["testparm", "-s", copy], err_only=True)
+            ok = code == 0 and not _TESTPARM_IGNORED.search(said)
+            said = "\n".join(ln for ln in said.splitlines()
+                             if not ln.startswith(("Load smb config", "Loaded services", "Server role",
+                                                   "Press enter")))
+        for temp, real in sorted(names.items(), key=lambda kv: -len(kv[0])):
+            said = said.replace(temp, real)
+        # apt says each fault twice; testparm adds a line on GnuTLS to every run.
+        lines = list(dict.fromkeys(ln for ln in said.splitlines()
+                                   if ln.strip() and not ln.startswith("Weak crypto")))[:12]
+        return ok, lines
+
+
+_FINGERPRINT = re.compile(r"^\d+ (SHA256|MD5):\S+ ", re.M)
+
+
+def _check_keys(f: File, text: bytes, copy: str, work: str) -> "tuple[int, str, bool]":
+    """authorized_keys, known_hosts: every line not blank nor a comment must be
+    a key ssh reads. ``ssh-keygen -l`` skips a line it cannot read and exits 0
+    (measured on the Mint, 29 November 2026): its fingerprints are counted, one
+    per line; when they fall short, each line is read alone and the ones it
+    cannot read are named."""
+    lines = [(n, ln) for n, ln in enumerate(text.decode("utf-8", "replace").splitlines(), 1)
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    if not lines:
+        return 0, "", True                      # no key at all: a file ssh reads, empty
+    code, said = _run(["ssh-keygen", "-l", "-f", copy])
+    if code == 0 and len(_FINGERPRINT.findall(said)) == len(lines):
+        return 0, "", True
+    bad = []
+    one = os.path.join(work, "one-line")
+    for n, line in lines:
+        with open(one, "w", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+        c, out = _run(["ssh-keygen", "-l", "-f", one])
+        if c != 0 or not _FINGERPRINT.search(out):
+            bad.append(f"{f.path}: line {n}: not a key ssh reads: {line.strip()[:60]}")
+        if len(bad) >= 12:
+            break
+    return 1, "\n".join(bad), not bad
+
+
+def _redirect_includes(main: str, edited: Path, copy: str, base: "Path | None" = None) -> str:
+    """The main file with each Include naming its matches one by one, *edited*
+    replaced by *copy* — so the tool reads the copy where it would read the
+    file, in its place in the order (measured on the Mint, 29 November 2026:
+    the drop-in's own fault named with its line)."""
+    base = base or _SSH_DIR
+    out = []
+    for line in main.splitlines(keepends=True):
+        m = _SSH_INCLUDE.match(line)
+        if not m:
+            out.append(line)
+            continue
+        names = []
+        for pattern in m.group(1).split():
+            full = pattern if pattern.startswith("/") else str(base / os.path.expanduser(pattern))
+            for match in sorted(glob.glob(os.path.expanduser(full))):
+                names.append(copy if Path(match) == edited else match)
+        out.append(("Include " + " ".join(names) + "\n") if names else line)
+    return "".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Copies
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Copy:
+    name: str
+    path: Path
+    at: str
+    by: str
+    op: str
+    size: int
+    digest: str
+
+
+def _copies_dir(f: File, home: "Path | None" = None) -> Path:
+    if f.own:
+        from bob.sysinfo import get_user_home
+        return (home or get_user_home()) / USER_COPIES / f.tool
+    return COPIES_DIR / f.tool
+
+
+def _flat(path: Path) -> str:
+    return str(path).strip("/").replace("/", "__") or "root"
+
+
+def copies(f: File) -> "list[Copy]":
+    """The copies kept of *f*, newest first (the caller's own file's read
+    under that account: root does not read the caller's home)."""
+    if f.own and _root():
+        import json
+        code, raw = _caller_child(lambda: json.dumps([c.__dict__ | {"path": str(c.path)}
+                                                      for c in _copies(f)]).encode())
+        if code != 0:
+            return []
+        return [Copy(**dict(c, path=Path(c["path"]))) for c in json.loads(raw or b"[]")]
+    return _copies(f)
+
+
+def _copies(f: File) -> "list[Copy]":
+    import json
+    d = _copies_dir(f)
+    out = []
+    try:
+        names = sorted(os.listdir(d), reverse=True)
+    except OSError:
+        return []
+    for name in names:
+        if not name.endswith(".json") or not name.split("-", 2)[-1].startswith(_flat(f.path)):
+            continue
+        try:
+            meta = json.loads(_read(d / name))
+        except (OSError, ValueError):
+            continue
+        if meta.get("path") != str(f.path):
+            continue
+        body = d / name[:-5]
+        out.append(Copy(name[:-5], body, str(meta.get("at", "")), str(meta.get("by", "")),
+                        str(meta.get("op", "")), int(meta.get("size", 0) or 0), str(meta.get("digest", ""))))
+    return out
+
+
+def _keep_copy(f: File, text: bytes, op: str, by: str, keep: int, home: "Path | None" = None) -> "tuple[str, list[str]]":
+    """Keep *text* as a copy of *f*; the copy's name and those removed past *keep*."""
+    import json
+    d = _copies_dir(f, home)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    os.chmod(d, 0o700)
+    stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%f")
+    name = f"{stamp}-{op}-{_flat(f.path)}"
+    with open(os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as fh:
+        fh.write(text)
+    meta = {"path": str(f.path), "at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "by": by, "op": op, "size": len(text), "digest": digest(text)}
+    with open(os.open(d / (name + ".json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600),
+              "w", encoding="utf-8") as fh:
+        json.dump(meta, fh)
+    removed = []
+    for old in _copies(f)[keep:] if keep else []:
+        for p in (old.path, Path(str(old.path) + ".json")):
+            try:
+                p.unlink()
+            except FileNotFoundError:
+                pass
+        removed.append(old.name)
+    return name, removed
+
+
+def read_text(f: File) -> str:
+    """*f*'s text — the caller's own file read under that account; a private
+    key never."""
+    if f.kind == "private":
+        raise ConfigError("private_key", path=str(f.path))
+    if f.own and _root():
+        code, raw = _caller_child(lambda: _read(f.path))
+        if code != 0:
+            raise ConfigError("unreadable", path=str(f.path), reason=raw.decode("utf-8", "replace"))
+        return raw.decode("utf-8", "replace")
+    try:
+        return _read(f.path).decode("utf-8", "replace")
+    except OSError as exc:
+        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+
+
+def copy_text(f: File, c: Copy) -> str:
+    """A copy's text — the caller's own copies read under that account."""
+    if f.own and _root():
+        code, raw = _caller_child(lambda: _read(c.path))
+        if code != 0:
+            raise ConfigError("copy_unreadable", name=c.name, reason=raw.decode("utf-8", "replace"))
+        return raw.decode("utf-8", "replace")
+    try:
+        return _read(c.path).decode("utf-8", "replace")
+    except OSError as exc:
+        raise ConfigError("copy_unreadable", name=c.name, reason=exc.strerror or str(exc)) from None
+
+
+def compare(f: File, c: Copy) -> "list[str]":
+    """The copy against the file as it is now (a unified diff)."""
+    if f.own and _root():
+        import json
+        code, raw = _caller_child(lambda: json.dumps(_compare(f, c)).encode())
+        if code != 0:
+            raise ConfigError("copy_unreadable", name=c.name, reason=raw.decode("utf-8", "replace"))
+        return json.loads(raw)
+    return _compare(f, c)
+
+
+def _compare(f: File, c: Copy) -> "list[str]":
+    try:
+        old = _read(c.path).decode("utf-8", "replace").splitlines()
+    except OSError as exc:
+        raise ConfigError("copy_unreadable", name=c.name, reason=exc.strerror or str(exc)) from None
+    try:
+        now = _read(f.path).decode("utf-8", "replace").splitlines()
+    except FileNotFoundError:
+        now = []
+    return list(difflib.unified_diff(old, now, f"{c.name}", str(f.path), lineterm="", n=2)) or []
+
+
+# ---------------------------------------------------------------------------
+# Installing
+# ---------------------------------------------------------------------------
+
+_KEPT_XATTRS = ("security.selinux", "system.posix_acl_access")
+
+
+def _install(path: Path, text: bytes, before: os.stat_result) -> None:
+    """Replace *path* by *text* atomically: owner, mode, SELinux context and
+    ACL of the file it replaces kept (a rename alone would lose them)."""
+    import secrets
+    real = Path(os.path.realpath(path))
+    dfd = os.open(real.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    tmp = f".{real.name}.bob-{secrets.token_hex(4)}"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
+        try:
+            os.write(fd, text)
+            if _root():
+                os.fchown(fd, before.st_uid, before.st_gid)
+            os.fchmod(fd, stat.S_IMODE(before.st_mode))
+            for name in _KEPT_XATTRS:
+                try:
+                    value = os.getxattr(real, name, follow_symlinks=False)
+                except OSError:
+                    continue
+                try:
+                    os.setxattr(fd, name, value)
+                except OSError:
+                    pass
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.rename(tmp, real.name, src_dir_fd=dfd, dst_dir_fd=dfd)
+        os.fsync(dfd)
+    except BaseException:
+        try:
+            os.unlink(tmp, dir_fd=dfd)
+        except OSError:
+            pass
+        raise
+    finally:
+        os.close(dfd)
+
+
+# ---------------------------------------------------------------------------
+# Editing and restoring
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Outcome:
+    #: written | unchanged | refused | changed | editor | failed
+    kind: str
+    lines: "list[str]" = field(default_factory=list)
+    before: str = ""
+    after: str = ""
+    copy: str = ""
+    #: The text the tool refused, to edit again.
+    text: bytes = b""
+
+
+def _record(op: str, f: File, out: Outcome, say=None, **extra) -> None:
+    from bob import journals
+    journals.record("fichiers", "config_file", op=op, tool=f.tool, path=str(f.path), before=out.before,
+                    after=out.after, copy=out.copy, say=say, **extra)
+
+
+def _caller_child(job):
+    """*job* in a child become the calling account (bob/notepads.py), or here
+    when there is no account behind root."""
+    from bob import notepads
+    return notepads._as_caller(job)
+
+
+def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None, say=None) -> Outcome:
+    """Edit *f* through the editor; *start* the text to edit instead of the
+    file's (a refused text edited again)."""
+    from bob import notepads, team
+    if f.kind in ("pub", "private"):
+        raise ConfigError("read_only_" + f.kind, path=str(f.path))
+    command = notepads.editor()
+    if command is None:
+        raise ConfigError("no_editor")
+    run_editor = run_editor or (lambda cmd: os.spawnvp(os.P_WAIT, cmd[0], cmd))
+    if f.own:
+        return _edit_own(f, t, command, run_editor, start, say)
+    if not _root():
+        raise ConfigError("needs_root")
+    if not safe_path(str(f.path)):
+        raise ConfigError("unsafe_path", path=str(f.path))
+    if not team.gate(ATTRIBUTES[f.tool], "config_edit", t, ask=ask, say=say):
+        return Outcome("refused_team")
+    try:
+        before_stat = os.stat(f.path)
+        original = _read(f.path)
+    except OSError as exc:
+        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+    text = original if start is None else start
+
+    def job():
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="bob-config-") as private:
+            copy = os.path.join(private, f.path.name)
+            with open(copy, "wb") as fh:
+                fh.write(text)
+            if run_editor(command + [copy]) != 0:
+                return b"\0editor"
+            with open(copy, "rb") as fh:
+                new = fh.read(_MAX + 1)
+        return b"\0too_big" if len(new) > _MAX else new
+
+    code, new = _caller_child(job)
+    if code != 0 or new in (b"\0editor", b"\0too_big"):
+        return Outcome("editor", [new.decode("utf-8", "replace").strip("\0") if code == 0 else
+                                  new.decode("utf-8", "replace")])
+    return _apply(f, original, before_stat, new, "edit", t, say)
+
+
+def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, copy_name: str = "") -> Outcome:
+    out = Outcome("unchanged", before=digest(original), after=digest(new))
+    if new == original:
+        return out
+    ok, said = validate(f, new)
+    if not ok:
+        return Outcome("refused", said, out.before, out.after, text=new)
+    try:
+        if _read(f.path) != original:
+            return Outcome("changed", [], out.before, out.after, text=new)
+    except OSError as exc:
+        return Outcome("failed", [exc.strerror or str(exc)], out.before, out.after, text=new)
+    from bob import team
+    by = team._actor() or "root"
+    keep = load_settings().copies
+    removed: "list[str]" = []
+    if keep:
+        out.copy, removed = _keep_copy(f, original, op, by, keep)
+    try:
+        _install(f.path, new, before_stat)
+    except OSError as exc:
+        return Outcome("failed", [exc.strerror or str(exc)], out.before, out.after, out.copy, text=new)
+    out.kind = "written"
+    _record(op, f, out, say, **({"restored": copy_name} if copy_name else {}))
+    for name in removed:
+        from bob import journals
+        journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
+                        copy=name, say=say)
+    return out
+
+
+def _edit_own(f: File, t, command, run_editor, start, say) -> Outcome:
+    """The caller's own ~/.bashrc: everything under that account."""
+    import json
+    keep = load_settings().copies
+    from bob.annotations import operator
+    by = operator().get("login") or ""
+
+    def job():
+        import pwd
+        import tempfile
+        path = f.path
+        try:
+            before_stat = os.stat(path)
+            original = _read(path)
+        except FileNotFoundError:
+            before_stat, original = None, b""
+        text = original if start is None else start
+        with tempfile.TemporaryDirectory(prefix="bob-config-") as private:
+            copy = os.path.join(private, path.name)
+            with open(copy, "wb") as fh:
+                fh.write(text)
+            if run_editor(command + [copy]) != 0:
+                return json.dumps({"kind": "editor"}).encode()
+            with open(copy, "rb") as fh:
+                new = fh.read(_MAX + 1)
+        res = {"before": digest(original), "after": digest(new), "copy": "", "removed": []}
+        if new == original:
+            return json.dumps(dict(res, kind="unchanged")).encode()
+        ok, said = validate(f, new)
+        if not ok:
+            return json.dumps(dict(res, kind="refused", lines=said, text=new.decode("utf-8", "replace"))).encode()
+        try:
+            if _read(path) != original:
+                return json.dumps(dict(res, kind="changed", text=new.decode("utf-8", "replace"))).encode()
+        except FileNotFoundError:
+            pass
+        me = by or pwd.getpwuid(os.getuid()).pw_name
+        if keep and original:
+            res["copy"], res["removed"] = _keep_copy(f, original, "edit", me, keep, home=Path(os.environ.get("HOME", "~")))
+        if before_stat is None:
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "wb") as fh:
+                fh.write(new)
+        else:
+            _install(path, new, before_stat)
+        return json.dumps(dict(res, kind="written")).encode()
+
+    code, raw = _caller_child(job)
+    if code != 0:
+        return Outcome("failed", [raw.decode("utf-8", "replace")])
+    try:
+        res = json.loads(raw)
+    except ValueError:
+        return Outcome("failed", [raw.decode("utf-8", "replace")[:200]])
+    out = Outcome(res["kind"], res.get("lines", []), res.get("before", ""), res.get("after", ""),
+                  res.get("copy", ""), res.get("text", "").encode())
+    if out.kind == "written":
+        _record("edit", f, out, say)
+        for name in res.get("removed", []):
+            from bob import journals
+            journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
+                            copy=name, say=say)
+    return out
+
+
+def restore(f: File, c: Copy, t, *, ask=None, say=None) -> Outcome:
+    """*f* given back the text of copy *c*: the same validation, the text it
+    has now kept as a copy first, written."""
+    from bob import team
+    if f.kind in ("pub", "private"):
+        raise ConfigError("read_only_" + f.kind, path=str(f.path))
+    if f.own:
+        return _restore_own(f, c, say)
+    if not _root():
+        raise ConfigError("needs_root")
+    if not safe_path(str(f.path)):
+        raise ConfigError("unsafe_path", path=str(f.path))
+    if not team.gate(ATTRIBUTES[f.tool], "config_restore", t, ask=ask, say=say):
+        return Outcome("refused_team")
+    try:
+        text = _read(c.path)
+    except OSError as exc:
+        raise ConfigError("copy_unreadable", name=c.name, reason=exc.strerror or str(exc)) from None
+    if digest(text) != c.digest:
+        raise ConfigError("copy_altered", name=c.name)
+    try:
+        before_stat = os.stat(f.path)
+        original = _read(f.path)
+    except OSError as exc:
+        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+    return _apply(f, original, before_stat, text, "restore", t, say, copy_name=c.name)
+
+
+def _restore_own(f: File, c: Copy, say) -> Outcome:
+    """The caller's own file given back a copy, under that account."""
+    import json
+    keep = load_settings().copies
+    from bob.annotations import operator
+    by = operator().get("login") or ""
+
+    def job():
+        import pwd
+        text = _read(c.path)
+        if digest(text) != c.digest:
+            return json.dumps({"kind": "copy_altered"}).encode()
+        before_stat, original = os.stat(f.path), _read(f.path)
+        res = {"before": digest(original), "after": digest(text), "copy": "", "removed": []}
+        if text == original:
+            return json.dumps(dict(res, kind="unchanged")).encode()
+        ok, said = validate(f, text)
+        if not ok:
+            return json.dumps(dict(res, kind="refused", lines=said)).encode()
+        if keep:
+            res["copy"], res["removed"] = _keep_copy(f, original, "restore", by or pwd.getpwuid(os.getuid()).pw_name,
+                                                     keep, home=Path(os.environ.get("HOME", "~")))
+        _install(f.path, text, before_stat)
+        return json.dumps(dict(res, kind="written")).encode()
+
+    code, raw = _caller_child(job)
+    if code != 0:
+        return Outcome("failed", [raw.decode("utf-8", "replace")])
+    res = json.loads(raw)
+    if res["kind"] == "copy_altered":
+        raise ConfigError("copy_altered", name=c.name)
+    out = Outcome(res["kind"], res.get("lines", []), res.get("before", ""), res.get("after", ""), res.get("copy", ""))
+    if out.kind == "written":
+        _record("restore", f, out, say, restored=c.name)
+        from bob import journals
+        for name in res.get("removed", []):
+            journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
+                            copy=name, say=say)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# After a write: the reload, proposed
+# ---------------------------------------------------------------------------
+
+def _active(unit: str) -> bool:
+    if not shutil.which("systemctl"):
+        return False
+    return _run(["systemctl", "is-active", "--quiet", unit])[0] == 0
+
+
+def reload_command(tool: str) -> "tuple[list[str] | None, str]":
+    """The command that makes the service read the file again, and a note
+    key; None when there is nothing to reload (or it cannot be told)."""
+    if tool == "ssh":
+        for unit in ("ssh.service", "sshd.service"):
+            if _active(unit):
+                return ["systemctl", "reload", unit], ""
+        if _active("ssh.socket"):
+            return None, "reload_socket"
+        if shutil.which("rc-service"):
+            return ["rc-service", "sshd", "reload"], ""
+        return None, "reload_unknown"
+    if tool == "samba":
+        for unit in ("smbd.service", "smb.service"):
+            if _active(unit):
+                return ["systemctl", "reload", unit], ""
+        if shutil.which("rc-service") and os.path.exists("/etc/init.d/samba"):
+            return ["rc-service", "samba", "reload"], ""
+        return None, "reload_not_running"
+    if tool == "sources":
+        return None, "reload_sources"
+    return None, "reload_bashrc"
+
+
+def run_reload(tool: str, command: "list[str]", say=None) -> "tuple[int, str]":
+    code, said = _run(command)
+    from bob import journals
+    journals.record("fichiers", "config_file", op="reload", tool=tool, value=" ".join(command),
+                    outcome=str(code), say=say)
+    return code, said.strip().splitlines()[-1] if said.strip() else ""
+
+
+# ---------------------------------------------------------------------------
+# Help beside the lines: BOB's findings for the directives they set
+# ---------------------------------------------------------------------------
+
+def findings(tool: str, t) -> "list":
+    """The findings of the audit section that reads *tool*'s files (ssh,
+    samba), as the audit makes them now; [] for the others."""
+    try:
+        if tool == "ssh":
+            from bob.checks import ssh
+            return list(ssh.check_ssh(ssh.SSHSnapshot.from_system(), t).findings)
+        if tool == "samba":
+            from bob.checks import samba
+            return list(samba.check_samba(samba.SambaSnapshot.from_system(), t).findings)
+    except Exception:            # noqa: BLE001 — the help is help; never stops the screen
+        return []
+    return []
+
+
+def _directive(tool: str, line: str) -> str:
+    s = line.strip()
+    if not s or s.startswith(("#", ";", "[")):
+        return ""
+    if tool == "samba":
+        return re.sub(r"\s+", " ", s.split("=", 1)[0]).strip().lower() if "=" in s else ""
+    return s.split()[0].lower()
+
+
+def marks(tool: str, text: str, found: "list") -> "dict[int, list]":
+    """Line number (from 1) → the findings, not OK, whose message, detail or
+    command names the directive that line sets."""
+    from bob.scoring import FindingLevel
+    concerned = [fd for fd in found if fd.level != FindingLevel.OK]
+    out: "dict[int, list]" = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        name = _directive(tool, line)
+        if len(name) < 4:
+            continue
+        pattern = re.compile(r"(?<![\w-])" + re.escape(name).replace(r"\ ", r"\s*") + r"(?![\w-])", re.I)
+        hits = [fd for fd in concerned if pattern.search(" ".join((fd.message, fd.detail, fd.cmd)))]
+        if hits:
+            out[n] = hits
+    return out

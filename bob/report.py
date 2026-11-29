@@ -195,6 +195,13 @@ class AuditReport:
         finally:
             os.close(dfd)
         self._fh = os.fdopen(fd, "w", encoding="utf-8")
+        # v0.45.0 (B-055 step 3) — in the team's folder: 0640, and its group
+        # kept (setgid gives it bob); handed to the caller's own group, the
+        # team could no longer read it.
+        from bob import shared_reports
+        if shared_reports.is_shared(path.parent):
+            os.fchmod(fd, shared_reports.REPORT_MODE)
+            return
         # When invoked under sudo, the report file is owned by root by default
         # and cannot be read/deleted afterwards by the real user. Chown it back
         # so `sudo bob -d` reports land in the user's account, not root's. Same

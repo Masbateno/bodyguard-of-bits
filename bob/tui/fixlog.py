@@ -20,15 +20,15 @@ from bob.tui import _keys
 
 #: The list of days: Enter opens one; r shows the lines cut from the journal,
 #: announced only when there are some.
-_FIXDAYS_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
-_FIXDAYS_CUT_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.REMOVED) + _keys.NESTED_EXIT
+_FIXDAYS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
+_FIXDAYS_CUT_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.REMOVED, _keys.HELP) + _keys.NESTED_EXIT
 #: One day's commands: Enter opens one.
-_FIXDAY_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
+_FIXDAY_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 #: One command: a adds a note — root only, announced only to root.
-_FIXENTRY_KEYS = _keys.NAVIGATION + (_keys.NOTE_ADD,) + _keys.NESTED_EXIT
-_FIXENTRY_RO_KEYS = _keys.NAVIGATION + _keys.NESTED_EXIT
+_FIXENTRY_KEYS = _keys.NAVIGATION + (_keys.NOTE_ADD, _keys.HELP) + _keys.NESTED_EXIT
+_FIXENTRY_RO_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 #: The lines cut from the journal, as the system log holds them.
-_FIXCUT_KEYS = _keys.NAVIGATION + _keys.NESTED_EXIT
+_FIXCUT_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _NOTE_INPUT_KEYS = (_keys.SUBMIT,) + _keys.NESTED_EXIT
 
 
@@ -41,10 +41,10 @@ def _is_root() -> bool:
 
 
 def _attrs(curses, has_color: bool) -> dict:
-    from bob.tui._palette import ACCENT, CONTEXT_ERROR, CONTEXT_INFO, CONTEXT_OK, VERBATIM
+    from bob.tui._palette import ACCENT, CONTEXT_ERROR, CONTEXT_INFO, CONTEXT_OK, PROFILE, VERBATIM
     if not has_color:
         return {"alert": curses.A_BOLD, "warn": curses.A_BOLD, "ok": curses.A_NORMAL,
-                "info": curses.A_NORMAL,
+                "info": curses.A_NORMAL, "logo": curses.A_BOLD,
                 "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "title": curses.A_BOLD}
     return {"alert": curses.color_pair(CONTEXT_ERROR) | curses.A_BOLD,
             "warn": curses.color_pair(ACCENT) | curses.A_BOLD,
@@ -54,6 +54,9 @@ def _attrs(curses, has_color: bool) -> dict:
             "info": curses.color_pair(CONTEXT_INFO),
             "verbatim": curses.color_pair(VERBATIM),
             "body": curses.A_NORMAL,
+            # v0.45.0 (asked by the user, 29 November 2026) — BOB's ASCII art on
+            # the menu of every wizard, in the audit banner's orange.
+            "logo": curses.color_pair(PROFILE) | curses.A_BOLD,
             "title": curses.color_pair(ACCENT) | curses.A_BOLD}
 
 
@@ -192,9 +195,10 @@ def _move(curses, act: str, ch: int, cursor: int, rows: "list[int]", body_h: int
     return rows[max(0, min(len(rows) - 1, pos))]
 
 
-def _read(stdscr, curses, t, title, body, keys, has_color, status: str = ""):
+def _read(stdscr, curses, t, title, body, keys, has_color, status: str = "", topic: "str | None" = None):
     """A text screen, scrolled until a key other than navigation; returns
-    that key's action. *status* shows on the first draw."""
+    that key's action. *status* shows on the first draw. v0.45.0 (B-059) —
+    with a *topic*, h shows that screen's help and the reading goes on."""
     from bob.tui import _chrome
     scroll = 0
     while True:
@@ -211,6 +215,9 @@ def _read(stdscr, curses, t, title, body, keys, has_color, status: str = ""):
             scroll = max(0, min(top, scroll + body_h * _keys.direction(curses, ch)))
         elif act == _keys.EDGE:
             scroll = 0 if _keys.is_top(ch) else top
+        elif act == _keys.HELP and topic:
+            from bob.tui import _help
+            _help.show(stdscr, curses, t, has_color, topic)
         elif act is not None:
             return act
 
@@ -247,6 +254,9 @@ def run(stdscr, curses, t, has_color: bool) -> None:
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'fix_days'):
+            continue
         if act == _keys.BACK:
             return
         if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE) and cursor is not None:
@@ -259,7 +269,7 @@ def run(stdscr, curses, t, has_color: bool) -> None:
             body = _wrap([(t("fixlog.removed_title", count=len(verdict.removed)), "alert"), ("", "body")]
                          + L.removed_lines(verdict, t), w)
             _read(stdscr, curses, t, title + " › " + t("manage_logs.fix_cut_title"), body, _FIXCUT_KEYS,
-                  has_color)
+                  has_color, topic="fix_cut")
 
 
 def _day(stdscr, curses, t, has_color: bool, day: str) -> None:
@@ -282,6 +292,9 @@ def _day(stdscr, curses, t, has_color: bool, day: str) -> None:
         _draw(stdscr, curses, t, title, body, _FIXDAY_KEYS, has_color, scroll, cursor, "")
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _FIXDAY_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'fix_day'):
+            continue
         if act == _keys.BACK:
             return
         if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
@@ -310,7 +323,7 @@ def _entry(stdscr, curses, t, has_color: bool, entry_id: str, parent_title: str)
             detail.append((t("manage_logs.fix_note_needs_root", cmd="sudo bob --manage-logs"), "warn"))
         body = _wrap(detail, w)
         title = parent_title + " › " + L.clock(entry.at)
-        act = _read(stdscr, curses, t, title, body, keys, has_color, status)
+        act = _read(stdscr, curses, t, title, body, keys, has_color, status, topic="fix_entry")
         status = ""
         if act == _keys.BACK:
             return

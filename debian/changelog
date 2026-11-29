@@ -1,3 +1,26 @@
+bodyguard-of-bits (0.45.0-1) unstable; urgency=medium
+
+  * BREAKING (root): with an account behind sudo or doas, root no longer
+    runs the audit: it keeps the collection, by name, from a closed
+    list, and a few checked operations; the audit, the score, the
+    reports and the history run as that account; the commands of
+    --fix --apply go through that person's own sudo or doas.
+  * BREAKING (teams): with the group bob, a team's reports and journals
+    belong to it; a member whose sudo or doas rules do not grant every
+    command is refused outside their perimeter.
+  * The team: up to three masters, a handover, mail to the masters about
+    actions outside a perimeter (a daily summary by a systemd timer),
+    notepads with POSIX ACLs, the journals' oldest archives deleted.
+  * bob --manage-config: the configuration files of SSH, Bash, APT and
+    Samba, each edit checked by the tool before it is written, copies
+    kept and restorable.
+  * The menu of every wizard reordered, F2-F6 following it; help (h) on
+    every wizard screen; a test message (e) wherever BOB mails.
+  * rpm hosts: --exhaustive counts the packaged files whose content
+    rpm -V does not check against a digest.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 29 Nov 2026 12:00:00 +0000
+
 bodyguard-of-bits (0.44.0-1) unstable; urgency=medium
 
   * BREAKING (plugins): under sudo or doas, a plugin from the calling

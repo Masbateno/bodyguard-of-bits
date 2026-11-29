@@ -752,7 +752,17 @@
       "expand": "tout",
       "ceiling": "seuil",
       "screens": "écrans",
-      "home": "menu BOB"
+      "home": "menu BOB",
+      "root": "relancer en root",
+      "notepad_edit": "modifier",
+      "perms": "permissions",
+      "help": "aide",
+      "handover": "transmettre",
+      "test_mail": "courriel d'essai",
+      "config_edit": "modifier",
+      "copies": "copies",
+      "restore": "restaurer",
+      "path": "chemin"
     },
     "mode_notes": "[NOTES]"
   },
@@ -863,7 +873,10 @@
     "origin_unknown": "création non enregistrée",
     "address_origin": "ajoutée le {date} à {time} par {who}",
     "address_origin_unknown": "ajout non enregistré",
-    "no_crons_new": "Aucun audit programmé pour l'instant — n en crée un"
+    "no_crons_new": "Aucun audit programmé pour l'instant — n en crée un",
+    "email_store_ex_test": "envoyer un message d'essai à l'adresse 1",
+    "email_store_test_number": "Numéro de l'adresse à essayer :",
+    "email_store_test_bad_number": "Pas un numéro d'adresse (1 à {count})."
   },
   "email_prompt": {
     "title": "Email(s) de notification :",
@@ -898,7 +911,10 @@
     "journal_unwritable": "Le journal de --fix --apply ({path}) ne peut pas être écrit : {reason}. Aucune commande n'a été lancée : chaque commande lancée doit y laisser une entrée.",
     "journal_start_failed": "non lancée — son entrée n'a pas pu être écrite au journal : {reason}",
     "journal_finish_failed": "le résultat n'a pas pu être écrit au journal ({reason}) : l'entrée se lira « aucun résultat inscrit »",
-    "journal_written": "{count} commande(s) inscrite(s) dans {path} — à lire avec bob --manage-logs"
+    "journal_written": "{count} commande(s) inscrite(s) dans {path} — à lire avec bob --manage-logs",
+    "native_refused": "Refusé : {account} ne peut pas tout lancer en root (ses règles {tool}), donc BOB ne modifie pas le noyau pour lui",
+    "sudo_once": "sudo demande votre mot de passe une fois, pour les commandes ci-dessous :",
+    "doas_each": "doas peut demander votre mot de passe pour chaque commande ci-dessous — qu'il le redemande dépend de ses règles ; une commande qui dépasse son délai ne peut pas être arrêtée par BOB (doas la lance en root à sa place)."
   },
   "risk_context": {
     "not_running": "ne tourne pas — risque propre au service, pas une exposition mesurée",
@@ -1349,12 +1365,14 @@
       "help": "Affiche cette aide",
       "install_completion": "Installe la complétion bash dans /etc/bash_completion.d/",
       "fix_journal": "Journal de --fix --apply, falsification vérifiée (sortie 0, 2 ou 4)",
-      "team": "Périmètres d'équipe : voir ; init, grant, revoke, remove (root)",
+      "team": "Équipe : voir ; root : init, grant… handover, master, mail*",
       "team_journal": "Journal d'équipe : actions hors périmètre déclaré (code 0, 2 ou 4)",
       "journals": "Journaux : voir ; on|off CAT ; show NOM ; max-size TAILLE (root)",
       "manage_team": "L'équipe pas à pas : tout ce que font --team et --journals",
       "log_max_size": "Seuil de rétention des rapports : 50M, 500K, 2G ou off",
-      "bob_tui": "Le menu de tous les assistants : flèches et Entrée, ou F2-F5"
+      "bob_tui": "Le menu de tous les assistants : flèches et Entrée, ou F2-F6",
+      "bob_tui_start": "Le menu, ouvert sur : team, cron, logs, config ou explain",
+      "manage_config": "Config (SSH, Bash, APT, Samba) : modifier, vérifié avant, copies"
     },
     "example": {
       "standard": "Audit standard",
@@ -4299,7 +4317,10 @@
     "verifier_failed": "Intégrité des paquets non vérifiée — {tool} a échoué (code de sortie non nul, aucune sortie)",
     "no_digest": "{files} fichier(s) de {count} paquet(s) sans empreinte enregistrée, donc non comparés : {packages}",
     "no_digest_detail": "Un paquet peut n'enregistrer aucune empreinte, ou en omettre pour une partie de ses fichiers — ceux que son script d'installation réécrit, par exemple. Ni debsums ni dpkg --verify ne comparent un tel fichier : une modification n'y est pas vue ici. Les fichiers de configuration et /etc sont écartés, comme dans la comparaison.",
-    "no_digest_not_counted": "Fichiers sans empreinte enregistrée non comptés — la base de dpkg (/var/lib/dpkg) n'a pas pu être lue"
+    "no_digest_not_counted": "Fichiers sans empreinte enregistrée non comptés — la base de dpkg (/var/lib/dpkg) n'a pas pu être lue",
+    "no_digest_rpm": "{files} fichier(s) de paquet dans {count} paquet(s) ne sont pas vérifiés par rpm -V sur une empreinte de leur contenu (aucune empreinte enregistrée, ou la vérification exclue par leur paquet) : {packages}",
+    "no_digest_detail_rpm": "Un paquet peut exclure le contenu d'un fichier de la vérification (%verify(not md5)) — un cache ou un fichier de verrou qu'il réécrit, par exemple — ou n'enregistrer aucune empreinte pour lui. rpm -V ne vérifie alors pas son contenu (ni, quand le paquet les exclut aussi, sa taille ni sa date) : une modification de ce fichier n'est pas vue ici. Les fichiers de configuration, les fichiers fantômes (ghost) et /etc sont laissés de côté, comme dans la comparaison.",
+    "no_digest_not_counted_rpm": "Fichiers dont rpm -V ne vérifie pas le contenu non comptés — la base de rpm n'a pas pu être lue"
   },
   "kexec_lockdown": {
     "kexec_disabled": "kexec est verrouillé (kernel.kexec_load_disabled=1) — aucun nouveau noyau ne peut être chargé jusqu'au reboot",
@@ -4966,7 +4987,9 @@
       "foreign_owner": "il appartient à {owner}, pas à root : il n'a pas été écrit par BOB",
       "not_regular": "ce n'est pas un fichier ordinaire à lui seul (un autre nom y mène, ou ce n'est pas un fichier ordinaire)",
       "empty": "la note est vide",
-      "no_entry": "cette entrée n'existe pas"
+      "no_entry": "cette entrée n'existe pas",
+      "archives_count": "{count} archive(s) demandée(s), le journal en a {have}",
+      "archives_unlinked": "{file} ne dit pas ce qu'il suit : rien supprimé"
     }
   },
   "fixlog": {
@@ -5101,7 +5124,17 @@
       "team_remove": "le retrait d'un membre de l'équipe",
       "journals": "le changement de ce qui est enregistré",
       "log_max_size": "le réglage du seuil de rétention des rapports",
-      "journals_ceiling": "le changement du plafond des journaux"
+      "journals_ceiling": "le changement du plafond des journaux",
+      "notepads_setup": "créer les blocs-notes de l'équipe",
+      "notepad_rights": "changer les droits du bloc-notes d'un autre membre",
+      "delete_archives": "supprimer les plus anciennes archives d'un journal",
+      "team_handover": "la transmission du rôle de maître",
+      "team_master_add": "la nomination d'un maître",
+      "team_master_remove": "le retrait d'un maître",
+      "team_mail": "le changement des courriels des maîtres",
+      "config_files": "changer ce que garde bob --manage-config",
+      "config_edit": "modifier un fichier de configuration",
+      "config_restore": "restaurer un fichier de configuration"
     },
     "outside": "{action} : hors du périmètre déclaré pour {account} — il ne comprend pas « {attribute} ». Si elle est faite, elle est inscrite au journal d'équipe comme hors du périmètre déclaré (maître : {master}).",
     "confirm": "La faire quand même ? [y/N]",
@@ -5123,12 +5156,19 @@
       "init": "Déclaration d'équipe créée ({path}) ; maître : {account}.",
       "grant": "{account} : {attributes}",
       "revoke": "{account} : {attributes}",
-      "remove": "{account} retiré de la déclaration d'équipe."
+      "remove": "{account} retiré de la déclaration d'équipe.",
+      "handover": "{account} est maître à la place de {actor} ; {actor} reste dans l'équipe sans attribut — le nouveau maître donne ce que {actor} garde.",
+      "master_add": "{account} est maître aussi (nommé par {actor}).",
+      "master_remove": "{account} n'est plus maître ; reste dans l'équipe sans attribut.",
+      "mail": "{account} reçoit les courriels à {address}.",
+      "mail_off": "{account} ne reçoit plus de courriels.",
+      "mail_when": "Courriels aux maîtres : {when}.",
+      "mail_at": "Résumé quotidien à {at}."
     },
     "err": {
       "unreadable": "La déclaration d'équipe ({path}) est illisible ({reason}) : périmètres non vérifiés.",
       "needs_root": "Modifier la déclaration d'équipe demande root : sudo bob --team …",
-      "usage": "Usage : bob --team | --team init | --team grant COMPTE ATTR[,ATTR] | --team revoke COMPTE ATTR[,ATTR] | --team remove COMPTE",
+      "usage": "Usage : bob --team | --team init | --team grant COMPTE ATTR[,ATTR] | --team revoke COMPTE ATTR[,ATTR] | --team remove COMPTE | --team handover COMPTE | --team master add|remove COMPTE | --team mail ADRESSE|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team mail-summary",
       "exists": "Une déclaration d'équipe existe déjà ({path}).",
       "init_no_login": "Aucune session pour nommer le maître (login uid non défini) : lancez-la depuis votre propre session, avec sudo.",
       "no_declaration": "Aucune déclaration d'équipe ({path}) : d'abord sudo bob --team init.",
@@ -5138,8 +5178,20 @@
       "unknown_attribute": "Attribut inconnu : {attribute}. Connus : {known}",
       "no_attribute": "Aucun attribut donné.",
       "journals_unknown": "Catégorie inconnue : {category}. Connues : {known}",
-      "journals_usage": "Usage : bob --journals | --journals on|off CAT[,CAT] | --journals show team|cron|admin | --journals max-size TAILLE",
-      "journals_max_size": "Plafond des journaux non compris : {value} — entre {min} et {max} (512K, 8M, 16M), ou default."
+      "journals_usage": "Usage : bob --journals | --journals on|off CAT[,CAT] | --journals show team|cron|admin | --journals max-size TAILLE | --journals delete-archives team|cron|admin|fixes N",
+      "journals_max_size": "Plafond des journaux non compris : {value} — entre {min} et {max} (512K, 8M, 16M), ou default.",
+      "delete_archives_terminal": "Supprimer des archives se demande d'abord : à lancer depuis un terminal",
+      "delete_archives_failed": "Aucune archive supprimée : {reason}",
+      "not_master": "{account} n'est pas maître de l'équipe : seul un maître change les maîtres ou leurs courriels (le refus est écrit au journal d'équipe).",
+      "already_master": "{account} est déjà maître.",
+      "masters_full": "L'équipe a déjà {count} maîtres, le plus qu'elle puisse avoir.",
+      "not_a_master": "{account} n'est pas maître.",
+      "last_master": "{account} est le seul maître de l'équipe : une équipe en a toujours un. Nommez-en un autre d'abord (sudo bob --team master add COMPTE), ou transmettez le rôle (sudo bob --team handover COMPTE).",
+      "reserved": "{account} est un mot de la déclaration, pas un compte que BOB puisse déclarer.",
+      "bad_address": "Pas une adresse de courriel : {address}",
+      "bad_when": "Pas un choix : {value} — {known}",
+      "bad_time": "Pas une heure : {value} — HH:MM, de 00:00 à 23:59",
+      "no_login": "Aucune session de connexion : BOB ne peut pas savoir quel maître vous êtes (login uid non défini) — lancez-le depuis votre propre session, avec sudo."
     },
     "journal": {
       "attempt_confirmed": "hors du périmètre déclaré, confirmée — {action} ({attribute})",
@@ -5147,8 +5199,38 @@
       "attempt_unconfirmed": "hors du périmètre déclaré, non confirmée (sans terminal) — {action} ({attribute})",
       "attempt_unattributed": "non attribuée — {action} ({attribute})",
       "team": "déclaration : {op} {account} {attributes}",
-      "altered": "déclaration modifiée hors de BOB"
-    }
+      "altered": "déclaration modifiée hors de BOB",
+      "notepad_create": "bloc-notes créé — {notepad}",
+      "notepad_team_sync": "bloc-notes d'équipe ouvert à — {accounts}",
+      "notepad_rights": "droits d'un bloc-notes — {notepad} : {account}, {rights}",
+      "notepad_edit": "bloc-notes modifié — {notepad} : {before} → {after} octets",
+      "notepad_repair": "bloc-notes réparé — {notepad}",
+      "attempt_refused": "hors du périmètre déclaré, refusé — {action} ({attribute})",
+      "mail_sent": "courriel remis à sendmail — {what} à {to}",
+      "mail_not_sent": "courriel NON envoyé — {what} à {to} : {reason}",
+      "mail_missed": "résumé non envoyé à son heure — {day} : {reason}",
+      "mail_value_set": "adresse posée",
+      "mail_value_off": "adresse retirée"
+    },
+    "group": {
+      "absent": "Le groupe de l'équipe {group} n'existe pas : les rapports et journaux partagés en ont besoin. Pour le créer :",
+      "missing": "Déclarés mais hors du groupe {group} : {accounts}. Pour les ajouter :",
+      "extra": "Dans le groupe {group} mais non déclarés : {accounts}. Pour les retirer :",
+      "ok": "Le groupe {group} contient les comptes de l'équipe, pas plus"
+    },
+    "refused": "Refusé : {account} ne peut lancer que certaines commandes en root (ses règles sudo ou doas n'accordent pas toutes les commandes), le périmètre déclaré est donc appliqué (la tentative est écrite au journal d'équipe).",
+    "mail_of": "courriels à {address}",
+    "mail_line": "Courriels aux maîtres : {when} ; résumé quotidien à {at}.",
+    "mail_when": {
+      "each": "chaque action hors périmètre",
+      "first": "la première du jour, et un résumé quotidien",
+      "summary": "un résumé quotidien seulement",
+      "off": "aucun"
+    },
+    "mail_root_only": "Les adresses des maîtres sont dans {path}, lisible par root seul : non affichées ici.",
+    "mail_unreadable": "Les adresses des maîtres n'ont pas pu être lues ({path} : {reason}) : aucun maître ne reçoit de courriel.",
+    "mail_foreign_owner": "{path} appartient à {owner}, pas à root : ses adresses ne sont pas utilisées (elles détourneraient les courriels des maîtres), aucun maître ne reçoit de courriel.",
+    "mail_altered": "Les adresses des maîtres ({path}) ne sont pas celles que BOB a écrites en dernier : modifiées hors de BOB. Elles restent utilisées ; le changement est écrit au journal d'équipe."
   },
   "journals": {
     "not_recorded": "Inscription au journal impossible ({path}) : {reason}",
@@ -5176,19 +5258,33 @@
       "journals": "ce qui est enregistré : {categories} {state}",
       "journals_altered": "ce qui est enregistré a été modifié hors de BOB",
       "rotate": "archivé — {archive} (plafond {ceiling}) ; le journal continue, enchaîné dessus",
-      "journals_ceiling": "plafond des journaux réglé — {value}"
+      "journals_ceiling": "plafond des journaux réglé — {value}",
+      "archives_deleted": "plus anciennes archives supprimées — {count} : {archives}",
+      "file_edit": "fichier modifié : {path} ({before} → {after} ; copie {copy})",
+      "file_restore": "fichier restauré : {path} depuis {restored} ({before} → {after} ; copie {copy})",
+      "file_copy_removed": "copie retirée : {copy} ({path})",
+      "file_reload": "rechargement : {value} (code {outcome})",
+      "file_copies": "copies gardées de chaque fichier modifié : {value}",
+      "file_path": "fichier principal de {tool} : {path}",
+      "file_add": "fichier ajouté à {tool} : {path}",
+      "file_remove": "fichier retiré de {tool} : {path}"
     },
     "size": "{size} sur {ceiling} (au-delà, archivé — rien n'est coupé)",
     "size_absent": "pas encore créé",
     "size_unknown": "taille inconnue (appartient à root)",
     "line_in_file": "{line} ({file}, ligne {local})",
     "archives": " · {count} archive(s), {size}",
-    "ceiling_line": "Plafond de chaque journal : {ceiling} (défaut {default}, au plus {max}) — au-delà, le journal est archivé (<nom>.0001…) et le suivant s'enchaîne dessus ; BOB ne supprime aucune archive.",
+    "ceiling_line": "Plafond de chaque journal : {ceiling} (défaut {default}, au plus {max}) — au-delà, le journal est archivé (<nom>.0001…) et le suivant s'enchaîne dessus ; une archive n'est supprimée que sur demande (d), la plus ancienne d'abord, la suppression écrite dans le journal.",
     "skipped": "{count} archive(s) plus ancienne(s) non relue(s) ici (au-delà de {budget}) — la chaîne est vérifiée depuis la première ligne lue.",
-    "max_size_warning": "Plafond de chaque journal : {ceiling}. Rien n'est coupé : au-delà, un journal est archivé et le suivant s'enchaîne dessus. BOB ne supprime aucune archive — la place qu'elles prennent continue de croître, et la preuve ne se perd que si une archive est supprimée (le trou se voit alors dans la chaîne). Le régler ?",
+    "max_size_warning": "Plafond de chaque journal : {ceiling}. Rien n'est coupé : au-delà, un journal est archivé et le suivant s'enchaîne dessus. BOB ne supprime une archive que sur demande (sudo bob --journals delete-archives, ou d dans --manage-logs), la plus ancienne d'abord, la suppression écrite dans le journal — sinon la place qu'elles prennent continue de croître ; une archive supprimée autrement laisse un trou dans la chaîne. Le régler ?",
     "max_size_set": "Plafond des journaux : {ceiling}.",
     "max_size_prompt": "Plafond des journaux (512K à 16M, ou default pour 8M)",
-    "line_not_following": "{line} ({file}, ligne 1 : elle ne suit pas la ligne d'avant — une archive supprimée ou modifiée, ou cette ligne réécrite)"
+    "line_not_following": "{line} ({file}, ligne 1 : elle ne suit pas la ligne d'avant — une archive supprimée ou modifiée, ou cette ligne réécrite)",
+    "archives_deleted": "Ses {count} plus ancienne(s) archive(s) ont été supprimées par BOB, par {who} le {at} : la chaîne est vérifiée depuis la première ligne gardée.",
+    "delete_archives_confirm": "Supprimer les {count} plus ancienne(s) archive(s) du journal {name} ? Ce qu'elles contenaient est perdu pour de bon ; la suppression est écrite dans le journal. [y/N]",
+    "archives_deleted_done": "{count} plus ancienne(s) archive(s) du journal {name} supprimée(s), la suppression écrite dans le journal",
+    "no_archives": "Le journal {name} n'a aucune archive",
+    "delete_archives_prompt": "Combien de ses {have} plus ancienne(s) archive(s) supprimer :"
   },
   "team_wizard": {
     "title": "BOB — gestion de l'équipe",
@@ -5199,7 +5295,14 @@
       "revoke": "Retirer des attributs à un compte",
       "remove": "Retirer un compte de l'équipe",
       "journals": "Ce qui est enregistré",
-      "quit": "Quitter"
+      "quit": "Quitter",
+      "master_add": "Nommer un maître (trois au plus)",
+      "master_remove": "Retirer un maître (jamais le dernier)",
+      "handover": "Transmettre votre rôle de maître",
+      "mail": "Votre adresse, en tant que maître (dans votre carnet d'adresses)",
+      "mail_when": "Quand écrire aux maîtres",
+      "mail_at": "L'heure du résumé quotidien",
+      "mail_test": "Envoyer un message d'essai à votre adresse"
     },
     "ask_choice": "Choix :",
     "invalid": "Ce n'est pas un choix de ce menu.",
@@ -5212,7 +5315,12 @@
     "pick_categories": "Catégories (ex. 1,3), vide pour sortir :",
     "ask_on_off": "on ou off :",
     "cancelled": "Rien n'a changé.",
-    "ask_account_or_number": "Compte (numéro ou nom) :"
+    "ask_account_or_number": "Compte (numéro ou nom) :",
+    "pick_master": "Quel maître (numéro) ?",
+    "pick_mail_when": "each, first, summary ou off (numéro) ?",
+    "mail_other": "Une autre adresse… (ajoutée à votre carnet d'adresses)",
+    "mail_none": "Aucune adresse : plus de courriels",
+    "pick_mail": "Votre adresse (numéro) ?"
   },
   "team_tui": {
     "home_team": "L'équipe — maître {master}, {count} membre(s)",
@@ -5226,19 +5334,22 @@
     "recorded_hint": "Coché : enregistré. Le journal d'équipe et les changements de ce réglage sont toujours enregistrés.",
     "attr": {
       "audit": "lancer un audit (--exhaustive, --watch, --diff compris)",
-      "note": "ajouter une note ; modifier ou retirer ses propres notes",
-      "note_autres": "modifier ou retirer les notes d'un autre ; purger des notes",
+      "note": "ajouter une note sur un rapport d'audit ; modifier ou retirer les siennes (pas les blocs-notes)",
+      "note_autres": "modifier ou retirer les notes des autres comptes sur les rapports d'audit ; purger des notes",
       "purge": "supprimer des rapports ; --reset-baseline",
       "config": "configuration, audits planifiés, courriel/webhook d'essai",
       "equipe": "modifier la déclaration d'équipe et ce qui est enregistré",
       "fix": "--fix --apply sur les constats de : {domain}",
-      "fix_all": "--fix --apply sur tous les constats"
+      "fix_all": "--fix --apply sur tous les constats",
+      "archives": "supprimer les plus anciennes archives des journaux",
+      "edit": "modifier et restaurer les fichiers de {tool} (bob --manage-config)"
     },
     "category": {
       "cron": "audits planifiés créés, modifiés, supprimés",
       "carnet": "carnet d'adresses : adresses ajoutées, retirées",
       "config": "changements de configuration",
-      "rapports": "rapports supprimés"
+      "rapports": "rapports supprimés",
+      "fichiers": "fichiers de configuration modifiés, restaurés, rechargés"
     },
     "account_prompt": "Compte à ajouter",
     "pick_title": "Ajouter un compte",
@@ -5248,7 +5359,52 @@
     "remove_prompt": "Membres à retirer (2, 1,3, 2-4 ou all)",
     "confirm_remove_many": "Retirer de l'équipe : {accounts} ?",
     "all_attributes": "tous les attributs",
-    "all_categories": "toutes les catégories"
+    "all_categories": "toutes les catégories",
+    "home_notepads": "Blocs-notes : celui de l'équipe et un par membre",
+    "notepads_title": "Blocs-notes",
+    "notepads_create": "Créer ce qui manque ({count}) : le dossier, le bloc-notes de l'équipe, un par membre",
+    "notepads_limits": "Rien ici n'est secret : root lit tous les blocs-notes. Lire ne demande pas root ; écrire et les droits passent par sudo (écrits au journal d'équipe).",
+    "notepads_confirm": "Créer {count} élément(s) ? BOB fera l'équivalent de :",
+    "notepads_none": "Aucun bloc-notes pour l'instant.",
+    "you_may": "vous : {rights}",
+    "perms_title": "Qui peut lire ou écrire {notepad}",
+    "perms_hint": "Espace : aucun accès → lecture → lecture et écriture ; Entrée applique",
+    "perms_nothing": "Aucun compte à qui donner des droits : l'équipe n'a pas d'autre membre",
+    "repair_confirm": "{notepad} : {problems}. Le réparer (son ACL reposée) ?",
+    "home_masters": "Les maîtres ({masters}) et leurs courriels : {when}",
+    "home_masters_none": "Les maîtres et leurs courriels (pas encore d'équipe)",
+    "masters_title": "Les maîtres et leurs courriels",
+    "no_address": "pas d'adresse — rien n'est envoyé",
+    "you": "← vous",
+    "mail_when_row": "Quand : {when}",
+    "mail_at_row": "Résumé quotidien à : {at}",
+    "mail_scheduled_systemd": "Programmé : {path} (minuteur systemd ; une heure manquée machine éteinte est rattrapée au démarrage)",
+    "mail_scheduled_cron": "Programmé : {path} (cron)",
+    "mail_scheduled_crontab": "Programmé : {path} (crontab de root)",
+    "mail_scheduled_none": "Aucun résumé quotidien programmé.",
+    "mail_journal_unreadable": "Le journal d'équipe est à root : ce qui a été envoyé se voit sous sudo bob --manage-team.",
+    "mail_last_summary": "Dernier résumé : {day}, écrit le {at} — {outcome}",
+    "mail_outcome": {
+      "sent": "remis à sendmail",
+      "not_sent": "NON envoyé"
+    },
+    "mail_last_failed": "Dernier courriel non envoyé : {at} — {what}",
+    "masters_rules": "{count} maîtres au plus ; seul un maître en nomme ou en retire un, jamais le dernier. Chaque changement est écrit au journal d'équipe, en rouge, et envoyé aux autres maîtres.",
+    "mail_own_only": "Seul {account} déclare sa propre adresse.",
+    "mail_when_prompt": "Écrire aux maîtres :",
+    "mail_at_prompt": "Résumé quotidien à (HH:MM)",
+    "confirm_master_remove": "Retirer {account} des maîtres ? Le compte reste dans l'équipe, sans attribut.",
+    "confirm_handover": "Transmettre votre rôle de maître à {account} ? Vous restez dans l'équipe, sans attribut.",
+    "pick_master_head": "Les membres de l'équipe d'abord, puis les comptes de connexion de cette machine pas encore déclarés (UID {low}–{high}, avec un shell) :",
+    "pick_master_title": "Choisir un compte",
+    "mail_pick_title": "Votre adresse, dans votre carnet d'adresses",
+    "mail_pick_none": "— aucune adresse : plus de courriels",
+    "mail_pick_hint": "Votre carnet d'adresses ({path}), celui de --manage-cron. L'adresse choisie est recopiée dans /etc/bob/team-mail.conf, lisible par root seul.",
+    "mail_pick_new_prompt": "Nouvelle adresse (ajoutée à votre carnet d'adresses)",
+    "mail_pick_added": "{address} ajoutée à votre carnet d'adresses",
+    "mail_pick_not_added": "{address} non ajoutée à votre carnet d'adresses : {reason}",
+    "mail_test_none": "{account} n'a pas d'adresse : aucun message d'essai à envoyer.",
+    "mail_test_no_address_row": "Cette ligne est « aucune adresse » : placez le curseur sur une adresse pour l'essayer."
   },
   "switch": {
     "title": "Les assistants de BOB",
@@ -5258,6 +5414,436 @@
     "team": "L'équipe (--manage-team)",
     "explain": "Ce que disent les constats (--explain)",
     "needs_root": "Cet écran demande root : l'ouvrir avec {cmd}",
-    "plain": "Les assistants de BOB demandent un terminal ; chacun s'ouvre par sa commande :"
+    "plain": "Les assistants de BOB demandent un terminal ; chacun s'ouvre par sa commande :",
+    "relaunch": "r relance tout le menu en root, sur cet écran, avec :",
+    "relaunch_ended": "La commande s'est terminée avec le code {code} : toujours sans root.",
+    "relaunch_older": "Le bob que root lance est un BOB plus ancien (--bob-tui=ÉCRAN : 0.45.0).",
+    "relaunch_older_then": "sudo bob --version dit lequel ; le mettre à jour, ou ouvrir l'écran par :",
+    "config": "Fichiers de configuration (--manage-config)"
+  },
+  "notepads": {
+    "team": "le bloc-notes de l'équipe",
+    "of": "le bloc-notes de {account}",
+    "rights": {
+      "rw": "lecture et écriture",
+      "r": "lecture",
+      "w": "écriture",
+      "none": "aucun accès"
+    },
+    "done": {
+      "dir": "Créé : {path}",
+      "create": "Créé : {notepad}",
+      "team_sync": "Le bloc-notes de l'équipe s'ouvre désormais à chaque membre de l'équipe",
+      "rights": "{notepad} : {account} — {rights}",
+      "edit": "{notepad} enregistré ({before} → {after} octets)",
+      "repair": "{notepad} : son masque suit de nouveau ses entrées, rien d'ouvert à tous les comptes",
+      "nothing": "{notepad} : rien à faire"
+    },
+    "edit": {
+      "unchanged": "{notepad} : inchangé, rien écrit",
+      "editor": "{notepad} : l'éditeur s'est terminé en erreur, rien écrit",
+      "too_big": "{notepad} : plus de 1 Mio, rien écrit"
+    },
+    "err": {
+      "needs_root": "Écrire un bloc-notes ou changer ses droits demande root — c'est écrit au journal d'équipe : sudo bob --manage-team",
+      "dir_not_roots": "{path} n'appartient pas à root, ou d'autres peuvent y écrire : rien fait",
+      "not_applied": "L'ACL relue n'est pas celle posée : ce système de fichiers gère-t-il les ACL ?",
+      "team_follows_team": "Le bloc-notes de l'équipe s'ouvre aux membres de l'équipe : changer l'équipe plutôt",
+      "no_account": "Aucun compte nommé {account}",
+      "not_regular": "{notepad} n'est pas un fichier ordinaire : rien fait",
+      "is_owner": "{account} est le propriétaire de ce bloc-notes",
+      "cannot_read": "Impossible de lire {notepad} : {reason}",
+      "cannot_write": "Impossible d'écrire {notepad} : {reason}",
+      "no_editor": "Aucun éditeur trouvé : définir EDITOR, ou installer nano ou vi",
+      "no_team": "Déclarer d'abord une équipe : sudo bob --team init"
+    },
+    "problem": {
+      "unreadable": "ne peut pas être examiné",
+      "not_regular": "pas un fichier ordinaire",
+      "acl_unreadable": "son ACL ne peut pas être lue",
+      "owner": "n'appartient pas au compte dont il porte le nom",
+      "open_to_all": "lisible par tous les comptes (remplacé par un renommage ?)",
+      "mask": "son masque retire des droits que ses entrées donnent",
+      "acl_gone": "son ACL a disparu : seul root le lit",
+      "team_out_of_date": "pas ouvert à chaque membre de l'équipe"
+    },
+    "sync_failed": "Le bloc-notes de l'équipe n'a pas pu suivre l'équipe : {reason}"
+  },
+  "shared_reports": {
+    "not_in_group": "Hors du groupe de l'équipe bob : ce rapport reste dans votre propre dossier, pas dans {path}",
+    "not_made": "Le dossier des rapports de l'équipe {path} n'a pas pu être créé : {error}"
+  },
+  "screen_help": {
+    "title": "aide — {screen}",
+    "hub": {
+      "title": "Les assistants de BOB",
+      "body": "Les cinq assistants, un seul menu, dans cet ordre (F2 à F6) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n\nDepuis le premier écran d'un assistant, F2 à F6 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu en root."
+    },
+    "needs_root": {
+      "title": "Cet assistant demande root",
+      "body": "Cet assistant lit ou écrit des fichiers que seul root peut toucher : les dossiers des rapports, les journaux de BOB (/var/log/bob), les audits programmés (/etc/cron.d).\n\nr relance tout le menu en root avec la commande affichée. sudo (ou doas) demande votre mot de passe, jamais BOB ; quitter ce menu ferme aussi celui-ci. Échap revient sans root."
+    },
+    "team_home": {
+      "title": "L'équipe",
+      "body": "--manage-team : qui peut faire quoi avec BOB sur cette machine, si plusieurs personnes l'utilisent.\n- L'équipe : son maître, ses membres et leurs attributs (leur périmètre déclaré).\n- Ce qui est enregistré : quelles actions BOB écrit dans ses journaux.\n- Blocs-notes : un partagé par l'équipe, un par membre.\n- Les maîtres et leurs courriels : qui dirige l'équipe, et les courriels qu'ils en reçoivent.\n\nUne équipe est facultative : sans elle, BOB travaille pour qui le lance, sans périmètre. Les changements demandent sudo et sont écrits au journal d'équipe."
+    },
+    "team": {
+      "title": "Les membres de l'équipe",
+      "body": "Les maîtres (★, trois au plus, gérés dans « Les maîtres et leurs courriels ») ont tous les attributs ; chaque membre a ceux affichés. Entrée change les attributs d'un membre ; n ajoute des comptes ; marquez-en avec Espace, puis d les retire. Un attribut est un périmètre déclaré : une action de BOB hors de lui est demandée et écrite au journal d'équipe — et refusée pour un membre dont les règles sudo ou doas n'accordent pas toutes les commandes.\n\nLes attributs :\n- audit : lancer un audit.\n- note : les notes sur les rapports d'audit (dans --manage-logs) — pas les blocs-notes ; note-autres : les notes des autres comptes.\n- purge : supprimer des rapports ; config : configuration et audits programmés ; equipe : changer l'équipe.\n- archives : supprimer les plus anciennes archives des journaux ; fix:<domaine> : --fix --apply sur un domaine du score.\n\nSous la liste : le groupe Linux bob comparé à cette déclaration, avec les commandes pour les accorder — dites, jamais lancées."
+    },
+    "member": {
+      "title": "Les attributs d'un membre",
+      "body": "Cochez ce que ce compte peut faire avec BOB, puis Entrée. Hors de cela, ses actions sont demandées et écrites au journal d'équipe.\n- note et note-autres concernent les notes attachées à un rapport d'audit (ouvertes par a dans --manage-logs), pas les blocs-notes de l'équipe.\n- fix:<domaine> n'autorise --fix --apply que sur les constats de ce domaine du score ; fix:* sur tous.\n- archives autorise la suppression des plus anciennes archives des journaux.\nUn changement est écrit au journal d'équipe, avec son auteur."
+    },
+    "recorded": {
+      "title": "Ce qui est enregistré",
+      "body": "Quelles actions de BOB sont écrites dans ses journaux, quel qu'en soit l'auteur :\n- cron : audits programmés créés, changés, retirés ;\n- carnet : le carnet d'adresses, adresses ajoutées ou retirées ;\n- config : changements de configuration ;\n- rapports : rapports supprimés.\nToutes sont actives tant qu'on ne les coupe pas. Cochez, puis Entrée. Toujours écrits, quel que soit ce réglage : le journal d'équipe (actions hors périmètre, actions que BOB n'a pu attribuer à aucun compte de connexion, changements de l'équipe) et chaque changement de ce réglage."
+    },
+    "pick_accounts": {
+      "title": "Ajouter des comptes",
+      "body": "Les comptes de connexion de la machine qui ne sont pas encore dans l'équipe. Marquez-en un ou plusieurs, puis Entrée ; leurs attributs viennent ensuite. « Un autre nom… » permet d'en taper un.\n\nUn compte doit exister sur le système : BOB donne la commande qui le crée, il n'en crée jamais lui-même."
+    },
+    "no_team": {
+      "title": "Pas encore d'équipe",
+      "body": "Aucune équipe n'est déclarée : BOB travaille pour qui le lance, sans périmètre ni journal d'équipe.\n\nEntrée crée l'équipe (sudo bob --team init) : votre compte de connexion en devient le maître. Vous ajoutez ensuite des membres et donnez à chacun ses attributs."
+    },
+    "notepads": {
+      "title": "Blocs-notes",
+      "body": "Des blocs-notes en texte clair dans /var/lib/bob/notepads : celui de l'équipe, lu et écrit par chaque membre, et un par membre, privé tant que son propriétaire ou le maître ne l'ouvre pas à quelqu'un.\n\nChaque ligne dit ce que vous pouvez en faire — les règles du noyau, d'après son ACL — et ce qui ne va pas. Entrée lit (sans root). e modifie : par sudo, votre éditeur tourne sous votre compte, et la modification est écrite au journal d'équipe, jamais son texte. p règle qui peut lire ou écrire le bloc-notes d'un membre, ou en répare un.\n\nRien ici n'est secret : root lit tous les blocs-notes."
+    },
+    "notepad_read": {
+      "title": "Lire un bloc-notes",
+      "body": "Le bloc-notes tel que votre compte peut le lire : le noyau décide, d'après son ACL. Pour le changer, e dans la liste (par sudo)."
+    },
+    "notepad_perms": {
+      "title": "Qui peut lire ou écrire",
+      "body": "Chaque autre membre de l'équipe, et ce qu'il peut faire de ce bloc-notes. Espace parcourt les droits : aucun accès, lecture, lecture et écriture. Entrée applique les lignes changées : BOB pose l'ACL, la relit, et écrit le changement au journal d'équipe.\n\nSeuls le propriétaire du bloc-notes ou le maître les changent. Le bloc-notes de l'équipe n'a pas de droits à lui : il suit l'équipe."
+    },
+    "journals": {
+      "title": "Les journaux de BOB",
+      "body": "Ce qui a été fait avec BOB, ligne par ligne, chaque ligne chaînée à la précédente, un témoin dans le journal système :\n- team : actions hors périmètre, changements de l'équipe ;\n- cron : audits programmés et carnet d'adresses ;\n- admin : configuration, rapports supprimés.\n\nEntrée en lit un. p règle leur plafond de taille : au-delà, un journal est archivé, jamais coupé. d supprime les plus anciennes archives d'un journal — demandé d'abord, écrit dans le journal lui-même ; action du maître, ou d'un compte qui a l'attribut archives."
+    },
+    "journal_read": {
+      "title": "Un journal",
+      "body": "Chaque ligne, de la plus ancienne : quand, qui (le compte de connexion, que sudo ne masque pas), quoi. La première ligne dit si la chaîne est intacte — une ligne changée ou retirée la rompt."
+    },
+    "fix_days": {
+      "title": "Le journal des correctifs",
+      "body": "Chaque commande que BOB a lancée avec --fix --apply, par jour.\n\nLe verdict d'abord — intact, non démontré ou falsifié — d'après ce qui atteste du journal : sa chaîne, son témoin dans le journal système, son attribut d'ajout seul, le scellement du journal système. Entrée ouvre un jour. r montre les lignes que le témoin garde et que le journal n'a plus, s'il y en a."
+    },
+    "fix_day": {
+      "title": "Les commandes d'un jour",
+      "body": "Les commandes de ce jour, dans l'ordre où elles ont tourné, chacune avec son résultat : appliquée, échouée, délai dépassé, ou non confirmée (elle a tourné, son effet n'a pas pu être relu). Entrée en ouvre une."
+    },
+    "fix_entry": {
+      "title": "Une commande",
+      "body": "Une commande de --fix --apply : le constat qu'elle corrigeait, la commande, qui l'a lancée, son résultat, ce qu'en dit le témoin du journal système, et ses notes. a lui ajoute une note, écrite dans le journal."
+    },
+    "fix_cut": {
+      "title": "Lignes absentes du journal",
+      "body": "Des lignes dont le journal système a vu l'écriture et que le journal n'a plus : retirées ou réécrites. Sauf explication, c'est une falsification. Les archives supprimées par BOB ne comptent pas ici : la suppression est écrite dans le journal."
+    },
+    "logs_home": {
+      "title": "Rapports et journaux",
+      "body": "--manage-logs : les fichiers de BOB, lus et gérés — rien ici ne modifie le système.\n- Rapports d'audit : ce que chaque audit écrit avec -d a trouvé.\n- Journal des correctifs : ce que --fix --apply a lancé.\n- Journaux de ce qui a été fait : équipe, audits programmés, administration."
+    },
+    "log_dirs": {
+      "title": "Dossiers des rapports",
+      "body": "Où sont les rapports d'audit. Le dossier où écrit -d est marqué ; avec une équipe, le dossier partagé de l'équipe, /var/lib/bob/reports.\n\nEntrée parcourt un dossier. c change ou ajoute le dossier où écrit -d. d oublie un dossier (ses fichiers sont gardés). p règle le seuil de rétention des rapports : au-delà, les plus anciens sont supprimés après chaque nouveau — jamais ceux qui ont des notes — et les suppressions sont écrites au journal admin."
+    },
+    "reports": {
+      "title": "Rapports de ce dossier",
+      "body": "Les rapports de ce dossier, du plus récent. Entrée en ouvre un. Marquez-en avec Espace (a : tous), puis d les supprime — demandé d'abord, chaque suppression écrite au journal admin sauf si rapports est coupé dans Ce qui est enregistré."
+    },
+    "preview": {
+      "title": "Un rapport",
+      "body": "Le rapport tel qu'écrit, et des blocs à ouvrir par-dessus :\n- s : la vue condensée, ou le rapport entier ;\n- n : ses notes ; a : les gérer ;\n- c : comparé au rapport précédent du même hôte ;\n- i : l'historique des rapports de cet hôte ;\n- b : comment son score a été calculé ;\n- t : tous les blocs d'un coup ; # : les numéros de ligne (rapport entier).\n←/→ ouvrent les autres rapports du dossier."
+    },
+    "notes": {
+      "title": "Notes sur ce rapport",
+      "body": "Les notes attachées à ce rapport d'audit — pas les blocs-notes de l'équipe. Gardées à côté (<rapport>.note), chaînées ligne par ligne, chacune avec le compte de connexion de son auteur.\na ajoute, e modifie et r retire une note ; p efface le texte d'une note, avec une raison ; v montre chaque action sur les notes."
+    },
+    "explain_home": {
+      "title": "Ce que disent les constats",
+      "body": "--explain : chaque constat que BOB peut lever, expliqué hors ligne. Choisissez une famille de distributions, puis une version, puis un constat : ce qu'il vérifie, pourquoi il compte, comment le corriger."
+    },
+    "explain_versions": {
+      "title": "Versions",
+      "body": "Les versions de cette famille que BOB connaît. Chacune ouvre les constats qu'il peut y lever, avec les références d'après lesquelles ils se lisent (CIS, quand il s'applique)."
+    },
+    "explain_findings": {
+      "title": "Constats",
+      "body": "Les constats que BOB peut lever ici, par clé. Entrée : ce que l'un d'eux veut dire."
+    },
+    "explain_detail": {
+      "title": "Un constat expliqué",
+      "body": "Ce que ce constat vérifie, pourquoi il compte, le correctif et sa commande, et ses références (CIS, quand il s'applique)."
+    },
+    "cron_jobs": {
+      "title": "Audits programmés",
+      "body": "Les audits que BOB lance seul — chacun dans /etc/cron.d (bob-<nom>), ou un bloc de la crontab de root là où il n'y a pas de cron.d (BusyBox) — avec son nom, son horaire et les adresses où part son rapport.\nEntrée modifie une tâche ; n en crée une ; marquez-en avec Espace, puis d les supprime (demandé d'abord) ; m ouvre le carnet d'adresses. Chaque changement est écrit au journal cron sauf si cron est coupé dans Ce qui est enregistré."
+    },
+    "cron_schedule": {
+      "title": "Quand il tourne",
+      "body": "À quelle fréquence cet audit tourne : chaque jour, certains jours de la semaine, certains jours du mois, ou une expression cron à vous (minute heure jour mois jour-de-semaine). Entrée ou le numéro de l'option."
+    },
+    "cron_emails": {
+      "title": "Qui reçoit le rapport",
+      "body": "Les adresses où part le rapport de cet audit. Espace les coche, n en ajoute une, Entrée garde les cochées. L'envoi demande un transport de courrier sur la machine (sendmail : Postfix, msmtp, …) ; à la fin BOB dit s'il en a trouvé un — trouvé ne prouve pas la livraison. e envoie un message d'essai à l'adresse sous le curseur (accepté n'est pas livré)."
+    },
+    "cron_address_book": {
+      "title": "Le carnet d'adresses",
+      "body": "Les adresses partagées par tous les audits programmés. n en ajoute une ; marquez-en avec Espace, puis d les retire. Chaque changement est écrit au journal cron sauf si carnet est coupé dans Ce qui est enregistré. e envoie un message d'essai à l'adresse sous le curseur, par le sendmail de cette machine comme partent les rapports — accepté n'est pas livré : vérifiez la boîte."
+    },
+    "cron_edit": {
+      "title": "Modifier un audit programmé",
+      "body": "Choisissez ce qu'il faut changer dans cette tâche : son horaire, ou les adresses où part son rapport. Entrée ou le numéro de l'option."
+    },
+    "cron_choice": {
+      "title": "Un choix",
+      "body": "Choisissez une option, avec Entrée ou son numéro."
+    },
+    "masters": {
+      "title": "Les maîtres et leurs courriels",
+      "body": "Qui dirige l'équipe, et comment les maîtres en sont prévenus.\n- Les maîtres (★) : tous les attributs ; trois au plus ; seul un maître en nomme un (n) ou en retire un (d), jamais le dernier ; t transmet votre propre rôle — vous restez dans l'équipe sans attribut. Chaque changement est écrit au journal d'équipe, en rouge, et envoyé aux autres maîtres.\n- Votre adresse : Entrée sur votre ligne ouvre votre carnet d'adresses, celui de --manage-cron (h y en dit plus). Chaque maître choisit la sienne ; elle est gardée dans /etc/bob/team-mail.conf, lisible par root seul.\n- e sur la ligne d'un maître envoie un message d'essai à son adresse (accepté n'est pas livré).\n- Quand : chaque action hors périmètre ; la première du jour et un résumé quotidien (par défaut) ; le résumé seul ; jamais. Une action sans session de connexion (cron) n'est pas envoyée, seulement résumée.\n- Le résumé quotidien : le journal d'équipe du jour, ou « rien à signaler » — un signe de vie — et si sa chaîne est intacte. Un minuteur systemd l'envoie (cron sans systemd) ; une heure manquée machine éteinte part au démarrage suivant, marquée en retard.\nUn courriel non envoyé est écrit au journal d'équipe avec sa raison ; « remis à sendmail » n'est pas « livré ». --offline n'envoie rien."
+    },
+    "masters_address": {
+      "title": "Votre adresse, dans votre carnet d'adresses",
+      "body": "L'adresse à laquelle BOB vous écrit, en tant que maître, choisie dans votre propre carnet d'adresses — celui que --manage-cron tient pour l'envoi des rapports (~/.config/bob/emails de votre compte).\n- Entrée choisit l'adresse sous le curseur ; ✔ marque l'adresse actuelle.\n- La première ligne, « aucune adresse », arrête vos courriels.\n- n saisit une adresse : elle est ajoutée à votre carnet (écrit à son journal, comme depuis --manage-cron), puis Entrée la choisit.\n- e envoie un message d'essai à l'adresse sous le curseur, par root et sendmail, comme partent les courriels des maîtres ; accepté n'est pas livré.\nL'adresse choisie est recopiée dans /etc/bob/team-mail.conf, lisible par root seul ; le journal d'équipe vous nomme, jamais l'adresse. Changer votre carnet ensuite ne la change pas : choisissez de nouveau."
+    },
+    "config_home": {
+      "title": "Fichiers de configuration",
+      "body": "Les fichiers de configuration que BOB audite, ouverts et modifiés sans risque :\n- SSH (serveur et client), Bash (ses fichiers de démarrage : les vôtres, et ceux du système), APT (sources, préférences, configuration), Samba — les fichiers de configuration que BOB liste pour chacun, serveur et client. Entrée ou 1-4 en ouvre un.\n- Une modification se fait dans votre éditeur, sur une copie ; l'outil vérifie la copie (sshd -t, ssh -G, bash -n, sh -n, apt, testparm) et rien de ce qu'il refuse n'est écrit.\n- c : combien de copies garder de chaque fichier modifié (5 par défaut), les plus anciennes retirées au-delà — chacune écrite au journal admin.\nLes fichiers de root demandent sudo, et l'attribut d'équipe edit:<outil> ; vos propres fichiers (~/.bashrc, ~/.ssh/config…) ne sont qu'à vous."
+    },
+    "config_tool": {
+      "title": "Les fichiers d'un outil",
+      "body": "Les fichiers que cet outil lit, dans son ordre : le fichier principal, puis ceux qu'il inclut (Include, include =), et ceux ajoutés ici.\n- Entrée montre un fichier, les constats de BOB en face des lignes qu'ils concernent ; e le modifie ; c ses copies.\n- p (SSH, Samba) : un autre fichier principal — l'audit le lit aussi, l'écran et l'audit restent d'accord.\n- n ajoute un fichier à la liste ; d en retire un ajouté ici (le fichier lui-même reste).\nModifier : votre éditeur sur une copie ; l'outil la vérifie ; refusée, rien n'est écrit et vous pouvez reprendre votre texte ; acceptée, l'ancien texte est gardé en copie, le nouveau écrit (propriétaire, droits, contexte SELinux gardés), le rechargement proposé — jamais lancé sans votre y.\nLes fichiers sont regroupés (pour SSH : le serveur, le client, les vôtres, qui peut se connecter, les clés à part). Quand le service lit un autre fichier principal que celui d'ici (le -f de son unité systemd, ou le --configfile de smbd), l'écran le dit.\nVérifié veut dire que l'outil accepte le fichier — sa syntaxe, ce qu'il lit ; pas que le service se comportera ensuite comme vous le souhaitez (une connexion permise, un partage atteint) : le rechargement, puis un essai, le disent."
+    },
+    "config_file": {
+      "title": "Un fichier",
+      "body": "Les lignes du fichier, numérotées. ⚠ ou ✖ marque une ligne qui règle une directive qu'un constat de BOB nomme (un audit de cet outil, lancé maintenant) ; les constats suivent, avec la commande qui explique chacun (bob -e).\n- e le modifie (vérifié avant d'être écrit) ; c ses copies."
+    },
+    "config_copies": {
+      "title": "Copies",
+      "body": "Les textes qu'avait ce fichier avant chaque modification ou restauration, du plus récent au plus ancien, avec l'auteur du changement.\n- Entrée montre une copie ; c la compare au fichier tel qu'il est (- la copie, + le fichier).\n- r rend ce texte au fichier : vérifié avant, comme une modification, le texte actuel gardé en copie, écrit au journal admin."
+    },
+    "config_copy": {
+      "title": "Une copie",
+      "body": "Le texte d'une copie, ou sa comparaison avec le fichier. Échap revient aux copies."
+    }
+  },
+  "team_mail": {
+    "what": {
+      "each": "action",
+      "first": "première du jour",
+      "summary": "résumé",
+      "masters": "changement des maîtres"
+    },
+    "not_recorded": "Un courriel aux maîtres n'a pas pu être écrit au journal d'équipe : {reason}",
+    "sent": "courriel remis à sendmail pour {account} (accepté n'est pas livré)",
+    "not_sent": "courriel NON envoyé à {account} : {reason}",
+    "reason": {
+      "offline": "mode hors ligne (--offline)",
+      "no_sendmail": "pas de sendmail sur cette machine",
+      "rejected": "sendmail l'a refusé",
+      "error": "il n'a pas pu être remis à sendmail"
+    },
+    "footer": "Envoyé par BOB sur {host}. Courriels aux maîtres : {when} ; résumé quotidien à {at}. Pour le changer : sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Chaque courriel est écrit au journal d'équipe (bob --team-journal).",
+    "attempt": {
+      "subject": "[BOB {host}] {account} : hors du périmètre déclaré — {action}",
+      "body": "Sur {host}, {account} a demandé à BOB {action}, hors du périmètre que l'équipe déclare pour ce compte (attribut {attribute}).\nCe qu'il en est advenu : {outcome}.\n\nBOB n'empêche rien à un compte qui peut tout lancer en root : il demande, et écrit la réponse au journal d'équipe.",
+      "first_of_day": "C'est la première action hors périmètre aujourd'hui ; les suivantes seront dans le résumé quotidien."
+    },
+    "outcome": {
+      "confirmed": "confirmée — faite",
+      "abandoned": "abandonnée — pas faite",
+      "unconfirmed": "faite sans confirmation (pas de terminal pour demander)",
+      "refused": "refusée — le compte ne peut lancer que certaines commandes en root, le périmètre est donc appliqué"
+    },
+    "masters": {
+      "subject": "[BOB {host}] les maîtres de l'équipe ont changé",
+      "handover": "Sur {host}, {actor} a transmis le rôle de maître à {account}.",
+      "master_add": "Sur {host}, {actor} a nommé {account} maître.",
+      "master_remove": "Sur {host}, {actor} a retiré {account} des maîtres.",
+      "now": "Les maîtres désormais : {masters}."
+    },
+    "summary_not_due": "Pas de résumé quotidien : les courriels aux maîtres sont réglés sur « {when} ».",
+    "no_address": "Pas de résumé quotidien : aucun maître n'a d'adresse (sudo bob --team mail ADRESSE).",
+    "too_old": "{count} jour(s) sans résumé, du {first} au {last} : plus anciens que les 31 jours qu'un résumé en retard rattrape — écrit au journal d'équipe.",
+    "summary_done_already": "Résumé quotidien : rien de dû (le dernier, du {day}, est écrit).",
+    "summary": {
+      "subject": "[BOB {host}] résumé de l'équipe, {day}",
+      "late_subject": "[BOB {host}] résumé de l'équipe, {day} — EN RETARD",
+      "title": "BOB — le résumé de l'équipe sur {host}, {day}",
+      "late": "EN RETARD : il était prévu le {planned}, et n'est pas parti alors — {reason}.",
+      "events": "{count} événement(s) au journal d'équipe ce jour-là :",
+      "nothing": "Rien à signaler : aucune action hors d'un périmètre déclaré, aucun changement de l'équipe ce jour-là.",
+      "chain_intact": "La chaîne du journal d'équipe est intacte ({count} lignes).",
+      "chain_broken": "La chaîne du journal d'équipe est ROMPUE — {line}."
+    },
+    "missed": {
+      "machine_off": "la machine était éteinte (aucun démarrage du journal système ne couvre cette heure)",
+      "started_after": "la machine a démarré après cette heure (à {boot}) ; qu'elle ait été éteinte alors n'est pas établi",
+      "unknown": "la cause n'est pas établie",
+      "too_old": "plus ancien que les 31 jours qu'un résumé en retard rattrape"
+    },
+    "summary_for": "Résumé du {day}{late}",
+    "late_tag": " (en retard)",
+    "schedule_failed": "Le résumé quotidien n'a pas pu être programmé : {error}",
+    "timer_failed": "Le minuteur du résumé quotidien {unit} est écrit mais pas démarré : {error}",
+    "timer_set": "Résumé quotidien à {at} : minuteur systemd {unit} (une heure manquée machine éteinte est rattrapée au démarrage suivant).",
+    "cron_set": "Résumé quotidien à {at} : {path} (pas de systemd : une heure manquée machine éteinte est rattrapée au résumé suivant, dit en retard).",
+    "no_scheduler": "Ni systemd ni cron ici : le résumé quotidien n'est pas programmé — lancez sudo bob --team mail-summary chaque jour.",
+    "unscheduled": "Résumé quotidien déprogrammé ({path} retiré).",
+    "binary_missing": "Le résumé quotidien n'est pas programmé : il appellerait {path}, qui n'existe pas ici. Lancez d'abord sudo ~/.local/bin/bob --install-completion (il crée /usr/local/bin/bob), puis réglez à nouveau les courriels.",
+    "summary_first_due": "Résumé quotidien : rien de dû pour l'instant — le premier part le {day} à {at} (les courriels des maîtres ont été réglés après cette heure aujourd'hui)."
+  },
+  "mail_test": {
+    "subject": "BOB — message d'essai de {host}",
+    "body": "Si vous lisez ceci, BOB sur {host} sait envoyer {what} à cette adresse.",
+    "purpose_cron": "les rapports de ses audits programmés",
+    "purpose_masters": "les courriels de son équipe aux maîtres",
+    "accepted": "Essai accepté par sendmail pour {to} (accepté n'est pas livré : vérifiez la boîte).",
+    "rejected": "sendmail a refusé l'essai pour {to} : lisez le journal du MTA (journalctl -u postfix).",
+    "no_sendmail": "Pas de sendmail sur cette machine : aucun envoi possible (installez Postfix, ou msmtp).",
+    "failed": "Le message d'essai n'a pas pu être envoyé : {error}",
+    "offline": "--offline : aucun message d'essai envoyé."
+  },
+  "config_files": {
+    "tool": {
+      "ssh": "SSH (serveur et client)",
+      "bashrc": "Bash (fichiers de démarrage)",
+      "sources": "APT (sources, préférences, configuration)",
+      "samba": "Samba (smb.conf)"
+    },
+    "role": {
+      "main": "fichier principal",
+      "include": "inclus",
+      "system": "système",
+      "own": "le vôtre",
+      "list": "liste de sources",
+      "added": "ajouté ici",
+      "client": "client, système",
+      "client_include": "client, inclus",
+      "own_include": "le vôtre, inclus",
+      "prefs": "préférences (pinning)",
+      "conf": "configuration d'apt",
+      "system_hosts": "hôtes connus, système",
+      "host_pub": "clé publique de l'hôte",
+      "host_private": "clé privée de l'hôte — jamais ouverte",
+      "own_keys": "le vôtre : clés admises à se connecter",
+      "own_hosts": "le vôtre : hôtes connus",
+      "own_pub": "votre clé publique",
+      "own_private": "votre clé privée — jamais ouverte"
+    },
+    "state": {
+      "readable": "lisible",
+      "absent": "absent",
+      "unreadable": "illisible",
+      "not_regular": "pas un fichier ordinaire",
+      "not_opened": "non ouverte (une clé privée)"
+    },
+    "unavailable": {
+      "no_apt": "Pas d'apt sur cette machine : ses sources de paquets viendront dans une version suivante.",
+      "no_sshd": "Pas de sshd sur cette machine : une copie ne peut pas être vérifiée, rien n'est donc modifié.",
+      "no_testparm": "Pas de testparm sur cette machine (samba-common-bin) : une copie ne peut pas être vérifiée, rien n'est donc modifié.",
+      "no_bash": "Pas de bash sur cette machine : une copie ne peut pas être vérifiée, rien n'est donc modifié.",
+      "no_ssh": "Pas de client ssh sur cette machine : une copie ne peut pas être vérifiée, rien n'est donc modifié.",
+      "no_checker": "Rien sur cette machine ne sait vérifier ce fichier : il n'est pas modifié.",
+      "read_only": "Une clé : montrée, pas modifiée."
+    },
+    "err": {
+      "needs_root": "Ce fichier est à root : ouvrez bob --manage-config avec sudo.",
+      "bad_copies": "Pas un nombre de copies : {value}",
+      "no_path": "{tool} : son fichier principal ne se déplace pas.",
+      "unsafe_path": "{path} : BOB ne modifie en root qu'un fichier sous /etc ou /usr/etc, dans des dossiers que root seul peut écrire.",
+      "no_tool": "Pas un outil de bob --manage-config : {tool}",
+      "not_added": "{path} n'a pas été ajouté ici.",
+      "no_editor": "Aucun éditeur trouvé : réglez $EDITOR (sinon nano ou vi).",
+      "unreadable": "{path} n'a pas pu être lu : {reason}",
+      "copy_unreadable": "La copie {name} n'a pas pu être lue : {reason}",
+      "copy_altered": "La copie {name} n'est pas le texte que BOB a gardé (son empreinte diffère) : non restaurée.",
+      "read_only_pub": "{path} est une clé publique : BOB la montre et ne la modifie pas (elle va avec sa clé privée — ssh-keygen fait les deux).",
+      "read_only_private": "{path} est une clé privée : BOB ne l'ouvre jamais.",
+      "private_key": "{path} est une clé privée : BOB ne l'ouvre jamais — son propriétaire, ses droits et les constats de l'audit disent ce que BOB en sait."
+    },
+    "done": {
+      "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",
+      "copies": "{count} copies sont gardées de chaque fichier modifié, les plus anciennes retirées au-delà.",
+      "path": "{tool} : le fichier principal est désormais {path} — l'audit le lit aussi.",
+      "path_default": "{tool} : le fichier principal est de nouveau celui de la distribution.",
+      "added": "{path} ajouté à la liste.",
+      "removed": "{path} retiré de la liste."
+    },
+    "reload_socket": "sshd tourne par connexion (ssh.socket) : la prochaine connexion lit le fichier, rien à recharger.",
+    "reload_unknown": "Rechargez le serveur SSH pour qu'il lise le fichier.",
+    "reload_not_running": "Samba ne tourne pas : il lira le fichier à son démarrage.",
+    "reload_sources": "Lancez sudo apt update pour qu'apt lise les nouvelles sources.",
+    "reload_bashrc": "Un nouveau shell le lit.",
+    "copy_op": {
+      "edit": "avant une modification",
+      "restore": "avant une restauration"
+    }
+  },
+  "config_ui": {
+    "title": "Fichiers de configuration",
+    "copies_off": "Copies des fichiers modifiés : aucune (c le change).",
+    "copies_on": "Copies des fichiers modifiés : {count} par fichier, les plus anciennes retirées au-delà (c le change).",
+    "home_files": "{count} fichier(s)",
+    "home_unreadable": "{count} illisible(s)",
+    "copies_title": "Copies",
+    "copies_prompt": "Combien de copies garder de chaque fichier modifié ?",
+    "copies_choice_off": "aucune (pas de copie)",
+    "copies_choice": "{count} par fichier",
+    "via": "(depuis {path})",
+    "tool_note": {
+      "ssh": "Les fichiers de SSH que BOB liste : ceux du serveur (sshd_config et ce qu'il inclut, les clés de l'hôte), ceux du client (ssh_config, hôtes connus), et les vôtres (~/.ssh/config, authorized_keys, known_hosts, vos clés — modifiés en votre nom). Chaque modification est vérifiée avant d'être écrite — sshd -t pour le serveur, ssh -G pour le client, chaque ligne d'un fichier de clés par ssh-keygen. Une clé publique est montrée, pas modifiée ; une clé privée n'est jamais ouverte.",
+      "bashrc": "Les fichiers de démarrage de Bash que BOB liste : les vôtres (~/.bashrc, ~/.bash_profile, ~/.profile, ~/.bash_logout…, modifiés en votre nom, jamais en root) et ceux du système (bash.bashrc, /etc/profile, profile.d). Chaque modification est vérifiée par bash -n — et sh -n pour ce que sh lit aussi.",
+      "sources": "Les fichiers d'apt que BOB liste : les sources, les préférences (pinning) et la configuration d'apt. Chaque modification est vérifiée par apt avec tous les autres fichiers de son genre, avant d'être écrite.",
+      "samba": "smb.conf et ce qu'il inclut — lu par le serveur comme par les outils clients de Samba. Chaque modification est vérifiée par testparm avant d'être écrite — ses avertissements aussi (il sort en 0 sur un paramètre inconnu)."
+    },
+    "path_set": "Fichier principal choisi ici : {path} (p le change ; l'audit le lit aussi).",
+    "not_added": "{path} n'est pas un fichier ajouté ici : seuls ceux-là se retirent de la liste.",
+    "confirm_remove": "Retirer {path} de la liste (le fichier lui-même reste) ?",
+    "path_prompt": "Fichier principal (vide : {default})",
+    "add_prompt": "Fichier à ajouter à la liste",
+    "findings_head": "Les constats de BOB sur les lignes marquées ({count}) :",
+    "no_findings": "Aucun constat de BOB ne concerne une ligne de ce fichier.",
+    "cannot_edit": "{path} : {state} — rien à modifier.",
+    "changed_meanwhile": "{path} a changé pendant que vous le modifiiez : votre texte n'a pas été écrit par-dessus.",
+    "not_written": "{path} non écrit : rien n'a changé.",
+    "refused_head": "L'outil refuse le nouveau {path} :",
+    "refused_silent": "(il n'a rien dit, mais son code de sortie dit non)",
+    "refused_nothing_written": "Rien n'a été écrit : le fichier est tel qu'il était.",
+    "edit_again": "Reprendre votre texte ?",
+    "unchanged": "{path} : rien n'a changé.",
+    "failed": "{path} non écrit : {reason}",
+    "written": "{path} écrit, vérifié avant.",
+    "copy_kept": "Son ancien texte est gardé (c).",
+    "reload_ask": "Recharger maintenant : {command} ?",
+    "reload_failed": "Le rechargement a fini avec le code {code} : {last}",
+    "reloaded": "Rechargé.",
+    "bytes": "{count} octets",
+    "no_copies": "Aucune copie de ce fichier pour l'instant.",
+    "same_as_file": "Cette copie est le fichier tel qu'il est maintenant.",
+    "compare_title": "comparée au fichier",
+    "confirm_restore": "Rendre à {path} son texte du {at} (vérifié avant, son texte actuel gardé) ?",
+    "needs_terminal": "La modification demande un terminal : lancez bob --manage-config dans un terminal (avec sudo pour les fichiers de root).",
+    "group": {
+      "ssh_server": "Configuration du serveur",
+      "ssh_client": "Configuration du client",
+      "ssh_own": "Votre configuration",
+      "ssh_access": "Qui peut se connecter, et les hôtes connus",
+      "ssh_host_keys": "Les clés de cet hôte",
+      "ssh_own_keys": "Vos clés",
+      "bash_own": "Les vôtres",
+      "bash_system": "Système",
+      "apt_sources": "Sources",
+      "apt_prefs": "Préférences (pinning)",
+      "apt_conf": "Configuration d'apt",
+      "samba": "Configuration",
+      "added": "Ajoutés ici"
+    },
+    "service_reads_other": "{path} est le fichier audité ici, mais le service lit {used} (son unité systemd) : ce que vous changez ici ne l'atteint pas tant qu'il n'est pas démarré avec ce fichier."
   }
 }

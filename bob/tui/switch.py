@@ -4,7 +4,9 @@ Asked by the user (23 November 2026): "from any wizard, switch to any other
 with shortcut keys". Decided with the user (27 November 2026):
 
 - F2 ``--manage-logs``, F3 ``--manage-cron``, F4 ``--manage-team``, F5
-  ``--explain``; Ctrl+G opens the menu of the four (see below). Measured by the
+  ``--explain``; Ctrl+G opens the menu of the four (see below). v0.45.0: five
+  wizards, in the user's order — F2 ``--manage-team``, F3 ``--manage-cron``,
+  F4 ``--manage-logs``, F5 ``--manage-config``, F6 ``--explain``. Measured by the
   user: all five reach curses in a local terminal, over ``ssh -t``, in tmux,
   and in tmux over ssh.
 - Switching *replaces* the current wizard: Esc then climbs back to the new
@@ -34,15 +36,79 @@ import os
 from bob.tui import _keys
 
 #: The wizards, in the order of their keys (F2 to F5).
-TARGETS = ("logs", "cron", "team", "explain")
-_FKEY = {"logs": "F2", "cron": "F3", "team": "F4", "explain": "F5"}
+#: v0.45.0 (B-048, asked by the user, 29 November 2026) — bob --manage-config,
+#: its own entry in the menu; and the menu in the user's order (the same day):
+#: the team, the scheduled audits, the reports, the configuration files, the
+#: findings explained — F2 to F6 following it (decided by the user: in 0.44.0
+#: F2 was the reports, F4 the team).
+TARGETS = ("team", "cron", "logs", "config", "explain")
+_FKEY = {"team": "F2", "cron": "F3", "logs": "F4", "config": "F5", "explain": "F6"}
 _COMMAND = {"logs": "bob --manage-logs", "cron": "bob --manage-cron",
-            "team": "bob --manage-team", "explain": "bob --explain"}
+            "team": "bob --manage-team", "explain": "bob --explain", "config": "bob --manage-config"}
 #: As their own commands: these two pass the audit's root gate (bob/__main__.py).
 NEEDS_ROOT = frozenset({"logs", "cron"})
 _HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)),
-                                 _keys.SCREENS, _keys.LANG, _keys.QUIT)
-_SAID_KEYS = (_keys.BACK,)
+                                 _keys.HELP, _keys.SCREENS, _keys.LANG, _keys.QUIT)
+_SAID_KEYS = (_keys.HELP, _keys.BACK)
+#: v0.45.0 (B-058) — the same screen, when the menu can be relaunched as root.
+_SAID_ROOT_KEYS = (_keys.ROOT, _keys.HELP, _keys.BACK)
+
+
+def relaunch(target: str, lang: "str | None" = None) -> "list[str] | None":
+    """v0.45.0 (B-058) — the command ``r`` runs on the screen that says
+    *target* needs root, or None when the host has neither sudo nor doas.
+
+    Decided by the user (28 November 2026): the whole menu is relaunched as
+    root, opened on *target*; ``bob`` is named, not the path of the running
+    one — the command shown is the one run, and root takes its own PATH
+    (root running the calling account's own copy would run code that account
+    can change: the family 0.44.0 closed for plugins). The language is passed
+    on: sudo resets the environment."""
+    import shutil
+    from bob._privilege import privilege_prefix
+    prefix = privilege_prefix()
+    if not shutil.which(prefix):
+        return None
+    if lang is None:
+        from bob import i18n
+        lang = i18n.current_lang()
+    return [prefix, "bob", f"--bob-tui={target}", "--french" if lang == "fr" else "--english"]
+
+
+def _as_root(stdscr, command: "list[str]", runner=None) -> "tuple[int, str]":
+    """Run *command* on the terminal, BOB's screen suspended: its exit code
+    and the last line it wrote on stderr. sudo (or doas) asks for the password
+    on the terminal itself — BOB reads and passes nothing. Ctrl+C reaches the
+    command, not this session: ignored here while it runs, back to its default
+    in the child (an ignored signal would be inherited through exec). *runner*
+    is a seam for the tests."""
+    import curses
+    import signal
+    import subprocess
+    from bob.output import sanitize
+    runner = runner or subprocess.run
+    curses.def_prog_mode()
+    curses.endwin()
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        done = runner(command, stderr=subprocess.PIPE, check=False,
+                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        code, err = done.returncode, done.stderr or b""
+    except OSError as exc:
+        code, err = 127, str(exc).encode()
+    finally:
+        signal.signal(signal.SIGINT, before)
+        curses.reset_prog_mode()
+    # Measured on the test Mint (28 November 2026): a refresh is needed to
+    # leave curses' ended state — without it, curses.wrapper's own endwin()
+    # failed ("endwin() returned ERR", exit 3); with the screen as it was, the
+    # refusal flashed before BOB ended. After a clean end the screen is
+    # emptied first; otherwise ``said`` redraws it.
+    if code == 0:
+        stdscr.erase()
+    stdscr.refresh()
+    lines = err.decode("utf-8", "replace").strip().splitlines()
+    return code, sanitize(lines[-1]) if lines else ""
 
 
 def refusal(target: str, user_config, t) -> "str | None":
@@ -95,6 +161,9 @@ def _launch(target: str, stdscr, user_config, config, t) -> int:
     if target == "team":
         from bob.tui import team as team_tui
         return team_tui.run(stdscr, config, t)
+    if target == "config":
+        from bob.tui import config as config_tui
+        return config_tui.run(stdscr, config, t)
     from bob import explain
     explain._explain_wizard(stdscr, explain._host_texts(t))
     return 0
@@ -129,13 +198,23 @@ def fresh(stdscr) -> bool:
     return _palette.init_palette(curses)
 
 
-def run(stdscr, first: str, user_config, config, t, launch=None) -> int:
+def run(stdscr, first: str, user_config, config, t, launch=None, check_first: bool = False) -> int:
     """Run *first* — a wizard, or ``"hub"`` for the menu — then whatever a
     switch key, Ctrl+G or Esc on a landing screen asks for, until a wizard ends
     on its own (its landing screen's ``q``) or the menu is left. *launch* is a
     seam for the tests."""
     launch = launch or _launch
     current, came_from = first, None
+    if check_first and first in TARGETS:
+        # v0.45.0 (B-058) — ``--bob-tui=SCREEN`` opens on a wizard as the menu
+        # would: its refusal said first, the menu behind it.
+        why = refusal(first, user_config, t)
+        if why:
+            fresh(stdscr)
+            ended = said(stdscr, t, first, why)
+            if ended is not None:
+                return ended
+            current = "hub"
     while True:
         fresh(stdscr)
         try:
@@ -150,7 +229,9 @@ def run(stdscr, first: str, user_config, config, t, launch=None) -> int:
         if target != "hub":
             why = refusal(target, user_config, t)
             if why:
-                said(stdscr, t, target, why)
+                ended = said(stdscr, t, target, why)
+                if ended is not None:
+                    return ended            # the menu relaunched as root was left: this one ends too
                 continue                    # back to the wizard, or the menu, it was asked from
         if current != "hub":
             came_from = current
@@ -163,6 +244,17 @@ def _entries(t, came_from: "str | None") -> "list[tuple[str, str]]":
         here = "  ◂ " + t("switch.here") if target == came_from else ""
         rows.append((f"  {i}  {_FKEY[target]}  {t('switch.' + target)}{here}", "body"))
     return rows
+
+
+def logo_rows(width: int) -> "list[tuple[str, str]]":
+    """BOB's ASCII art, the audit banner's (bob/output.py), centred on *width*;
+    [] when it does not fit (asked by the user, 29 November 2026)."""
+    from bob.output import _build_logo
+    art = [line.strip() for line in _build_logo().splitlines()]
+    wide = max(len(line) for line in art)
+    if width < wide + 4:
+        return []
+    return [((" " * ((width - len(line)) // 2) + line) if line else "", "logo") for line in art]
 
 
 def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
@@ -178,11 +270,22 @@ def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
     has_color = _palette.init_palette(curses)
     title = "  bob --bob-tui    " + t("switch.title")
     cursor = TARGETS.index(came_from) if came_from in TARGETS else 0
+    from bob.tui import _chrome
     while True:
-        body = _entries(t, came_from)
-        _fl._draw(stdscr, curses, t, title, body, _HUB_KEYS, has_color, 0, cursor, "")
+        h, w = stdscr.getmaxyx()
+        logo = logo_rows(w)
+        # The art only when the entries still fit under it: they come first.
+        room = h - _chrome.BODY_TOP - _chrome.chrome_height(t, _HUB_KEYS, w)
+        if len(logo) + 1 + len(TARGETS) > room:
+            logo = []
+        top = logo + ([("", "body")] if logo else [])
+        body = top + _entries(t, came_from)
+        _fl._draw(stdscr, curses, t, title, body, _HUB_KEYS, has_color, 0, len(top) + cursor, "")
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _HUB_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'hub'):
+            continue
         if act == _keys.QUIT:
             return None
         if act == _keys.LANG:
@@ -195,16 +298,51 @@ def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
             return TARGETS[ch - ord("1")]
 
 
-def said(stdscr, t, target: str, why: str) -> None:
-    """A wizard this session cannot open: its name and why, until Esc."""
+def said(stdscr, t, target: str, why: str, runner=None) -> "int | None":
+    """A wizard this session cannot open: its name and why, until Esc
+    (returns None). v0.45.0 (B-058): when it needs root and the host has sudo
+    or doas, ``r`` relaunches the whole menu as root on that wizard — the
+    command written in full on the screen. Once that menu is left, this
+    session ends too (its exit code is returned: one ``q`` for both, decided
+    by the user, 28 November 2026); if the command ends otherwise, this screen
+    says so, with its code and the last line it wrote."""
     import curses
     from bob.tui import fixlog as _fl
     from bob.tui import _palette
     has_color = _palette.init_palette(curses)
     title = "  bob    " + t("switch." + target)
-    body = [("  " + why, "warn")]
+    command = relaunch(target) if target in NEEDS_ROOT and os.geteuid() != 0 else None
+    keys = _SAID_ROOT_KEYS if command else _SAID_KEYS
+    base = [("  " + why, "warn")]
+    if command:
+        # The command on a line of its own, in the colour of a command: written
+        # in full — at 80 columns, after the sentence, it was cut (measured in a
+        # pty, 28 November 2026).
+        base.append(("  " + t("switch.relaunch"), "info"))
+        base.append(("    " + " ".join(command), "verbatim"))
+    body = list(base)
     while True:
-        _fl._draw(stdscr, curses, t, title, body, _SAID_KEYS, has_color, 0, None, "")
+        _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, None, "")
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
-        if _keys.resolve(curses, ch, _SAID_KEYS) == _keys.BACK:
-            return
+        act = _keys.resolve(curses, ch, keys)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'needs_root'):
+            continue
+        if act == _keys.BACK:
+            return None
+        if act == _keys.ROOT:
+            code, last = _as_root(stdscr, command, runner)
+            if code == 0:
+                return 0
+            body = base + [("  " + t("switch.relaunch_ended", code=code), "alert")]
+            if last:
+                body.append(("  " + last, "body"))
+            if "--bob-tui=" in last and "nknown option" in last:
+                # Tried by the user (28 November 2026): the bob root found was
+                # an older BOB (0.44.0), which does not know --bob-tui=SCREEN.
+                # Short lines and the command on its own: nothing wraps here.
+                from bob._privilege import with_privilege
+                body.append(("  " + t("switch.relaunch_older"), "info"))
+                body.append(("  " + t("switch.relaunch_older_then"), "info"))
+                body.append(("    " + with_privilege("sudo " + _COMMAND[target]), "verbatim"))
+            fresh(stdscr)

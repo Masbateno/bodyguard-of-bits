@@ -1337,6 +1337,9 @@ def _detail_screen(stdscr, key: str, t) -> None:
 
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         action = _keys.resolve(curses, ch, _DETAIL_KEYS)
+        from bob.tui import _help
+        if _help.handled(action, stdscr, curses, t, has_color, 'explain_detail'):
+            continue
         if action == _keys.BACK:                       # nested screen: Esc goes back
             return
         elif action == _keys.MOVE:
@@ -1365,17 +1368,17 @@ def _detail_screen(stdscr, key: str, t) -> None:
 # language); the version, key and detail screens are nested (``Esc`` goes back).
 
 #: The distro screen is a landing screen: q exits, l switches language.
-_FAMILY_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.LANDING_EXIT
+_FAMILY_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.LANDING_EXIT
 
 #: The version-folder screen inside a distro is nested: Esc goes back to the
 #: distros.
-_VERSION_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
+_VERSION_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 
 #: The key list inside a version is nested: Esc goes back one level.
-_KEY_PICKER_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
+_KEY_PICKER_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 
 #: The detail screen is nested too, so it goes back rather than quitting.
-_DETAIL_KEYS = _keys.NAVIGATION + _keys.NESTED_EXIT
+_DETAIL_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 
 _FOLDER = "\U0001F4C1"
 
@@ -1460,6 +1463,9 @@ def _family_picker(stdscr, families, t, selected=0) -> tuple:
 
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         action = _keys.resolve(curses, ch, _FAMILY_KEYS)
+        from bob.tui import _help
+        if _help.handled(action, stdscr, curses, t, has_color, 'explain_home'):
+            continue
         if action == _keys.MOVE:
             selected = max(0, min(n - 1, selected + _keys.direction(curses, ch)))
         elif action == _keys.PAGE:
@@ -1521,6 +1527,9 @@ def _version_picker(stdscr, distro_label, benches, t) -> None:
 
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         action = _keys.resolve(curses, ch, _VERSION_KEYS)
+        from bob.tui import _help
+        if _help.handled(action, stdscr, curses, t, has_color, 'explain_versions'):
+            continue
         if action == _keys.BACK:                       # nested screen: Esc goes back
             return
         elif action == _keys.MOVE:
@@ -1594,6 +1603,9 @@ def _key_picker(stdscr, family_label, sections, t) -> None:
 
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         action = _keys.resolve(curses, ch, _KEY_PICKER_KEYS)
+        from bob.tui import _help
+        if _help.handled(action, stdscr, curses, t, has_color, 'explain_findings'):
+            continue
         if action == _keys.BACK:                       # nested screen: Esc goes back
             return
         elif action == _keys.MOVE:

@@ -6,6 +6,323 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.45.0] — 29-11-2026
+
+**BREAKING pour les audits lancés par sudo ou doas, et pour les équipes : root
+n'exécute plus l'audit, qui tourne sous le compte appelant ; les
+rapports et les journaux d'une équipe appartiennent à son groupe ; les maîtres
+et leurs courriels ; un assistant pour les fichiers de configuration.**
+
+Ce qui change, pour quel hôte :
+
+- **Un hôte audité par `sudo bob` (ou `doas bob`) depuis un compte** : root ne
+  garde que la collecte ; l'analyse, le score, les rapports (`-d`), l'historique,
+  la référence et le réseau tournent sous ce compte (section 1). Mesuré sur
+  Fedora 44, Linux Mint 22.3 et Alpine 3.24 : même score, même code de sortie et
+  mêmes constats qu'en 0.44.0 (section 1). `--fix --apply` lance chaque commande
+  par le sudo de la personne elle-même — ou son doas, chaque commande au premier
+  plan pour qu'il puisse demander le mot de passe — et BOB ne fait lui-même un réglage sysctl que pour un compte
+  dont les règles lui donnent tout.
+- **Un hôte où une équipe est déclarée** : avec le groupe `bob`, les rapports vont
+  dans `/var/lib/bob/reports` (root:bob 2770, chaque rapport 0640) et les journaux
+  appartiennent à ce groupe ; un membre dont les règles sudo ou doas n'accordent
+  pas toutes les commandes est refusé — et non plus questionné — hors de son
+  périmètre (section 1).
+  Les maîtres, leurs courriels, les blocs-notes et la suppression des archives
+  sont nouveaux (section 2).
+- **Un hôte audité en root sans compte derrière** (connexion root, cron) :
+  inchangé — rien ne se sépare.
+- **Pour tout hôte** : un nouvel assistant, `bob --manage-config` (section 3) ;
+  le menu de tous les assistants réordonné, **F2 à F6 le suivent — pas les touches
+  de 0.44.0** ; l'aide sur chaque écran des assistants, l'art de BOB en tête du
+  menu, un message d'essai depuis chaque écran qui envoie un courriel (section 4) ; sur les hôtes rpm, `--exhaustive` compte les fichiers empaquetés
+  dont `rpm -V` ne vérifie pas le contenu (section 5).
+
+### 1. BREAKING — `sudo bob` n'audite plus en root
+
+`sudo bob` démarre en root et, quand un compte est derrière sudo ou doas, se
+sépare en deux. Le parent reste root et n'exécute plus l'audit : il garde la
+collecte et quelques opérations vérifiées (plus bas). L'enfant lui
+demande un cliché par son nom ; le parent lance cette seule collecte, prise dans
+une liste fermée (`bob/_collector.py` : les 67 clichés `from_system` et les 8
+lectures du système mesurées hors d'eux), et renvoie le résultat. Il ne reçoit
+qu'un nom et des arguments simples vérifiés ; les clichés ne vont que de root vers
+l'enfant, et ce que l'enfant envoie est lu en JSON, jamais désérialisé par pickle.
+Testé comme refusé : un nom hors de la liste, un argument qu'une opération ne
+prend pas (un chemin, entre autres), une valeur qui échoue à sa vérification, une
+demande mal formée ou trop longue. L'enfant devient le compte derrière sudo ou doas et fait tout le reste :
+l'analyse, le score, les écrans, les rapports, l'historique, la référence, les
+récurrences, le réseau.
+
+- **Mesuré**, en root sur de vrais hôtes, 0.44.0 contre cette version,
+  `--json-full --offline` : Fedora 44 — score 8 = 8 (une borne haute les deux
+  fois), code 2 = 2, 130 constats = 130, aucun couple (clé, niveau) différent ; de
+  même avec `--exhaustive` (682 s contre 612 s), hormis un constat
+  `package_integrity.no_digest` que les hôtes rpm atteignent désormais (la clé
+  existe depuis 0.43.0 ; section 5). Linux Mint 22.3 : 8 = 8, 2 = 2,
+  128 = 128. Alpine 3.24 (doas) : 6 = 6, 2 = 2, 106 = 106. Les messages qui
+  diffèrent nomment le compte appelant, ou comptent ce qui a bougé entre les deux
+  passes (fichiers sur le disque, services, mémoire libre). La séparation a été
+  vue chaque fois : le parent à l'uid 0, l'enfant à l'uid du compte appelant.
+- **`--fix --apply`** tourne dans l'enfant. Chaque commande passe par le privilège
+  de la personne elle-même : avec sudo, `sudo -v` une fois au premier plan, puis
+  `sudo -n` dans un groupe de processus à lui (mesuré : une nouvelle session perd
+  le ticket de sudo ; un arrêt envoyé au groupe est relayé par sudo) ; avec doas,
+  chaque commande au premier plan, pour que doas puisse demander le mot de passe —
+  qu'il le redemande dépend de ses règles (mesuré sur Alpine 3.24, `permit
+  persist` : `doas -n` a été refusé après un doas réussi, BOB ne s'y fie donc
+  jamais) ; une commande qui dépasse son délai ne peut pas être arrêtée par BOB, qui
+  le dit. Le journal des
+  correctifs est écrit par root à la demande de l'enfant, chaque champ vérifié,
+  l'auteur lu par root. BOB ne fait lui-même un réglage sysctl que pour un compte
+  dont les règles sudo ou doas lui donnent tout. Mesuré : sur Fedora 44, un compte
+  qui n'a que `sudo bob` a vu `dnf upgrade` refusé par sudo — inscrit au journal
+  comme échoué, avec le message de sudo — et son réglage sysctl refusé par BOB ;
+  sur Alpine 3.24, un compte de `wheel` a vu `apk add iptables` fait par son propre
+  doas, avec son mot de passe, tandis qu'une règle `permit … cmd bob` l'a vu refusé
+  par doas.
+- **Les équipes (le groupe `bob`)** : la déclaration est comparée aux vrais membres
+  du groupe, et l'écart est dit avec les commandes qui le comblent (`groupadd`,
+  `usermod -aG`, `gpasswd -d`) — dites, jamais lancées. Avec une équipe et le
+  groupe présent, les rapports `-d` vont dans `/var/lib/bob/reports` (root:bob
+  2770, chaque rapport 0640) : mesuré sur Fedora 44, le rapport d'un membre a été
+  lu par un autre membre du groupe et refusé à un compte hors du groupe ; un compte
+  déclaré qui n'est pas dans le groupe garde ses rapports dans son propre dossier,
+  et en est prévenu. Les journaux (`/var/log/bob`, 0750 ; chaque journal 0640)
+  appartiennent au groupe.
+- **Le périmètre, appliqué** : un membre dont les règles sudo ou doas n'accordent
+  pas toutes les commandes (lues par `sudo -l`, dans la locale C : pas de `ALL`,
+  alias développés par sudo ; `/etc/doas.conf` et `/etc/doas.d` : un `cmd` sur
+  chaque `permit`) voit une action hors de son périmètre refusée, et écrite comme
+  telle (`✖ … Refusé : <compte> ne peut lancer que certaines commandes en
+  root…`). Un membre qui peut tout lancer est questionné, comme avant ; quand les
+  règles ne peuvent pas être lues, rien n'est refusé sur une supposition. Mesuré
+  sur Fedora 44 (sudo 1.9.17p2) avec un compte limité à BOB, qui ne peut pas
+  contourner le refus ; BOB ne juge pas si une commande permise à un membre (un
+  shell, un éditeur) donne root quand même.
+- **Inchangé** : sans compte derrière root (connexion root, cron), rien ne se
+  sépare. Les écrans et les commandes qui écrivent les fichiers root de BOB —
+  `--manage-logs`, `--install-cron` / `--manage-cron`, `--manage-team`,
+  `--manage-config`, `--team`, `--journals` — tournent encore en root (étape 4 de
+  B-055).
+- **Mesuré après la publication de 0.44.0** : le paquet 0.44.0 installé depuis
+  PyPI, audit en root pour un compte jetable sur la Linux Mint 22.3 de test — un
+  greffon de ce compte a rapporté l'uid du compte ; un greffon qui était un lien
+  vers un fichier réservé à root, une FIFO dans `checks.d`, et un `checks.d` lié
+  hors du dossier personnel n'ont pas tourné, et rien n'a bloqué. Le changelog de
+  0.44.0 disait que cela n'avait pas été mesuré en root sur une vraie machine :
+  c'était vrai à sa publication.
+- **Ce dont l'enfant hérite, mesuré sous un vrai sudo** sur Fedora 44
+  (sudo 1.9.17p2, SELinux en mode enforcing, un compte jetable) : chaque
+  processus sous le parent root, toutes les 50 ms pendant des audits entiers,
+  la sortie vers des fichiers puis sur un terminal, la cible et les drapeaux de
+  chaque descripteur relevés. L'enfant tient ses flux standard, ses deux tubes
+  vers le parent (les demandes montent, les réponses descendent), les tubes et
+  le socket D-Bus de ses propres sous-processus, et ses propres fichiers sous
+  `~/.config/bob`. Aucun des fichiers que root a ouverts pour la collecte n'a
+  été vu parmi les descripteurs de l'enfant, dans aucun échantillon (un
+  descripteur ouvert et refermé entre deux échantillons y échapperait).
+  **Trouvé et corrigé par cette mesure** : sur un terminal, les collectes de
+  root héritaient du terminal de sudo comme entrée — le terminal que l'enfant,
+  sous le compte appelant, tient aussi (le `use_pty` de sudo existe pour
+  qu'aucun processus sans privilège ne partage le terminal d'une commande
+  root). Pendant qu'il sert l'enfant, l'entrée de root est désormais
+  `/dev/null` ; l'enfant garde le terminal pour ses écrans. Mesuré de nouveau
+  après le correctif : aucun processus root n'a été vu tenant le terminal.
+  Indépendamment de BOB, le réglage de ce noyau interdit d'injecter une saisie
+  dans un terminal (TIOCSTI ; `dev.tty.legacy_tiocsti = 0`, lu, aucune
+  injection tentée) : BOB ne partage plus le terminal, quel que soit ce
+  réglage. Mesuré d'abord dans un espace de noms utilisateur sur la machine de
+  développement.
+
+### 2. L'équipe : les maîtres, leurs courriels, les blocs-notes, les archives
+
+- **Jusqu'à trois maîtres** (`sudo bob --team master add|remove COMPTE`), jamais
+  aucun ; **une passation** (`--team handover COMPTE`) : l'ancien maître reste dans
+  l'équipe sans attribut. Seul un maître change les maîtres ou leurs courriels —
+  tout autre compte est refusé, et le refus écrit. Chaque changement est écrit au
+  journal d'équipe et envoyé aux autres maîtres (sauf si leurs courriels sont
+  coupés).
+- **Des courriels aux maîtres** sur une action hors d'un périmètre déclaré
+  (confirmée, abandonnée, non confirmée, refusée) : chacune, la première du jour et
+  un résumé quotidien (par défaut), le résumé seul, ou jamais (`--team mail-when`),
+  le résumé à l'heure choisie (`--team mail-at`, 23:59 par défaut). Le courriel
+  part de root, là où la tentative est écrite ; une action sans session de
+  connexion (cron) n'est que résumée. Le résumé quotidien reprend le journal
+  d'équipe du jour — ou « rien à signaler », un signe de vie — et dit si sa chaîne
+  est intacte. BOB écrit et démarre un minuteur systemd (`bob-team-mail.timer`,
+  `Persistent=true`), sinon `/etc/cron.d/bob_team_mail`, sinon un bloc de la
+  crontab de root (BusyBox). Le minuteur systemd rattrape au démarrage suivant une
+  heure manquée machine éteinte ; sous cron, un jour manqué part plutôt avec le
+  passage suivant. Un résumé manqué part en retard, en le disant, avec ce
+  qui est établi de la cause : éteinte seulement quand l'heure tombe entre deux
+  démarrages que le journal système connaît ; sinon « non établi ». Chaque courriel
+  non envoyé est écrit au journal d'équipe avec sa raison (`--offline`, pas de
+  sendmail, refusé). Mesuré sur Linux Mint 22.3 avec un sendmail de substitution :
+  le minuteur s'est déclenché en root, sans session ; quatre actions en mode
+  « première » ont donné un seul courriel ; le minuteur arrêté pendant son heure
+  puis relancé a envoyé le résumé aussitôt, celui de la veille marqué en retard.
+  Pas mesuré : une livraison par un vrai serveur de courrier (l'hôte de test n'en a
+  pas) — « remis à sendmail » n'est pas « livré ».
+- **Les adresses des maîtres** se choisissent dans son propre carnet d'adresses —
+  celui que tient `--manage-cron` — ou se tapent (`--team mail ADRESSE`), et sont
+  recopiées dans `/etc/bob/team-mail.conf`, à root seul (0600), pas dans
+  `team.conf`, que chaque compte lit. Le journal d'équipe nomme le maître, jamais
+  l'adresse ; ce que le minuteur écrit au journal système aussi. Un changement à la
+  main est dit et écrit une fois ; un fichier qui n'appartient pas à root n'est pas
+  utilisé.
+- **Les blocs-notes de l'équipe** (`--manage-team`, troisième choix) : un ouvert à
+  l'équipe, un par compte, les droits de lecture et d'écriture de chacun sur ceux
+  des autres posés par des ACL POSIX que BOB montre, pose après confirmation, et
+  répare ; l'éditeur tourne sous le compte appelant, le bloc-notes réécrit en place
+  (inode et ACL gardés) ; le journal d'équipe note qui a modifié quel bloc-notes et
+  les tailles, jamais le texte. Mesuré sur Fedora 44 (SELinux en mode enforcing) :
+  l'ACL de l'équipe appliquée par le noyau, un membre en lecture seule refusé en
+  écriture, un membre retiré privé d'accès, 0 refus SELinux.
+- **Les plus anciennes archives des journaux supprimées** par le maître, ou par un
+  compte qui a l'attribut `archives` (`--journals delete-archives NOM N`, `d` dans
+  `--manage-logs`) : les plus anciennes seulement, la suppression écrite au journal
+  d'abord. Mesuré sur Linux Mint 22.3 en root : après la suppression de deux
+  archives par BOB, la chaîne était reconnue et le témoin disait « intact », 0 ligne
+  retirée ; une archive retirée à la main ensuite : « falsifié ». Le témoin place
+  désormais la coupe à la dernière ligne supprimée, et non à sa seconde (trouvé par
+  cette mesure : les lignes supprimées et la première gardée avaient été écrites
+  dans la même seconde). Une limite : les lignes d'une vie antérieure du journal
+  sous la même étiquette du journal système, plus anciennes que la coupe, sont
+  écartées avec elle.
+
+### 3. Un nouvel assistant : `bob --manage-config`
+
+Les fichiers de configuration de SSH, Bash, APT et Samba que BOB liste ci-dessous,
+serveur et client, sur un écran plein (F5, et son entrée propre dans `bob --bob-tui`) :
+
+- **SSH** : ceux du serveur (`sshd_config` et ce qu'atteignent ses `Include`),
+  ceux du client (`ssh_config` et ses `Include`, les hôtes connus du système), et
+  ceux de l'appelant (`~/.ssh/config`, `authorized_keys`, `known_hosts`) ; les clés
+  de l'hôte et celles de l'appelant listées à part — une clé publique est montrée,
+  pas modifiée ; une clé privée n'est jamais ouverte, pas même pour voir si elle
+  pourrait l'être.
+- **Bash** : les fichiers de démarrage de l'appelant (`~/.bashrc`,
+  `~/.bash_profile`, `~/.profile`, `~/.bash_logout`…) et ceux du système
+  (`bash.bashrc`, `/etc/profile`, `profile.d/*.sh`).
+- **APT** (famille Debian) : les sources (`.list` et deb822 `.sources`), les
+  préférences, `apt.conf` et `apt.conf.d`.
+- **Samba** : `smb.conf` et ses `include`.
+
+Les fichiers sont regroupés (pour SSH : le serveur, le client, ceux de
+l'appelant, qui peut se connecter, les clés). Pour SSH et Samba, un fichier est
+montré avec les constats de BOB en face des lignes dont ils nomment la directive.
+**Une modification n'est jamais écrite si l'outil ne l'accepte pas** : l'éditeur
+tourne sous le compte appelant, sur une copie privée, et le nouveau texte est
+vérifié sur une copie avant toute écriture — `sshd -t` (un fichier d'appoint
+vérifié à sa place, les `Include` du fichier principal redirigés vers la copie),
+`ssh -G`, `bash -n` et `sh -n` pour ce que sh lit, `apt-get … indextargets`,
+`apt-cache policy`, `apt-config` par `APT_CONFIG` (mesuré : `-o` arrive trop tard
+pour le dossier de configuration d'apt), `testparm` — dont les avertissements
+comptent : il sort en 0 sur un paramètre inconnu, mesuré — et chaque ligne d'un
+fichier de clés lue seule par `ssh-keygen -l` quand les empreintes ne tombent pas
+juste (mesuré : il sort en 0 en sautant une ligne). Vérifié veut dire que l'outil
+accepte le fichier — sa syntaxe, ce qu'il lit — pas que le service se comportera
+ensuite comme souhaité (une connexion permise, un partage atteint). Refusé, rien
+n'est écrit, le
+message de l'outil nomme le vrai fichier et la ligne, et le texte peut être repris.
+Le fichier est relu avant l'écriture : modifié entre-temps, rien n'est écrit —
+une modification dans l'instant entre cette relecture et le remplacement atomique
+n'est pas vue (rien ne verrouille ces fichiers).
+L'ancien texte est gardé en copie (5 par fichier par défaut, ou le nombre choisi,
+ou aucune ; les plus anciennes retirées — chaque retrait écrit), vue, comparée,
+restaurée avec la même vérification. L'écriture garde le propriétaire, les droits
+et les ACL (mesuré sur Linux Mint) et le contexte SELinux (dans le code, non
+mesuré : section 7). Le rechargement du service est proposé, et lancé
+seulement sur `y`. `p` donne à SSH ou à Samba un autre fichier principal, que
+l'audit lit alors aussi ; l'écran dit quand le service lui-même en lit un autre (le
+`-f` de son unité systemd, `$SSHD_OPTS` de son fichier d'environnement compris, ou
+le `--configfile` de smbd). Les fichiers de l'appelant sont lus, modifiés,
+vérifiés, gardés et écrits sous son seul compte — root ne les ouvre jamais.
+Attributs d'équipe `edit:ssh`, `edit:bashrc`, `edit:sources`, `edit:samba` ; chaque
+changement au journal admin, catégorie `fichiers` — les empreintes avant et après,
+jamais le texte.
+
+Mesuré sur Linux Mint 22.3 (un compte jetable, un vrai sudo, un vrai terminal, les
+vrais fichiers sauvegardés puis rendus) : un fichier d'appoint de `sshd_config.d`
+modifié — l'éditeur sous l'uid du compte dans un dossier 0700 à lui, le fichier
+gardé root:root 644 avec son ACL, `sshd -T` lisant la nouvelle valeur, le
+rechargement lancé seulement après `y`, une nouvelle connexion SSH réussie ; un
+texte refusé nommé avec sa vraie ligne ; le fichier du client, le `~/.ssh/config`
+de l'appelant créé sous son compte ; le `.bashrc` de l'appelant modifié et gardé
+dans son dossier personnel ; `/etc/profile` refusé par `sh -n` ; une liste APT
+écrite, une préférence et un fichier `apt.conf.d` cassés refusés ; un paramètre
+Samba inconnu refusé, `smb.conf` restauré depuis une copie ; une ligne cassée de
+`authorized_keys` nommée et refusée ; une clé privée montrée non ouverte ; le
+fichier principal de SSH déplacé — l'audit a alors lu l'autre fichier. Pas
+mesuré : les contextes SELinux (l'hôte de test tourne sous AppArmor ; gardés par
+le code, le même appel que l'ACL mesurée), APT sur une autre famille (non proposé
+là).
+
+### 4. Les assistants
+
+- **L'aide sur chaque écran** (`h`) : à quoi sert l'écran, son contexte, dit
+  simplement ; en anglais et en français. L'historique de l'aperçu d'un rapport
+  passe de `h` à `i`.
+- **`bob --bob-tui` sans root** : sur l'écran qui dit qu'un assistant demande root,
+  `r` relance tout le menu avec sudo (ou doas), sur cet assistant — la commande
+  montrée en entier ; sudo demande le mot de passe, BOB ne le voit jamais ; quitter
+  ce menu termine aussi le premier. `--bob-tui=ÉCRAN` ouvre le menu sur un
+  assistant. Mesuré avec un vrai sudo sur Linux Mint 22.3 et Fedora 44 : un bon mot
+  de passe, trois mauvais, Ctrl+C, un BOB plus ancien ou aucun BOB sur le PATH de
+  root — chaque cas dit.
+- **Le menu de tous les assistants, dans un nouvel ordre** (demandé par
+  l'utilisateur) : 1 l'équipe, 2 les audits programmés, 3 les rapports et
+  journaux, 4 les fichiers de configuration, 5 ce que disent les constats — et
+  **les touches de fonction le suivent** : F2 `--manage-team`, F3 `--manage-cron`,
+  F4 `--manage-logs`, F5 `--manage-config`, F6 `--explain`. En 0.44.0, F2 ouvrait
+  les rapports, F4 l'équipe et F5 `--explain` : une main habituée à ces touches
+  ouvre désormais un autre assistant. `--bob-tui=ÉCRAN` prend `team`, `cron`,
+  `logs`, `config` ou `explain`.
+- **L'art de BOB** en tête du menu de tous les assistants, omis quand le terminal
+  est trop petit pour lui et les cinq entrées.
+- **Un message d'essai** (`e`) partout où BOB envoie un courriel : le carnet
+  d'adresses de `--manage-cron` et les adresses d'une tâche, l'écran des maîtres et
+  leur carnet, `e N` dans le carnet en mode texte, une entrée du menu texte de
+  l'équipe — les vérifications de `--test-email`, la réponse dite telle quelle.
+
+### 5. Intégrité des paquets sur les hôtes rpm
+
+`--exhaustive` compte désormais les fichiers empaquetés dont `rpm -V` ne vérifie
+pas le contenu sur une empreinte : aucune enregistrée, ou la vérification exclue
+par leur paquet (`%verify(not md5)`) — le côté rpm de ce que 0.43.0 a fait pour
+Debian ; INFO, sans point. Mesuré sur Fedora 44 (2760 paquets) : 1288 fichiers dans
+5 paquets, dont 1284 modules de la politique SELinux, comptés en 10,3 s. L'un
+d'eux, `GeoLiteCountry.dat`, modifié — un octet de plus, sa date gardée — et
+`rpm -V` est resté muet : son paquet l'exclut des vérifications de taille et de
+date autant que de l'empreinte. Sur le même hôte, les modules SELinux portent la
+même exclusion (drapeaux de vérification `0xffffffdc` : ni empreinte, ni taille,
+ni date) ; les drapeaux du fichier GeoLite lui-même n'ont pas été lus.
+
+### 6. Documentation
+
+`DISTRO_MATRIX` a sa version française ; une garde échoue sur tout nouveau document
+de la racine ou de `DOCUMENTS/` écrit dans une seule langue (SNAPSHOT, une carte de
+travail du code, reste en anglais). L'aide, la page man, AUTOMATION, CONVENTIONS et
+README_TECH décrivent ce qui précède ; les textes des journaux ne disent plus que
+BOB ne supprime aucune archive.
+
+### 7. Ce qui n'a pas été mesuré
+
+Ce dont l'enfant hérite sous doas (mesuré sous sudo sur Fedora 44,
+section 1) ; une livraison par un vrai serveur de courrier
+(BOB prouve la remise à sendmail) ;
+le contexte SELinux gardé sur un hôte SELinux (gardé par le code, le même appel
+que l'ACL mesurée sur Linux Mint) ; des règles doas autres que le `permit persist`
+d'Alpine 3.24 ; APT sur une autre famille (non proposé là).
+
+### 8. Tests et outillage
+
+**Tests** 25223 → **26485**, mutations 2529 → **2742**, toutes tuées. Les écrans
+sont pilotés touche par touche sur de faux écrans qui lèvent une exception quand
+leurs touches sont épuisées ; le courriel et les outils de configuration sont
+remplacés dans chaque test (aucun n'atteint l'hôte).
+
 ## [0.44.0] — 28-11-2026
 
 **BREAKING pour les greffons et pour la certitude du score : les greffons ne

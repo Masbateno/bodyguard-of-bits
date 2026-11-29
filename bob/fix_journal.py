@@ -88,7 +88,7 @@ _FS_IOC_SETFLAGS = (1 << 30) | (_LONG << 16) | (ord("f") << 8) | 2
 #: Past it, the journal is **archived, never cut**: a last line says so, the
 #: file becomes ``<name>.0001`` (``.0002``…, never renamed again), and the new
 #: journal's first line chains onto that last line — the archives and the
-#: journal, read end to end, are one chain. BOB deletes no archive.
+#: journal, read end to end, are one chain. BOB deletes an archive only when asked (v0.45.0: delete_archives).
 CEILING_DEFAULT = 8 << 20
 CEILING_MAX = MAX_FILE
 #: Below this a single entry (command, message, error) might not fit.
@@ -168,6 +168,8 @@ class Journal:
     #: its first line in the chain; and the oldest archives left unread.
     files: "list[tuple[str, int]]" = field(default_factory=list)
     skipped: int = 0
+    #: v0.45.0 (B-050) — the deletion of the oldest archives, when recorded.
+    deleted: "dict | None" = None
 
 
 def path() -> Path:
@@ -199,11 +201,38 @@ def _now() -> str:
 
 
 def _group_id() -> int:
+    """The journals' group: ``bob`` when a team is declared and the group
+    exists — v0.45.0 (B-055 step 3, decided with the user, 28 November 2026:
+    the team reads its journals without ``adm``) — else ``adm``, else root's."""
     import grp
+    if _team_declared():
+        try:
+            from bob.team import GROUP
+            return grp.getgrnam(GROUP).gr_gid
+        except KeyError:
+            pass
     try:
         return grp.getgrnam(_GROUP).gr_gid
     except KeyError:
         return 0
+
+
+def _team_declared() -> bool:
+    """Whether a team declaration exists (read, not trusted beyond that)."""
+    try:
+        from bob import team
+        decl = team.load()
+    except Exception:  # noqa: BLE001 — a declaration that cannot be read: as before
+        return False
+    return decl is not None
+
+
+def _regroup(fd: int, st) -> None:
+    """A journal (or its directory) of root's brought to the journals' group
+    when it is not — the team declared after it was made, or removed."""
+    gid = _group_id()
+    if st.st_uid == _JOURNAL_UID and st.st_gid != gid:
+        os.fchown(fd, _JOURNAL_UID, gid)
 
 
 def _owner_name(uid: int) -> str:
@@ -276,7 +305,7 @@ def load() -> Journal:
     if chain.raw is None:
         return Journal(entries=[], intact=False, unreadable=chain.why)
     journal = parse(chain.raw, chain.start)
-    journal.files, journal.skipped = chain.files, chain.skipped
+    journal.files, journal.skipped, journal.deleted = chain.files, chain.skipped, chain.deleted
     if chain.foreign:
         journal.intact = False
         journal.foreign_owner = chain.foreign
@@ -317,6 +346,9 @@ class ChainText:
     files: "list[tuple[str, int]]" = field(default_factory=list)
     skipped: int = 0
     start: "str | None" = None
+    #: v0.45.0 (B-050) — the deletion of the oldest archives the chain records
+    #: and now starts from (its event), when there was one; else None.
+    deleted: "dict | None" = None
 
 
 def read_chain(name: "str | None" = None, genesis: "str | None" = None) -> ChainText:
@@ -361,7 +393,81 @@ def read_chain(name: "str | None" = None, genesis: "str | None" = None) -> Chain
             start = json.loads(first).get("prev")
         except (ValueError, AttributeError):
             start = None
-    return ChainText(raw="".join(parts), foreign=foreign, files=files, skipped=skipped, start=start)
+    deleted = None
+    if not skipped and parts:
+        # v0.45.0 (B-050) — the oldest archives deleted through BOB: the first
+        # line kept follows the digest the deletion recorded before it ran.
+        # Anything else that removed the beginning still breaks the chain.
+        lines = "".join(parts).splitlines()
+        first = next((ln for ln in lines if ln.strip()), "")
+        try:
+            begins = json.loads(first).get("prev")
+        except (ValueError, AttributeError):
+            begins = None
+        if begins and begins != (genesis or _GENESIS):
+            for ln in lines:
+                if '"archives_deleted"' not in ln:
+                    continue
+                try:
+                    event = json.loads(ln)
+                except ValueError:
+                    continue
+                if event.get("kind") == "archives_deleted" and event.get("start") == begins:
+                    start, deleted = begins, event
+    return ChainText(raw="".join(parts), foreign=foreign, files=files, skipped=skipped, start=start,
+                     deleted=deleted)
+
+
+def delete_archives(count: int, *, name: "str | None" = None, genesis: "str | None" = None,
+                    tag: "str | None" = None, describe=None) -> dict:
+    """v0.45.0 (B-050, decided with the user) — delete the *count* oldest
+    archives of journal *name* (this one by default), root only. Only the
+    oldest, in one run: a hole in the middle could not be told from a
+    falsification. The deletion is written first, in the journal itself —
+    which archives, and the digest the first line kept follows — so the chain
+    then reads as starting there; then each archive loses its append-only
+    attribute and is unlinked. Returns the event written."""
+    if os.geteuid() != _JOURNAL_UID:
+        raise FixJournalError("needs_root")
+    names = archive_names(name)
+    if not 1 <= count <= len(names):
+        raise FixJournalError("archives_count", count=count, have=len(names))
+    doomed = names[:count]
+    kept = names[count] if count < len(names) else (name or NAME)
+    from bob.annotations import _read_raw
+    raw, why, _uid = _read_raw(DIR / kept, MAX_FILE)
+    first = next((ln for ln in (raw or "").splitlines() if ln.strip()), "")
+    try:
+        begins = json.loads(first).get("prev")
+    except (ValueError, AttributeError):
+        begins = None
+    if not begins:
+        raise FixJournalError("archives_unlinked", file=kept)
+    # The id of the last line deleted: the witness of the lines up to it, in
+    # the system log's order, belongs to the deleted archives (fix_witness).
+    last_raw, _why, _u = _read_raw(DIR / doomed[-1], MAX_FILE)
+    last = next((ln for ln in reversed((last_raw or "").splitlines()) if ln.strip()), "")
+    try:
+        through = json.loads(last).get("id")
+    except (ValueError, AttributeError):
+        through = None
+    event = {"kind": "archives_deleted", "id": secrets.token_hex(6), "archives": doomed, "start": begins,
+             "through": through}
+    written = _append(event, name=name, genesis=genesis, tag=tag, describe=describe)
+    dfd = _open_dir()
+    try:
+        for archive in doomed:
+            fd = os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise FixJournalError("not_regular")
+                _clear_append_only(fd)
+            finally:
+                os.close(fd)
+            os.unlink(archive, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+    return written
 
 
 def line_label(files: "list[tuple[str, int]]", number: int, t) -> str:
@@ -428,6 +534,8 @@ def _open_dir() -> int:
     elif st.st_uid != _JOURNAL_UID:
         os.close(dfd)
         raise FixJournalError("foreign_owner", owner=_owner_name(st.st_uid))
+    else:
+        _regroup(dfd, st)
     return dfd
 
 
@@ -473,6 +581,8 @@ def _open_locked(name: "str | None" = None) -> "tuple[int, int]":
         elif st.st_uid != _JOURNAL_UID:
             os.close(fd)
             raise FixJournalError("foreign_owner", owner=_owner_name(st.st_uid))
+        else:
+            _regroup(fd, st)
         return fd, dfd
     except BaseException:
         os.close(dfd)

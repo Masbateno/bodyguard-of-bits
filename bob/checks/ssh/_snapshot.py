@@ -247,12 +247,16 @@ class SSHSnapshot:
         # path (openSUSE Leap 16+). Only when *both* are absent does sshd truly
         # run on its defaults. `st is None` marks "no file to probe" so the three
         # states (absent / unreadable / readable) stay exhaustive below.
-        config_path = _SSHD_CONFIG_PATH
+        # v0.45.0 (B-048) — or the path set in ``bob --manage-config``: the
+        # screen and the audit read the same file (decided with the user).
+        from bob import config_files
+        chosen = config_files.load_settings().paths.get("ssh")
+        config_path = Path(chosen) if chosen else _SSHD_CONFIG_PATH
         st = None
         try:
             st = os.stat(config_path)  # metadata only — never blocks
         except FileNotFoundError:
-            config_path = _SSHD_CONFIG_VENDOR_PATH
+            config_path = config_path if chosen else _SSHD_CONFIG_VENDOR_PATH
             try:
                 st = os.stat(config_path)
             except FileNotFoundError:

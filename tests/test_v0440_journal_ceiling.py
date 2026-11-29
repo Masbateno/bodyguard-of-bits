@@ -167,7 +167,7 @@ def test_max_size_is_set_warned_and_written(capsys):
     asked = []
     tone, lines = J.set_max_size("1M", i18n.t, ask=lambda q: asked.append(q) or True, say=print)
     assert tone == "done" and J.load_settings().max_size == 1 << 20 == FJ.ceiling()
-    assert "Nothing is cut" in asked[0] and "BOB deletes no archive" in asked[0]
+    assert "Nothing is cut" in asked[0] and "only when asked" in asked[0]
     assert any(e.kind == "journals_ceiling" for e in J.load("admin").events)
     J._settings_checked(print)
     assert "changed outside bob" not in capsys.readouterr().out.lower()
@@ -210,7 +210,7 @@ def test_the_journals_screen_announces_p_and_the_ceiling():
     from bob.tui import _keys
     from bob.tui import journals as TJ
     assert _keys.CEILING in TJ._LIST_KEYS
-    assert "8.0 MB" in TJ.ceiling_text(i18n.t) and "deletes no archive" in TJ.ceiling_text(i18n.t)
+    assert "8.0 MB" in TJ.ceiling_text(i18n.t) and "deleted only when asked (d)" in TJ.ceiling_text(i18n.t)
 
 
 def test_a_writer_that_waited_through_an_archive_writes_to_the_new_journal(monkeypatch):

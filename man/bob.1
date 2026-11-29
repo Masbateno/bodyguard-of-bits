@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-11-28" "BOB 0.44.0" "User Commands"
+.TH BOB 1 "2026-11-29" "BOB 0.45.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -41,6 +41,18 @@ has created
 is reported as not verified, and the score then reads as a ceiling.
 The options \fB\-\-help\fR, \fB\-\-version\fR, \fB\-\-explain\fR, \fB\-\-history\fR, \fB\-\-ignore\fR,
 \fB\-\-unignore\fR, \fB\-\-test\-email\fR and \fB\-\-test\-webhook\fR need no root.
+.PP
+Since 0.45.0, under
+.B sudo
+or
+.BR doas ,
+root no longer runs the audit: it keeps the collection and a few checked
+operations (the journals, a sysctl fix), the audit runs as the calling
+account, and the commands of
+.B \-\-fix \-\-apply
+go through that account's own sudo (the password asked once) or doas (asked
+for each command: after a successful doas, doas \-n was refused, measured on
+Alpine 3.24). What still runs as root is said in SECURITY.md.
 .
 .SH OPTIONS
 .SS Audit control
@@ -277,23 +289,57 @@ which names the account of your login session as master;
 .BI "grant " "ACCOUNT ATTR" [, ATTR ]
 and
 .BI "revoke " "ACCOUNT ATTR" [, ATTR ]\fR;
-.BI "remove " ACCOUNT\fR.
+.BI "remove " ACCOUNT\fR;
+(0.45.0)
+.BI "handover " ACCOUNT
+(your master role to that account; you stay in the team with no attribute),
+.BI "master add" " ACCOUNT"
+and
+.BI "master remove" " ACCOUNT"
+(at most three masters, never none; a master's action alone; each change
+written to the team journal and mailed to the other masters),
+.BI "mail " ADDRESS
+or
+.B mail off
+(your own address, as a master, kept in
+.I /etc/bob/team\-mail.conf
+\(em root's alone, mode 0600 \(em and never written to the team journal; in
+.B \-\-manage\-team
+chosen from your address book, the one of
+.BR \-\-manage\-cron ),
+.B mail\-when each\fR|\fBfirst\fR|\fBsummary\fR|\fBoff
+(the masters mailed at each action outside a perimeter, at the first of the
+day and in a daily summary \(em the default \(em in the summary only, or
+never),
+.BI "mail\-at " HH:MM
+(the summary's time, 23:59 by default) and
+.B mail\-summary
+(the daily summary, run by a systemd timer with
+.B Persistent=true
+that BOB writes and starts \(em cron where there is no systemd \(em; a day
+missed is sent late, saying so, and every mail not sent is written to the team
+journal with its reason).
 The attributes:
 .BR audit ,
-.BR note ,
+.B note
+(the notes on audit reports, not the notepads),
 .BR note\-autres ,
 .BI fix: domain
 .RB ( fix:* ),
 .BR purge ,
 .BR config ,
-.BR equipe .
-BOB prevents nothing: an action outside the declared perimeter of the
-account behind it is announced and asked again (a question
+.BR equipe ,
+.BR archives .
+An action outside the declared perimeter of the account behind it is
+announced and asked again (a question
 .B \-y
 does not answer), then written to the team journal, carried out or
 abandoned; without a terminal it is carried out and written as not
-confirmed. Without a declaration, nothing changes. BOB sees only its own
-actions; the perimeter is a declaration, not a permission.
+confirmed. Since 0.45.0, an account whose sudo or doas rules do not grant
+every command (no ALL for sudo, a cmd on every doas permit) is refused
+instead, so the perimeter is applied; BOB does not judge whether one of the
+commands it may run gives root anyway.
+Without a declaration, nothing changes. BOB sees only its own actions.
 .TP
 .B \-\-team\-journal
 Print the team journal
@@ -331,19 +377,74 @@ prints a journal (exit 0 intact, 2 broken, 4 unreadable).
 .B \-\-fix \-\-apply
 included: 8M by default, from 64K to 16M. Past it a journal is archived
 .RI ( name .0001,
-never renamed again) and the next one chained to it; nothing is cut, and
-BOB deletes no archive.
+never renamed again) and the next one chained to it; nothing is cut.
+.TP
+.BI "\-\-journals delete\-archives " "NAME N"
+(root, 0.45.0) deletes the
+.I N
+oldest archives of journal
+.I NAME
+(team, cron, admin or fixes), asked first: the master's action, which they may
+delegate with the team attribute
+.BR archives .
+Only the oldest, in one run; the deletion is written in the journal itself
+first, so its chain then reads as starting at the first line kept \(em an
+archive removed any other way still breaks it.
 .TP
 .B \-\-bob\-tui
 The menu of every wizard (0.44.0):
-.BR \-\-manage\-logs ,
-.BR \-\-manage\-cron ,
 .BR \-\-manage\-team ,
-.BR \-\-explain ,
-chosen with the arrows and Enter, a digit, or F2 to F5. From a wizard's
-first page, F2 to F5 open another, Ctrl+G this menu, and Esc comes back to
+.BR \-\-manage\-cron ,
+.BR \-\-manage\-logs ,
+.B \-\-manage\-config
+(0.45.0) and
+.B \-\-explain
+\(em that order, F2 to F6, since 0.45.0 (in 0.44.0 F2 was
+.BR \-\-manage\-logs ),
+chosen with the arrows and Enter, a digit, or F2 to F6. From a wizard's
+first page, F2 to F6 open another, Ctrl+G this menu, and Esc comes back to
 it; q there leaves BOB. Opens without root; the reports and
-the scheduled audits still need it.
+the scheduled audits still need it. On the screen that says so, r (0.45.0)
+relaunches the whole menu as root, on that wizard:
+.B sudo bob \-\-bob\-tui=logs
+(or doas), the command written in full on that screen; sudo asks for the
+password, BOB never sees it. Leaving that menu ends the first one too.
+On every wizard screen, h (0.45.0) opens that screen's help; Esc comes back.
+.TP
+.BI \-\-bob\-tui= SCREEN
+The same menu, opened on one wizard
+.RI ( SCREEN :
+team, cron, logs, config or explain; 0.45.0), its refusal said first when it needs root.
+.TP
+.B \-\-manage\-config
+The configuration files of SSH, Bash, APT and Samba, server and client
+(0.45.0): SSH (sshd_config, ssh_config, their Include, the known hosts, your
+~/.ssh/config, authorized_keys and known_hosts, each line of a keys file read by
+ssh-keygen; the keys listed: a public key shown, not edited, a private key never
+opened),
+Bash (your startup files, edited as you, never as root; the system's
+bash.bashrc, /etc/profile, profile.d), APT (sources, preferences, apt.conf.d)
+and Samba (smb.conf and its include), on a full screen (F5). Each
+file is shown with BOB's findings beside the lines they concern;
+.B e
+edits it in your editor, on a copy, which the tool checks
+.RB ( "sshd \-t" ,
+.BR "ssh \-G" ,
+.BR "bash \-n" " and " "sh \-n" ,
+.BR "apt\-get indextargets" ", " "apt\-cache policy" ", " apt\-config ,
+.B testparm
+and its warnings): nothing it refuses is written \(em checked meaning the tool
+accepts the file, not that the service will then behave as wished \(em and the
+file is read again
+before the write. Owner, mode, SELinux context and ACL are kept. The former
+text is kept as a copy (5 per file by default, or none; the oldest removed),
+to view, compare and restore the same way. The service's reload is proposed,
+never run without y. p gives SSH or Samba another main file, which the audit
+then reads too; the screen says when the service itself reads another one
+(its systemd unit's \-f, or smbd's \-\-configfile). Root's files need sudo and the team attribute
+.BI edit: TOOL ;
+every change is written to the admin journal (category fichiers). Without a
+terminal, the files are listed only.
 .TP
 .B \-\-manage\-team
 The team on a full screen, like
@@ -354,7 +455,13 @@ and
 .B \-\-journals
 do \(em see the declaration and your perimeter, create the team, grant,
 revoke, remove, set what is recorded (the journals are read in
-.BR \-\-manage\-logs ).
+.BR \-\-manage\-logs ),
+the masters and their mail (0.45.0), and (0.45.0) the team's notepads in
+.IR /var/lib/bob/notepads :
+one read and written by the team, one per member whose read and write rights
+are set by POSIX ACLs that BOB sets after a confirmation. Reading needs no
+root; editing and rights go through sudo (written to the team journal, never
+the text) and the editor runs as the calling account.
 Each step calls the
 same code as the command: the same checks, the same questions outside a
 declared perimeter (asked on the screen), the same traces. Without a
@@ -397,6 +504,9 @@ Requires
 Execute the applicable fixes, each after a
 .RB \(dq y/N \(dq
 prompt. Only commands with no shell operator and no editor are run.
+Since 0.45.0 each runs through the calling account's own sudo or doas, and a
+sysctl fix BOB makes itself is made only for an account whose sudo rules give
+it everything.
 .TP
 .BR \-y ", " \-\-yes
 Requires
@@ -442,6 +552,13 @@ binary exists, which a Postfix installed and never configured also satisfies
 while delivering nothing; this sends and reports what sendmail actually
 answered. Exits 0 when sendmail accepted the message \(em accepted is not
 delivered, so check the inbox before relying on the cron notifications.
+The same test is the
+.B e
+key wherever a screen lists addresses (the address books of
+.B \-\-manage\-cron
+and of the masters in
+.BR \-\-manage\-team ,
+a job's addresses, a master's row; 0.45.0).
 .TP
 .B \-\-test\-webhook
 POST a minimal smoke payload to the configured webhook and exit, without
@@ -696,8 +813,25 @@ Persistently ignored finding keys.
 .I ~/.config/bob/recurrence.json
 Consecutive-audit counter of each ALERT/WARN key.
 .TP
+.I /etc/bob/config\-files.conf
+What
+.B \-\-manage\-config
+keeps: copies, a main file moved, files added (0.45.0; root's, mode 0644).
+.TP
+.I /var/lib/bob/config\-copies/
+The copies of the files edited (0.45.0; root's alone, mode 0700); those of
+your own ~/.bashrc are under ~/.local/share/bob/config\-copies.
+.TP
 .I ~/.config/bob/emails
-Address book of the cron notifications.
+Address book of the cron notifications; a master's address is chosen from it in
+.B \-\-manage\-team
+(0.45.0).
+.TP
+.I /etc/bob/team.conf
+The team declaration (root's, mode 0644: every account reads its perimeter).
+.TP
+.I /etc/bob/team\-mail.conf
+The masters' addresses (0.45.0; root's alone, mode 0600).
 .TP
 .I ~/.local/share/bob/logs/
 Default detailed-report destination

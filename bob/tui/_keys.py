@@ -57,7 +57,7 @@ BOOK     = "book"       #: m — open the email address book
 NOTES    = "notes"      #: n — show/hide the notes block
 ANNOTATE = "annotate"   #: a — manage the notes (add, edit, withdraw, purge)
 COMPARE  = "compare"    #: c — show/hide the comparison with the previous report
-HISTORY  = "history"    #: h — show/hide the history of this host's reports
+HISTORY  = "history"    #: i — show/hide the history of this host's reports (h until 0.45.0)
 NUMBERS  = "numbers"    #: # — show/hide line numbers
 NOTE_ADD = "note_add"   #: a — add a note
 NOTE_EDIT = "note_edit"  #: e — edit a note
@@ -93,6 +93,32 @@ SCREENS = "screens"
 #: CONVENTIONS.md. A landing screen declares it (``LANDING_EXIT``); a screen
 #: below one declares BACK; never both.
 HOME = "home"
+#: v0.45.0 (B-058, asked by the user, 28 November 2026) — r on the screen that
+#: says a wizard needs root (``bob --bob-tui`` run without it): relaunch the
+#: whole menu with sudo (or doas), on that wizard. sudo asks for the password
+#: itself; BOB never sees it. Announced, with the exact command, or absent.
+ROOT = "root"
+#: v0.45.0 (B-052) — the team's notepads: e edits one (as the calling
+#: account), p its permissions (who may read, who may write).
+#: v0.45.0 (B-059, asked by the user, 29 November 2026) — h on every wizard
+#: screen but a text field: what this screen is for, its context, said plainly.
+#: The report preview's history moved from h to i (decided the same night).
+HELP = "help"
+NOTEPAD_EDIT = "notepad_edit"
+PERMS = "perms"
+#: v0.45.0 (B-049) — the masters' screen of --manage-team: t hands the
+#: master role over (transmettre).
+HANDOVER = "handover"
+#: v0.45.0 (asked by the user, 29 November 2026) — e, wherever BOB mails: a
+#: test message to the address under the cursor (bob/mail_probe.py).
+TEST_MAIL = "test_mail"
+#: v0.45.0 (B-048) — bob --manage-config: e edits a file (through the editor,
+#: validated before it is written), c its copies, r restores one, p the path
+#: of the tool's main file.
+CONFIG_EDIT = "config_edit"
+COPIES = "copies"
+RESTORE = "restore"
+PATH = "path"
 
 
 class SwitchScreen(Exception):
@@ -106,7 +132,9 @@ class SwitchScreen(Exception):
 
 
 #: The wizard each function key opens. Ctrl+G (7) opens the selector.
-SWITCH_KEYS = (("KEY_F2", "logs"), ("KEY_F3", "cron"), ("KEY_F4", "team"), ("KEY_F5", "explain"))
+#: v0.45.0 (the user, 29 November 2026) — the menu's order, the keys following it.
+SWITCH_KEYS = (("KEY_F2", "team"), ("KEY_F3", "cron"), ("KEY_F4", "logs"), ("KEY_F5", "config"),
+               ("KEY_F6", "explain"))
 CTRL_G = 7
 
 
@@ -187,7 +215,7 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     NOTES:   (ord("n"), ord("N")),
     ANNOTATE: (ord("a"), ord("A")),
     COMPARE: (ord("c"), ord("C")),
-    HISTORY: (ord("h"), ord("H")),
+    HISTORY: (ord("i"), ord("I")),
     NUMBERS: (ord("#"),),
     NOTE_ADD: (ord("a"), ord("A")),
     NOTE_EDIT: (ord("e"), ord("E")),
@@ -201,6 +229,16 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     CEILING: (ord("p"), ord("P")),
     SCREENS: (CTRL_G,),
     HOME: (27,),
+    ROOT: (ord("r"), ord("R")),
+    NOTEPAD_EDIT: (ord("e"), ord("E")),
+    HELP: (ord("h"), ord("H")),
+    PERMS: (ord("p"), ord("P")),
+    HANDOVER: (ord("t"), ord("T")),
+    TEST_MAIL: (ord("e"), ord("E")),
+    CONFIG_EDIT: (ord("e"), ord("E")),
+    COPIES: (ord("c"), ord("C")),
+    RESTORE: (ord("r"), ord("R")),
+    PATH: (ord("p"), ord("P")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -212,11 +250,21 @@ _GLYPH = {
     TOGGLE: "Spc", ALL: "a", UNMARK: "u", DELETE: "d",
     CHANGE: "c", SUMMARY: "s", FULL: "s", CONFIRM: "y", NEW: "n", LANG: "l", BOOK: "m",
     PEER: "←/→",
-    NOTES: "n", ANNOTATE: "a", COMPARE: "c", HISTORY: "h", NUMBERS: "#",
+    NOTES: "n", ANNOTATE: "a", COMPARE: "c", HISTORY: "i", NUMBERS: "#",
     NOTE_ADD: "a", NOTE_EDIT: "e", NOTE_WITHDRAW: "r", NOTE_PURGE: "p", NOTE_JOURNAL: "v",
     COMPLETE: "Tab", REMOVED: "r", BREAKDOWN: "b", EXPAND: "t", CEILING: "p",
-    SCREENS: "F2-F5 ^G",
+    SCREENS: "F2-F6 ^G",
     HOME: "Esc",
+    ROOT: "r",
+    NOTEPAD_EDIT: "e",
+    HELP: "h",
+    PERMS: "p",
+    HANDOVER: "t",
+    TEST_MAIL: "e",
+    CONFIG_EDIT: "e",
+    COPIES: "c",
+    RESTORE: "r",
+    PATH: "p",
 }
 
 

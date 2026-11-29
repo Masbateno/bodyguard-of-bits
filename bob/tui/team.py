@@ -20,26 +20,36 @@ from __future__ import annotations
 from bob import _names
 from bob.tui import _keys
 
-#: The landing screen: three choices; q exits, l switches language.
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(2)) + _keys.LANDING_EXIT
+#: The landing screen: four choices; q exits, l switches language.
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.HELP) + _keys.LANDING_EXIT
+#: v0.45.0 (B-045, B-049) — the masters and their mail: Enter changes the row
+#: under the cursor (your address, when, the summary's time), n names a
+#: master, d removes the one under the cursor, t hands your role over.
+_MASTERS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.DELETE, _keys.HANDOVER,
+                                    _keys.TEST_MAIL, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.45.0 (B-045, asked by the user, 29 November 2026) — a master's address
+#: chosen in their address book, the one of --manage-cron: Enter chooses, n adds.
+_ADDRESS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.TEST_MAIL, _keys.HELP) + _keys.NESTED_EXIT
 #: The team, like the report list of --manage-logs (the convention of every
 #: list, asked by the user): Enter opens a member, Space marks one, a marks
 #: all, d removes (the marked ones, else a selection — 2, 1,3, 2-4, all), n
 #: adds an account. Once something is marked: Space, d, u (unmark).
 _TEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.DELETE,
-                                 _keys.NEW) + _keys.NESTED_EXIT
-_TEAM_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.DELETE, _keys.UNMARK) + _keys.NESTED_EXIT
+                                 _keys.NEW, _keys.HELP) + _keys.NESTED_EXIT
+_TEAM_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.DELETE, _keys.UNMARK, _keys.HELP) + _keys.NESTED_EXIT
 #: Adding accounts: Space marks, a marks all, Enter takes the marked ones (else
 #: the current one); once something is marked, u unmarks.
-_PICK_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL) + _keys.NESTED_EXIT
-_PICK_MARKED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.UNMARK) + _keys.NESTED_EXIT
+_PICK_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.HELP) + _keys.NESTED_EXIT
+_PICK_MARKED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.UNMARK, _keys.HELP) + _keys.NESTED_EXIT
 #: No team yet: Enter on "create the team".
-_NOTEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
+_NOTEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 #: A list of boxes (a member's attributes, what is recorded): Space ticks, Enter applies.
-_CHECK_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.SUBMIT) + _keys.NESTED_EXIT
+_CHECK_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.SUBMIT, _keys.HELP) + _keys.NESTED_EXIT
 
 _TEAM_ICON = "\U0001f465"
 _RECORD_ICON = "⚙"
+_NOTEPAD_ICON = "\U0001f4d3"
+_MAIL_ICON = "✉"
 
 
 class _Context:
@@ -97,7 +107,13 @@ def _home_rows(t) -> "list[tuple[str, str]]":
     recorded = t("team_tui.home_recorded", on=len(J.CATEGORIES) - len(off), total=len(J.CATEGORIES))
     # v0.43.0 (user, 23 November 2026) — the journals live in --manage-logs
     # only: a second door here was a duplicate.
-    return [(f"1  {_TEAM_ICON} {first}", kind), (f"2  {_RECORD_ICON} {recorded}", "body")]
+    # v0.45.0 (B-052) — the notepads, third.
+    # v0.45.0 (B-045, B-049) — the masters and their mail, fourth.
+    masters = (t("team_tui.home_masters", masters=", ".join(team.masters(decl)),
+                 when=t(f"team.mail_when.{team.mail_when(decl)}")) if decl else t("team_tui.home_masters_none"))
+    return [(f"1  {_TEAM_ICON} {first}", kind), (f"2  {_RECORD_ICON} {recorded}", "body"),
+            (f"3  {_NOTEPAD_ICON} {t('team_tui.home_notepads')}", "body"),
+            (f"4  {_MAIL_ICON} {masters}", "body")]
 
 
 def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 0) -> str:
@@ -111,19 +127,23 @@ def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _HOME_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'team_home'):
+            continue
         if act == _keys.QUIT:
             return "quit"
         if act == _keys.LANG:
             _keys.toggle_language(config)
         elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
-            cursor = _fl._move(curses, act, ch, cursor, [0, 1], 2)
+            cursor = _fl._move(curses, act, ch, cursor, [0, 1, 2, 3], 4)
         elif act == _keys.SELECT or (act and act.startswith("pick:")):
             choice = cursor if act == _keys.SELECT else ch - ord("1")
-            return ("team", "recorded")[choice]
+            return _CHOICES[choice]
 
 
 def _checks(stdscr, curses, t, has_color, title: str, items: "list[tuple[str, str]]",
-            load, apply, status: str = "", all_label: "str | None" = None) -> None:
+            load, apply, status: str = "", all_label: "str | None" = None,
+            topic: str = "member") -> None:
     """A list of boxes: Space ticks, Enter applies — and the screen stays, the
     boxes read again from what is now declared, the outcome on the status line
     (asked by the user: only the keys the banner offers act; nothing leaves the
@@ -149,6 +169,9 @@ def _checks(stdscr, curses, t, has_color, title: str, items: "list[tuple[str, st
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _CHECK_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, topic):
+            continue
         if act == _keys.BACK:
             return
         if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
@@ -168,6 +191,8 @@ def _attr_label(t, attr: str) -> str:
     from bob.domain_scores import LABELS
     if attr.startswith("fix:") and attr != "fix:*":
         return f"{attr:<22} {t('team_tui.attr.fix', domain=LABELS.get(attr[4:], attr[4:]))}"
+    if attr.startswith("edit:"):
+        return f"{attr:<22} {t('team_tui.attr.edit', tool=t('config_files.tool.' + attr[5:]))}"
     key = {"fix:*": "fix_all", "note-autres": "note_autres"}.get(attr, attr)
     return f"{attr:<22} {t(f'team_tui.attr.{key}')}"
 
@@ -212,20 +237,23 @@ def _member(stdscr, curses, t, has_color, accounts: "str | list[str]") -> str:
     return ""
 
 
-def _pick_accounts(stdscr, curses, t, has_color, decl) -> "list[str]":
+def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False) -> "list[str]":
     """The host's login accounts not yet declared: Space marks one, a marks
     them all, u unmarks; Enter takes the marked ones (else the current one).
-    The last row lets one type another name (a system account, say)."""
+    The last row lets one type another name (a system account, say).
+    *members_too* (v0.45.0, naming a master): the members first."""
     from bob import team
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
-    names = team.candidate_accounts(decl)
+    names = (sorted(decl.members) if members_too else []) + team.candidate_accounts(decl)
     lo, hi = team.uid_range()
     head = t("team_tui.pick_head", low=lo, high=hi) if names else t("team_tui.no_candidates", low=lo, high=hi)
+    if members_too:
+        head = t("team_tui.pick_master_head", low=lo, high=hi)
     rows = list(range(2, 2 + len(names) + 1))
     cursor = rows[0]
     marked: "set[str]" = set()
-    title = "  bob --manage-team    " + t("team_tui.pick_title")
+    title = "  bob --manage-team    " + t("team_tui.pick_master_title" if members_too else "team_tui.pick_title")
     while True:
         h, w = stdscr.getmaxyx()
         keys = _PICK_MARKED_KEYS if marked else _PICK_KEYS
@@ -236,6 +264,9 @@ def _pick_accounts(stdscr, curses, t, has_color, decl) -> "list[str]":
         _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, cursor, "")
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'pick_accounts'):
+            continue
         i = rows.index(cursor)
         if act == _keys.BACK:
             return []
@@ -286,6 +317,9 @@ def _team(stdscr, curses, t, has_color) -> None:
             status = ""
             ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
             act = _keys.resolve(curses, ch, _NOTEAM_KEYS)
+            from bob.tui import _help
+            if _help.handled(act, stdscr, curses, t, has_color, 'no_team'):
+                continue
             if act == _keys.BACK:
                 return
             if act == _keys.SELECT and _chrome.ask_confirm(stdscr, curses, t, t("team_tui.confirm_init")):
@@ -294,14 +328,21 @@ def _team(stdscr, curses, t, has_color) -> None:
         members = sorted(decl.members)
         marked &= set(members)
         keys = _TEAM_MARKED_KEYS if marked else _TEAM_KEYS
-        body = [(f"  ★ {_names.cell(decl.master, 16)} {t('team_tui.master_all')}", "ok"), ("", "body")]
+        masters = team.masters(decl)
+        body = [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
         # Numbered, a mark before the number: the convention of every list.
         body += [(f"{' ✓' if m in marked else '  '}{i:>2}  {_names.cell(m, 18)} "
                   f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}", "body")
                  for i, m in enumerate(members, 1)]
         if not members:
             body.append(("  " + t("team_wizard.no_members"), "body"))
-        rows = list(range(2, 2 + len(members)))
+        # v0.45.0 (B-055 step 3) — the declaration against the group bob,
+        # the commands said, never run; after the rows, so they keep their places.
+        gap_lines = team.group_lines(decl, t)
+        body.append(("", "body"))
+        body += [("  " + ln, "verbatim" if ln.startswith("    ") else
+                  ("ok" if ln == t("team.group.ok", group=team.GROUP) else "warn")) for ln in gap_lines]
+        rows = list(range(len(masters) + 1, len(masters) + 1 + len(members)))
         # v0.43.0 — the selection stays on the member just left (by name, the
         # list may have changed); a member removed leaves it at the same rank.
         if anchor in members:
@@ -315,6 +356,9 @@ def _team(stdscr, curses, t, has_color) -> None:
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'team'):
+            continue
         current = members[rows.index(cursor)] if cursor is not None else None
         if act == _keys.BACK:
             return
@@ -380,8 +424,198 @@ def _recorded(stdscr, curses, t, has_color) -> str:
     items = [(c, f"{c:<10} {t(f'team_tui.category.{c}')} → {J.path(J.CATEGORIES[c])}") for c in J.CATEGORIES]
     title = "  bob --manage-team    " + t("team_wizard.opt.journals")
     _checks(stdscr, curses, t, has_color, title, items, load, apply,
-            _chrome.info(t("team_tui.recorded_hint")), all_label=t("team_tui.all_categories"))
+            _chrome.info(t("team_tui.recorded_hint")), all_label=t("team_tui.all_categories"),
+            topic="recorded")
     return ""
+
+
+_CHOICES = ("team", "recorded", "notepads", "masters")
+
+
+def _last_mail(t) -> "list[tuple[str, str]]":
+    """The scheduler, the last summary, the last mail not sent — from the
+    team journal (unreadable without root: said)."""
+    from bob import team_journal as TJ
+    from bob import team_mail
+    from bob.fixlog import clock
+    where, path = team_mail.scheduled()
+    key = {"systemd": "team_tui.mail_scheduled_systemd", "cron": "team_tui.mail_scheduled_cron",
+           "crontab": "team_tui.mail_scheduled_crontab"}.get(where, "team_tui.mail_scheduled_none")
+    rows = [(t(key, path=path), "body" if where else "warn")]
+    journal = TJ.load()
+    if journal.unreadable:
+        return rows + [(t("team_tui.mail_journal_unreadable"), "warn")]
+    summaries = [e for e in journal.events if e.kind == "mail" and e.data.get("what") == "summary"]
+    failed = [e for e in journal.events if (e.kind == "mail" and e.data.get("outcome") != "sent")
+              or e.kind == "mail_missed"]
+    if summaries:
+        last = summaries[-1]
+        rows.append((t("team_tui.mail_last_summary", day=str(last.data.get("day", "")),
+                       at=last.at[:10] + " " + clock(last.at)[:5],
+                       outcome=t(f"team_tui.mail_outcome.{last.data.get('outcome')}")), "body"))
+    if failed:
+        from bob.journals import event_text
+        rows.append((t("team_tui.mail_last_failed", at=failed[-1].at[:10] + " " + clock(failed[-1].at)[:5],
+                       what=_names.plain(event_text(failed[-1], t))), "warn"))
+    return rows
+
+
+def _pick_address(stdscr, curses, t, has_color, current: str) -> "str | None":
+    """The master's address from their address book (``~/.config/bob/emails``
+    of the account behind sudo, the one --manage-cron keeps): the address,
+    "off" for none, None when nothing changes. n adds one to the book — and
+    the book writes that to its journal, as from --manage-cron."""
+    from bob import team
+    from bob.config import EmailStore
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    title = "  bob --manage-team    " + t("team_tui.mail_pick_title")
+    store = EmailStore.load()
+    status = ""
+    cursor = None
+    while True:
+        book = store.all()
+        if current and current not in book:
+            book.append(current)          # set before the book held it (bob --team mail)
+        if cursor is None:
+            cursor = book.index(current) + 1 if current else 0
+        body = [("  " + t("team_tui.mail_pick_none"), "body")]
+        body += [(f"  {'✔' if a == current else ' '} {a}", "ok" if a == current else "body") for a in book]
+        h, w = stdscr.getmaxyx()
+        tail = [("", "body"), ("  " + t("team_tui.mail_pick_hint", path=str(store._path)), "info")]
+        rows = list(range(len(book) + 1))
+        body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _ADDRESS_KEYS, w))
+        scroll = max(0, cursor - body_h + 1)
+        _fl._draw(stdscr, curses, t, title, body + _fl._wrap(tail, w), _ADDRESS_KEYS, has_color,
+                  scroll, cursor, status)
+        status = ""
+        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
+        act = _keys.resolve(curses, ch, _ADDRESS_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, "masters_address"):
+            continue
+        if act == _keys.BACK:
+            return None
+        if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+            cursor = _fl._move(curses, act, ch, cursor, rows, body_h)
+        elif act == _keys.SELECT:
+            chosen = "off" if cursor == 0 else book[cursor - 1]
+            if chosen == (current or "off"):
+                return None
+            return chosen
+        elif act == _keys.TEST_MAIL:
+            # v0.45.0 (asked by the user, 29 November 2026) — a test message,
+            # sent as the masters' mail is: by root, through sendmail.
+            if cursor == 0:
+                status = _chrome.info(t("team_tui.mail_test_no_address_row"))
+            else:
+                from bob import mail_probe
+                ok, said = mail_probe.from_screen(stdscr, t, book[cursor - 1], "masters",
+                                                  account=team._actor() or "")
+                status = _chrome.done(said) if ok else _chrome.refused(said) if said else ""
+        elif act == _keys.NEW:
+            typed = (_input(stdscr, t, t("team_tui.mail_pick_new_prompt")) or "").strip()
+            if not typed:
+                continue
+            if not team.valid_address(typed):
+                status = _chrome.refused(t("team.err.bad_address", address=typed))
+                continue
+            try:
+                store.add(typed)
+            except (ValueError, OSError) as exc:
+                status = _chrome.refused(t("team_tui.mail_pick_not_added", address=typed,
+                                           reason=getattr(exc, "strerror", None) or str(exc)))
+                continue
+            cursor = store.all().index(typed) + 1
+            status = _chrome.info(t("team_tui.mail_pick_added", address=typed))
+
+
+def _masters(stdscr, curses, t, has_color) -> str:
+    """The masters and their mail (v0.45.0, B-045 and B-049): every change
+    through the very commands (``--team master``, ``handover``, ``mail``,
+    ``mail-when``, ``mail-at``); the screen stays, the outcome on the status line."""
+    from bob import team
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    title = "  bob --manage-team    " + t("team_tui.masters_title")
+    cursor, status = 0, ""
+    while True:
+        try:
+            decl = team.load()
+        except team.TeamError as exc:
+            return _chrome.refused(t(f"team.err.{exc.key}", **exc.vars))
+        if decl is None:
+            return _chrome.info(t("team_tui.home_masters_none"))
+        masters = team.masters(decl)
+        me = team._actor()
+        body = [(f"  ★ {_names.cell(m, 16)} " + (t("team.mail_of", address=decl.mail[m]) if m in decl.mail
+                 else t("team_tui.no_address")) + (f"  {t('team_tui.you')}" if m == me else ""), "ok")
+                for m in masters]
+        body += [("", "body"),
+                 ("  " + t("team_tui.mail_when_row", when=t(f"team.mail_when.{team.mail_when(decl)}")), "body"),
+                 ("  " + t("team_tui.mail_at_row", at=team.mail_at(decl)), "body"), ("", "body")]
+        h, w = stdscr.getmaxyx()
+        # The rows after the last one selectable are wrapped; those above keep
+        # one line each, so the cursor's index stays the row's.
+        tail = [("  " + text, kind) for text, kind in _last_mail(t)]
+        tail += [(text, "warn") for text in team.mail_file_lines(decl, t)]
+        tail += [("", "body"), ("  " + t("team_tui.masters_rules", count=team.MAX_MASTERS), "info")]
+        body += _fl._wrap(tail, w)
+        rows = list(range(len(masters))) + [len(masters) + 1, len(masters) + 2]
+        cursor = cursor if cursor in rows else rows[0]
+        body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _MASTERS_KEYS, w))
+        _fl._draw(stdscr, curses, t, title, body, _MASTERS_KEYS, has_color, 0, cursor, status)
+        status = ""
+        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
+        act = _keys.resolve(curses, ch, _MASTERS_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, "masters"):
+            continue
+        if act == _keys.BACK:
+            return ""
+        if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+            cursor = _fl._move(curses, act, ch, cursor, rows, body_h)
+        elif act == _keys.SELECT:
+            if cursor < len(masters):
+                if masters[cursor] != me:
+                    status = _chrome.info(t("team_tui.mail_own_only", account=masters[cursor]))
+                    continue
+                picked = _pick_address(stdscr, curses, t, has_color, decl.mail.get(me, ""))
+                if picked:
+                    status = _command(stdscr, curses, t, ["mail", picked])
+            elif cursor == len(masters) + 1:
+                from bob.tui.cron import _curses_choice_screen
+                choice = _curses_choice_screen(stdscr, t, title, t("team_tui.mail_when_prompt"),
+                                               [t(f"team.mail_when.{w_}") for w_ in team.MAIL_WHEN],
+                                               team.MAIL_WHEN.index(team.mail_when(decl)))
+                if choice is not None:
+                    status = _command(stdscr, curses, t, ["mail-when", team.MAIL_WHEN[choice]])
+            else:
+                typed = _input(stdscr, t, t("team_tui.mail_at_prompt"))
+                if typed and typed.strip():
+                    status = _command(stdscr, curses, t, ["mail-at", typed.strip()])
+        elif act == _keys.NEW:
+            picked = _pick_accounts(stdscr, curses, t, has_color, decl, members_too=True)
+            for account in picked[:1]:
+                status = _command(stdscr, curses, t, ["master", "add", account])
+        elif act == _keys.TEST_MAIL:
+            if cursor >= len(masters) or masters[cursor] not in decl.mail:
+                status = _chrome.info(t("team_tui.mail_test_none",
+                                        account=masters[cursor] if cursor < len(masters) else me or ""))
+            else:
+                from bob import mail_probe
+                ok, said = mail_probe.from_screen(stdscr, t, decl.mail[masters[cursor]], "masters",
+                                                  account=masters[cursor])
+                status = _chrome.done(said) if ok else _chrome.refused(said) if said else ""
+        elif act == _keys.DELETE and cursor < len(masters):
+            account = masters[cursor]
+            if _chrome.ask_confirm(stdscr, curses, t, t("team_tui.confirm_master_remove", account=account)):
+                status = _command(stdscr, curses, t, ["master", "remove", account])
+        elif act == _keys.HANDOVER:
+            picked = _pick_accounts(stdscr, curses, t, has_color, decl, members_too=True)
+            for account in picked[:1]:
+                if _chrome.ask_confirm(stdscr, curses, t, t("team_tui.confirm_handover", account=account)):
+                    status = _command(stdscr, curses, t, ["handover", account])
 
 
 def run(stdscr, config, t) -> int:
@@ -400,8 +634,13 @@ def run(stdscr, config, t) -> int:
         status = ""
         if choice == "quit":
             return 0
-        last = ("team", "recorded").index(choice)
+        last = _CHOICES.index(choice)
         if choice == "team":
             _team(stdscr, curses, t, has_color)
         elif choice == "recorded":
             status = _recorded(stdscr, curses, t, has_color)
+        elif choice == "notepads":
+            from bob.tui import notepads as _notepads
+            status = _notepads.run(stdscr, curses, t, has_color)
+        elif choice == "masters":
+            status = _masters(stdscr, curses, t, has_color)

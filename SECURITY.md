@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.44.x         | ✅ current          |
+| 0.45.x         | ✅ current          |
+| 0.44.x         | ❌ end of life      |
 | 0.43.x         | ❌ end of life      |
 | 0.42.x         | ❌ end of life      |
 | 0.41.x         | ❌ end of life      |
@@ -169,15 +170,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.44.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.45.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.45.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.46.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.43.x is end-of-life as of the day 0.44.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.43.x
-must `pipx upgrade bodyguard-of-bits` to v0.44.x.
+**v0.44.x is end-of-life as of the day 0.45.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.44.x
+must `pipx upgrade bodyguard-of-bits` to v0.45.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -332,9 +333,26 @@ BOB is **not**:
 
 BOB makes three assumptions about its operating environment:
 
-  1. **The invoking user is trusted.** `sudo bob` runs as root by design.
-     A user with sudo access already has full system control; BOB is not
-     a privilege firewall against them.
+  1. **The invoking user is trusted — less so since 0.45.0.** `sudo bob`
+     starts as root and, when an account is behind sudo or doas, splits:
+     root no longer runs the audit — it keeps the collection, by name, from a closed list, and a few checked operations the child asks for (the journal of fixes, the team journal, reading a member's sudo or doas rules, a sysctl fix for an account whose rules give it everything); the audit, the score,
+     the reports, the history and the network run as that account
+     (`bob/_collector.py`). The commands of `--fix --apply` go through that
+     person's own sudo — their sudoers decide, sudo logs — and a sysctl fix
+     BOB makes itself is made only for an account whose sudo rules give it
+     everything; plugins run as the calling account (0.44.0). So granting
+     `sudo bob` alone (a sudoers rule naming BOB) no longer grants an audit
+     as root nor a way to run commands as root. **Not yet** (B-055 step 4):
+     the screens and commands that write BOB's own root files —
+     `--manage-logs`, `--install-cron` / `--manage-cron`, `--manage-team`,
+     `--manage-config` (its editor runs as the calling account), `--team`,
+     `--journals` — still run as root; with a team declared, a
+     member whose sudo or doas rules do not grant every command is refused
+     outside their perimeter (BOB does not judge whether a command they may
+     run gives root anyway), and
+     without a team nothing limits them there. A user with full sudo access
+     already has full system control; BOB is not a privilege firewall
+     against them.
   2. **The local filesystem layout is sane.** BOB reads `/etc/`, `/proc/`,
      `/var/log/`, `~/.ssh/`, etc. If those paths have been tampered with
      by an attacker who already has root, BOB's findings may be misleading.

@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.44.x         | ✅ courante         |
+| 0.45.x         | ✅ courante         |
+| 0.44.x         | ❌ fin de vie       |
 | 0.43.x         | ❌ fin de vie       |
 | 0.42.x         | ❌ fin de vie       |
 | 0.41.x         | ❌ fin de vie       |
@@ -175,17 +176,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.44.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.45.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.45.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.46.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.43.x est en fin de vie le jour où 0.44.0 sort**, selon la politique
+**v0.44.x est en fin de vie le jour où 0.45.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.43.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.44.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.44.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.45.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks
@@ -296,7 +297,7 @@ BOB **n'est pas** :
 
 BOB pose trois hypothèses sur son environnement d'exécution :
 
-  1. **L'utilisateur invocant est de confiance.** `sudo bob` tourne en tant que root par conception. Un utilisateur avec accès sudo a déjà le contrôle complet du système ; BOB n'est pas un pare-feu de privilèges contre lui.
+  1. **L'utilisateur invocant est de confiance — moins depuis la 0.45.0.** `sudo bob` démarre en root et, quand un compte se trouve derrière sudo ou doas, se dédouble : root n'exécute plus l'audit — il garde la collecte, par nom, dans une liste fermée, et quelques opérations vérifiées que l'enfant lui demande (le journal des correctifs, le journal d'équipe, la lecture des règles sudo ou doas d'un membre, un correctif sysctl pour un compte dont les règles donnent tout) ; l'audit, le score, les rapports, l'historique et le réseau tournent sous ce compte (`bob/_collector.py`). Les commandes de `--fix --apply` passent par le sudo de la personne — ses règles sudoers décident, sudo journalise — et un correctif sysctl que BOB fait lui-même n'est fait que pour un compte dont les règles sudo donnent tout ; les greffons tournent sous le compte appelant (0.44.0). Accorder `sudo bob` seul (une règle sudoers qui nomme BOB) ne donne donc plus d'audit en root ni de moyen de lancer des commandes en root. **Pas encore** (B-055 étape 4) : les écrans et commandes qui écrivent les fichiers root de BOB — `--manage-logs`, `--install-cron` / `--manage-cron`, `--manage-team`, `--manage-config` (son éditeur tourne sous le compte appelant), `--team`, `--journals` — tournent encore en root ; avec une équipe déclarée, un membre dont les règles sudo ou doas n'accordent pas toutes les commandes est refusé hors de son périmètre (BOB ne juge pas si une commande qui lui est permise donne root quand même), et sans équipe rien ne l'y limite. Un utilisateur avec accès sudo complet a déjà le contrôle complet du système ; BOB n'est pas un pare-feu de privilèges contre lui.
   2. **La disposition du système de fichiers local est saine.** BOB lit `/etc/`, `/proc/`, `/var/log/`, `~/.ssh/`, etc. Si ces chemins ont été falsifiés par un attaquant qui a déjà root, les constats de BOB peuvent être trompeurs. BOB fait partie de la chaîne d'outils d'audit post-compromission, pas de détection pré-compromission.
   3. **Le gestionnaire de paquets de l'hôte est intact.** Les checks comme `apt-cache policy`, `fwupdmgr get-updates`, `systemctl is-active` reposent sur des binaires système légitimes. Un gestionnaire de paquets compromis qui ment trompera BOB.
 

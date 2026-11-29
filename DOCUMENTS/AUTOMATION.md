@@ -184,7 +184,7 @@ The email address book (`m`) lets you manage saved notification addresses indepe
   >
 ```
 
-In a terminal the address book is a curses screen too: `Space` / `a` mark one or all, `n` adds an address, `d` deletes addresses by their numbers (the prompt starts with the marked ones, else the one under the cursor; `3`, `1,3`, `2-5` or `all`), `Esc` goes back. Since v0.39.0 the addresses and the jobs are numbered, and every deletion is confirmed.
+In a terminal the address book is a curses screen too: `Space` / `a` mark one or all, `n` adds an address, `d` deletes addresses by their numbers (the prompt starts with the marked ones, else the one under the cursor; `3`, `1,3`, `2-5` or `all`), `e` sends a test message to the one under the cursor (0.45.0), `Esc` goes back. Since v0.39.0 the addresses and the jobs are numbered, and every deletion is confirmed.
 
 | Command | Action |
 |---------|--------|
@@ -253,6 +253,15 @@ This is the only way to know before the first scheduled run. It uses the same
 code path the cron script does and exits non-zero when `sendmail` refuses the
 message. A zero exit means the MTA *accepted* it — a relay or a spam filter can
 still drop it, so check the inbox once.
+
+The same test from the screens (0.45.0, asked by the user): `e` sends a test
+message to the address under the cursor in `--manage-cron`'s address book, in
+the address list of a job (`--install-cron` and `--manage-cron`), and in
+`--manage-team`'s masters screen and address book; `e 2` in the text address
+book; *Send a test message to your address* in the text team menu. Same checks
+(a valid address, a `sendmail` binary, then the real answer), the same trace in
+the admin journal — for a master, the account, never the address — and
+`--offline` sends nothing.
 
 Email is sent **only when the audit exits non-zero** — warnings, alerts, a technical error, or a missed `--target`. If your configuration is healthy, you receive nothing, so silence alone does not prove the mail route works: that is what `bob --test-email` is for.
 
@@ -489,15 +498,31 @@ read their perimeter) and is written by BOB only. Each write is recorded in
 the team journal with the file's digest; a declaration changed by hand is
 said at every action, written once to the journal, and still applied.
 
+**Notepads** (v0.45.0) — the landing screen's third choice. In
+`/var/lib/bob/notepads`: `equipe.md`, read and written by every account of the
+declaration (one ACL entry each, kept up to date when the team changes), and one
+`<account>.md` per member, private until its owner or the master gives an
+account the right to read it, or to write it. The master creates them all at
+once (`sudo`, shown and confirmed). Each row says what *you* may do with the
+notepad, by the kernel's rules (entry and mask), and anything wrong with it — a
+mask cut by a `chmod`, a notepad replaced by a rename and now readable by every
+account, a team notepad behind the team; `p` repairs what a repair can. Keys:
+`Enter` reads (no root needed), `e` edits, `p` sets who may read or write a
+member's notepad (Space: no access → read → read and write; Enter applies).
+Editing and rights go through `sudo` — each is written to the team journal,
+never the text — and the editor runs as you, never root. Nothing here is
+secret: root reads every notepad.
+
 | Attribute | Covers |
 |---|---|
 | `audit` | any audit run, `--exhaustive`, `--watch`, `--diff` included |
 | `fix:<domain>` | `--fix --apply` commands answering a finding of that score domain (`firewall_network`, `exposure_services`, `access_control`, `system_hardening`, `health_resilience`, `detection`); `fix:*` for all |
-| `note` | adding a note, editing or withdrawing one's own notes (`--manage-logs`) |
+| `note` | the notes on audit reports (`--manage-logs`), not the notepads: adding one, editing or withdrawing one's own |
 | `note-autres` | editing or withdrawing another account's notes; purging notes |
 | `purge` | deleting reports (`--manage-logs`), `--reset-baseline` |
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
-| `equipe` | `--team grant`, `revoke`, `remove` |
+| `equipe` | `--team grant`, `revoke`, `remove`, what is recorded (`--journals`) |
+| `archives` | deleting the journals' oldest archives (0.45.0) |
 
 The master holds every attribute. Reading (`--help`, `--explain`,
 `--history`, `--fix-journal`, `--team`, the views of `--manage-logs`) needs
@@ -526,6 +551,85 @@ service), the action is **not attributed**: carried out, and written as such.
 - Without a terminal to ask (a script), the action is carried out and written
   *not confirmed*.
 - The question goes to stderr: a `--json` output stays clean.
+- **Applied** (0.45.0): a member whose rules do not grant every command —
+  read with `sudo -l` (no `ALL`) or in `/etc/doas.conf` and `/etc/doas.d` (a
+  `cmd` on every `permit`) — has the action *refused*, and written so
+  (`✖ … Refused: dave may run only some commands as root…`). Measured with an
+  account limited to BOB, which cannot get round the refusal; BOB does not
+  judge whether a command a member may run (a shell, an editor) gives root
+  anyway.
+  A member who may run anything is asked, as above; when the rules cannot be
+  read, nothing is refused on a guess.
+
+### The masters and their mail (0.45.0)
+
+```bash
+sudo bob --team master add carol              # a second master (three at most)
+sudo bob --team master remove carol           # never the last one
+sudo bob --team handover dave                 # your role to dave; you stay, with no attribute
+sudo bob --team mail alice@example.com        # your own address, as a master (off: none)
+sudo bob --team mail-when first               # each | first (the default) | summary | off
+sudo bob --team mail-at 23:59                 # the daily summary's time
+```
+
+Also `--manage-team`'s fourth choice, *The masters and their mail* (`n` names
+a master, `d` removes the one under the cursor, `t` hands your role over,
+Enter on a row changes your address, when, or the time; `e` sends a test
+message to the address of the master under the cursor). Enter on your own row
+opens your address book — `~/.config/bob/emails`, the one `--manage-cron` keeps
+for the reports' mail: Enter chooses an address, `n` adds one to the book, the
+first row (*no address*) stops your mail. The text menu offers the same book.
+
+- **Masters**: every attribute; at most three; only a master names, removes or
+  hands over — anyone else is refused, and the refusal written. Each change is
+  written to the team journal, in red, and mailed to the other masters.
+- **What is mailed**: an action outside a declared perimeter (confirmed,
+  abandoned, not confirmed, refused), to every master with an address —
+  `each` one; the `first` of the day, the rest in the summary (the default);
+  the `summary` only; `off`. An action with no login session (cron) is only
+  summarised. The mail is sent by root, where the attempt is written.
+- **The daily summary**: the day's team journal — or "nothing to report", a
+  sign of life — and whether its chain is intact. BOB writes and starts a
+  systemd timer, `bob-team-mail.timer`, with `Persistent=true`: a time missed
+  while the machine is off is caught up at the next boot (measured on Linux
+  Mint 22.3, 29 November 2026: the timer stopped over its time, then started —
+  the summary went at once). Without systemd, `/etc/cron.d/bob_team_mail`, or a
+  block of root's crontab (BusyBox). `mail-when off`, or no address left,
+  removes it.
+- **Nothing missed goes unsaid**: a mail not sent is written to the team
+  journal with its reason — `--offline`, no sendmail, refused by sendmail; a
+  summary that did not go at its time is written, then sent late, saying so,
+  with what is established of why: **off** when the time falls between two
+  boots the system log knows; **not established** when a boot covers it (the
+  machine was up — or suspended) or when it is older than the oldest boot the
+  system log remembers. At most 31 days are caught up; older ones are said.
+- "Handed to sendmail" is not "delivered": BOB proves the hand-over, not the
+  delivery (`--test-email` proves a transport).
+- The addresses are in `/etc/bob/team-mail.conf`, root's alone (`0600`) —
+  not in `/etc/bob/team.conf`, which every account reads (decided with the
+  user, 29 November 2026). The team journal, read by the team, names the master
+  and never the address (*address set*, *address withdrawn*, *mail handed to
+  sendmail … to alice*). Its digest is recorded beside the declaration's: a
+  change by hand is said and written once; a file root does not own is not used.
+  Choosing an address copies it: changing the address book later does not
+  change it.
+
+### The team's group, its reports and its journals (0.45.0)
+
+One Linux group, `bob`: the declaration is compared with its real members, and
+the gap is said with the commands that close it (`groupadd bob`, `usermod -aG
+bob <account>`, `gpasswd -d <account> bob`) — said, never run. The perimeters
+stay in `/etc/bob/team.conf`.
+
+With a team declared and the group present:
+
+- new `-d` reports go to `/var/lib/bob/reports` (root:bob, `2770`; each report
+  and its `.state` `0640`): the group reads them without root. An account
+  outside the group keeps its own folder, and is told; `--output-dir` still
+  wins; older reports stay where they are.
+- the journals (`/var/log/bob`) are root:bob instead of root:adm: members of
+  `adm` outside `bob` no longer read them. An existing journal follows at its
+  next write.
 
 ### The journals: what was done, whoever did it
 
@@ -577,9 +681,20 @@ nothing is cut**. A last line says the journal is archived; the file becomes
 attribute; the new journal's first line chains onto that last line. Read end to
 end, the archives and the journal are one chain: an archive deleted or changed
 breaks it, and the break is said in its own file ("line 812 (cron.journal.0002,
-line 3)"). **BOB deletes no archive** — the space they take keeps growing,
-and the screen says how much; their deletion, by the master or the accounts they
-delegate it to, comes later. A viewer reads the archives back, newest first, up
+line 3)"). The space they take keeps growing, and the screen says how much.
+**Deleting the oldest archives** (0.45.0): `sudo bob --journals delete-archives
+team|cron|admin|fixes N`, or `d` on the journals screen of `--manage-logs` — the
+master's action, which they may delegate with the team attribute `archives`;
+asked first. Only the oldest, in one run (a hole in the middle could not be told
+from a falsification); the deletion is written in the journal itself first —
+which archives, and the digest its first line kept follows — so the chain then
+reads as starting there, and the journal says so. For the journal of fixes, the
+system log's witness lines up to the last line deleted are not taken for lines
+removed (measured on the real Mint: by the clock alone, lines written in the same
+second read as removed). A limit: lines of an earlier life of the journal under
+the same system-log tag, older than the cut, are set aside with it — the chain
+left is recognised from the cut on, not the whole history before it. An archive
+deleted any other way still breaks the chain. A viewer reads the archives back, newest first, up
 to 32 MiB (a small machine is not asked for more); the older ones left unread
 are counted and said, and their lines in the system log are not taken for
 lines removed. Setting the ceiling is warned, confirmed, outside the declared
@@ -678,7 +793,11 @@ before v0.16.3 they were English on a French wizard.
 steps back one screen and nothing leaves outright, so a single keystroke cannot
 abandon a half-entered cron job from three screens down. On a first page, `Esc`
 opens `bob --bob-tui`, the menu of every wizard (v0.44.0); in that menu, `q`
-leaves BOB and `Esc` does nothing.
+leaves BOB and `Esc` does nothing. Run without root, the menu says on a screen
+of its own that `--manage-logs` and `--manage-cron` need it; there, `r` (v0.45.0)
+relaunches the whole menu as root on that wizard — `sudo bob --bob-tui=logs`, or
+doas, written in full on that screen; sudo asks for the password, BOB never sees
+it — and leaving that menu ends the first one too.
 
 **`l` switches the interface language**, on first pages only. It exists because
 these wizards run under `sudo` and sudo resets the environment: an operator
@@ -708,7 +827,8 @@ nested screen, so `Esc` returns to the list and `q` does not quit:
 | `n` | Show / hide the notes block — offered when the report has notes |
 | `a` | Manage the notes (add, edit, withdraw, purge, journal) |
 | `c` | Show / hide the comparison with the previous report |
-| `h` | Show / hide the history of this host's reports |
+| `i` | Show / hide the history of this host's reports (on `h` until v0.45.0) |
+| `h` | This screen's help (since v0.45.0; every wizard screen has one) |
 | `b` | Show / hide the computation of the score, as `--breakdown` prints it (since v0.40.0) |
 | `t` | Show everything at once — the notes with their journal, the comparison, the history, the computation, the line numbers (full log); again, hide them all (since v0.43.0) |
 | `#` | Number the report's lines (full log only) |
@@ -799,7 +919,7 @@ BOB — backups, filesystem snapshots — keep what they hold.
 **`c` — comparison** with the previous report **of the same host** in the
 folder (a shared folder can hold several hosts), said exactly as `--diff`
 says it: score, findings that appeared or were resolved, ports, services.
-**`h` — history** of that host's reports in the folder, up to the one shown,
+**`i` — history** of that host's reports in the folder, up to the one shown,
 drawn as `--history` draws it. Both come from a small state file BOB writes
 beside each `-d` report since v0.39.0; a report written before has none, and
 the block says so — no comparison is guessed from the report's text.

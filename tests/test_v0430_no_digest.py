@@ -154,15 +154,19 @@ def test_the_package_list_is_bounded():
 
 
 def test_only_apt_hosts_count(monkeypatch):
+    """dpkg's count on apt hosts alone. v0.45.0 (B-046): rpm hosts have their
+    own (tests/test_v0450_rpm_undigested.py); a manager with neither counts
+    nothing."""
     calls = []
-    monkeypatch.setattr(pi, "_dpkg_undigested", lambda *a: calls.append(1) or {})
+    monkeypatch.setattr(pi, "_dpkg_undigested", lambda *a: calls.append("dpkg") or {})
+    monkeypatch.setattr(pi, "_rpm_undigested", lambda *a: calls.append("rpm") or {})
     monkeypatch.setattr(pi, "_command_exists", lambda tool: True)
     monkeypatch.setattr(pi, "_run_capped", lambda args: ("", True, False, True))
-    for mgr, expected in (("apt", 1), ("dnf", 0)):
+    for mgr, expected in (("apt", ["dpkg"]), ("dnf", ["rpm"]), ("apk", []), ("pacman", [])):
         calls.clear()
         monkeypatch.setattr(pi, "detect_install_manager", lambda m=mgr: m)
         snap = PackageIntegritySnapshot.from_system()
-        assert len(calls) == expected and snap.undigested_checked == bool(expected)
+        assert calls == expected and snap.undigested_checked == bool(expected)
 
 
 def test_debsums_double_slash_is_brought_back_to_one():

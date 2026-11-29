@@ -253,12 +253,14 @@ and team list, `--manage-logs`'s landing screen and folder list did not
 (fixed); the report list, the journals, `--explain`'s pickers and
 `--manage-cron`'s lists did. *Guarded:* each of the four fixed.
 
-**F2 to F5 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
-the user, 23 November 2026). F2 `--manage-logs`, F3 `--manage-cron`, F4
-`--manage-team`, F5 `--explain`, from the landing screen of any of them —
+**F2 to F6 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
+the user, 23 November 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
+`--manage-logs`, F5 `--manage-config`, F6 `--explain` — the menu's order, the
+keys following it (0.45.0, decided by the user, 29 November 2026; in 0.44.0 F2
+was `--manage-logs` and F4 `--manage-team`), from the landing screen of any of them —
 **and from there only** (the user, 27 November 2026, the same day: not from
 the screens below a landing one, nor from a field being typed). Switching
-replaces the wizard. The keys are announced on the landing screens ("F2-F5 ^G
+replaces the wizard. The keys are announced on the landing screens ("F2-F6 ^G
 screens", carried by `LANDING_EXIT` alone in `bob/tui/_keys.py`) and act only
 where they are announced. A
 wizard the session cannot open (`--manage-logs` and `--manage-cron` need root,
@@ -273,7 +275,7 @@ they do nothing.
 **`bob --bob-tui`, the menu of every wizard; Esc on a landing screen opens it**
 (v0.44.0, asked by the user, 27 November 2026 — an exception to "Esc goes
 back one step", decided knowingly and written here). The menu lists the four
-wizards with their keys: the arrows and Enter, a digit, or F2-F5 open one; the
+wizards with their keys: the arrows and Enter, a digit, or F2-F6 open one; the
 wizard just left is marked and selected. Some prefer the function keys, others
 the arrows, Enter and Esc alone: with this menu, both move freely between every
 wizard. Ctrl+G opens it from anywhere; **Esc on any wizard's landing screen
@@ -281,9 +283,62 @@ opens it too, however the wizard was opened** (directly by its command, or from
 the menu). `q` on a landing screen still leaves BOB, and so does `q` in the menu;
 there, Esc does nothing (it would only repeat `q`). Below a landing screen, Esc goes back one step as always. The menu
 opens without root; the reports and the scheduled audits still ask for it,
-said on a screen of their own. *Guarded:* Esc raises the menu on landing
+said on a screen of their own. **On that screen, `r` relaunches the whole menu
+as root** (v0.45.0, B-058, asked by the user, 28 November 2026 — **an exception
+to "said, never executed", decided knowingly and written here**): BOB suspends
+its screen and runs `sudo bob --bob-tui=SCREEN` (or doas) in the terminal, the
+command written in full on the screen before the key is pressed, opened on the
+wizard that was asked for. `bob` is named, not the path of the running copy
+(root runs what its own PATH finds; the calling account's copy could be changed
+by that account). sudo asks for the password; BOB reads and passes nothing.
+Leaving that menu ends the first one too (one `q`); a command that ends
+otherwise is said on the same screen, with its code and the last line it wrote.
+No sudo nor doas on the host, or root already: the key is not offered.
+
+**The team's notepads: BOB sets their ACLs itself** (v0.45.0, B-052, decided by
+the user, 27 November 2026 — **an exception to "accounts and sudoers said, never
+executed", decided knowingly and written here**). These are BOB's own files
+(`/var/lib/bob/notepads`), and an ACL is undone as it was set: so BOB shows what
+it will do (the `setfacl` equivalent), asks, sets it, reads it back, and writes
+it to the team journal. The kernel applies the rights; BOB never decides who
+reads what. Editing goes through sudo (the journal is root's) but the editor and
+the rewrite run as the calling account, never root. Accounts and sudoers stay
+said, never executed. *Guarded:* Esc raises the menu on landing
 screens only, announced "Esc BOB menu"; the menu key by key; the cron list
 (which reads raw keys); the option, and its text fallback without a terminal.
+
+**`h`, the help of the screen it is pressed on** (v0.45.0, B-059, asked by the
+user, 29 November 2026). Every wizard screen, landing or below, announces
+`h help`: a screen of text, in both languages, that says what this screen is
+for, what each of its keys does, and the context a newcomer lacks (the user's
+example: the team attribute `note` is about the notes on audit reports, not the
+notepads — its label says so too). Esc comes back to the screen as it was.
+The history of a report's host, on `h` until then, moved to `i`. Not on a field
+being typed nor on a y/n question: every printable key is typed there. A help
+names only the keys its screen takes. *Guarded:* every key tuple of the
+wizards carries it (the exceptions named); no screen binds `h` to anything
+else; every topic a screen names has its text in both languages, and no text
+is left without its screen; `h` then Esc on the journals, key by key.
+
+**The masters' daily summary: BOB writes and starts its own timer** (v0.45.0,
+B-045, decided with the user, 22 November 2026 — **an exception to "said,
+never executed", decided knowingly and written here**). A daily summary needs
+something that runs every day: BOB writes `bob-team-mail.service` and
+`.timer` (`Persistent=true`) and runs `systemctl daemon-reload` and `enable
+--now` on that timer only — its own files, as `--manage-cron` writes its own
+cron jobs; without systemd, `/etc/cron.d/bob_team_mail` (not `bob-*`:
+`--manage-cron` lists those as audits) or a block of root's crontab. Removed
+the same way when no summary is due. *Guarded:* the files and the two
+`systemctl` calls; the cron fallback; the removal; no test touches the host's
+systemd or mails anyone (tests/conftest.py fails a test that tries).
+
+**A master's action alone: refused, not asked** (v0.45.0, B-049, decided with
+the user, 29 November 2026). Naming, removing or handing over a master, and the
+masters' mail, are refused to anyone but a master — not asked as an action
+outside a perimeter is — and the refusal is written to the team journal: the
+rule "only a master names a master" is a rule, not a perimeter. Root editing
+`team.conf` by hand stays possible, and is seen. *Guarded:* refused and written,
+for each.
 
 **An empty row under the header banner** (v0.43.0, asked by the user, 23
 November 2026). On every screen, row 0 is the banner and row 1 stays empty —

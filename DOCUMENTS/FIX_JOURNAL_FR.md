@@ -71,8 +71,9 @@ Où le lire : `sudo bob --manage-logs`, second choix de l'écran d'accueil
 jusqu'à 16 Mio (`sudo bob --journals max-size TAILLE`). Au-delà, le journal est
 archivé — `fixes.journal.0001`, jamais renommé ensuite, ajout seul gardé — et le
 suivant s'enchaîne sur sa dernière ligne : une entrée commencée dans l'archive
-et terminée dans le nouveau journal se lit entière ; rien n'est coupé et BOB ne
-supprime aucune archive ([AUTOMATION_FR.md](AUTOMATION_FR.md#le-plafond--archivé-jamais-coupé-0440)).
+et terminée dans le nouveau journal se lit entière ; rien n'est coupé. Depuis la
+0.45.0, les plus anciennes archives peuvent être supprimées par BOB, qui le dit
+(`--journals delete-archives fixes N`, [AUTOMATION_FR.md](AUTOMATION_FR.md#le-plafond--archivé-jamais-coupé-0440)).
 
 ## 3. Comment une falsification se voit — quatre mesures
 

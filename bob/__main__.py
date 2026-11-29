@@ -137,7 +137,8 @@ def _bob_tui(config) -> int:
         return EXIT_OK
     import curses
     os.environ.setdefault("ESCDELAY", "25")
-    return curses.wrapper(lambda scr: switch.run(scr, "hub", None, config, i18n.t))
+    first = config.bob_tui_start or "hub"   # v0.45.0 (B-058) — --bob-tui=SCREEN
+    return curses.wrapper(lambda scr: switch.run(scr, first, None, config, i18n.t, check_first=True))
 
 
 def _manage_team(config) -> int:
@@ -154,6 +155,23 @@ def _manage_team(config) -> int:
         return curses.wrapper(lambda scr: switch.run(scr, "team", None, config, i18n.t))
     except (curses.error, OSError):
         return team_wizard.run(i18n.t)
+
+
+def _manage_config(config) -> int:
+    """v0.45.0 (B-048) — ``--manage-config``: a full screen on a terminal; what
+    it would list otherwise (editing needs a terminal)."""
+    from bob.tui import config as config_tui
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("\n".join(config_tui.text_report(i18n.t)))
+        return EXIT_OK
+    import curses
+    os.environ.setdefault("ESCDELAY", "25")
+    try:
+        from bob.tui import switch
+        return curses.wrapper(lambda scr: switch.run(scr, "config", None, config, i18n.t))
+    except (curses.error, OSError):
+        print("\n".join(config_tui.text_report(i18n.t)))
+        return EXIT_OK
 
 
 def _trace_config(op: str, value: str) -> None:
@@ -198,6 +216,11 @@ def _run(argv=None) -> int:
         # webhook: …"`` (double-colon mixed-style).
         print(f"{_t_or_hardcoded('cli.error.prefix', 'Error: ')}{exc}", file=sys.stderr)
         return EXIT_ERROR
+
+    # v0.45.0 (B-045) — --offline: no mail to the masters leaves the machine
+    # either (said and written as such in the team journal).
+    from bob import team_mail as _team_mail
+    _team_mail.OFFLINE = config.offline
 
     if config.show_version:
         print(f"bob {VERSION}")
@@ -252,6 +275,12 @@ def _run(argv=None) -> int:
             print(f"{glyph} {line}")
         print("  " + ceiling_label(user_config, i18n.t))
         return EXIT_OK if tone != "refused" else EXIT_ERROR
+
+    # v0.45.0 (B-048) — the configuration files BOB audits.
+    if config.manage_config:
+        i18n.init(lang=config.lang)
+        output.init(no_color=config.no_color)
+        return _manage_config(config)
 
     # v0.43.0 (B-045) — the team, step by step.
     if config.manage_team:
@@ -704,6 +733,28 @@ def _run(argv=None) -> int:
             if config.manage_cron:
                 from bob.cron import run_manage_cron
                 return run_manage_cron(config, t)
+
+            # v0.45.0 (B-055, step 2, designed with the user, 28 November
+            # 2026) — from here on, root no longer runs the audit (it keeps the collection and a
+            # few checked operations): the audit itself runs
+            # as the account behind sudo or doas (bob/_collector.py) — --fix
+            # --apply too: its commands go through that person's own sudo
+            # (step 3, bob/fixes.py). No account behind root (a root login,
+            # cron): as before.
+            from bob import _collector, shared_reports
+            from bob._sandbox import _invoker_identity
+            # v0.45.0 (B-055 step 3) — the team's reports folder, made by root
+            # before the audit runs as the caller (who could not make it).
+            try:
+                shared_reports.ensure()
+            except OSError as exc:
+                print(f"  ⚠ {t('shared_reports.not_made', path=shared_reports.DIR, error=exc)}",
+                      file=sys.stderr)
+            _identity = _invoker_identity()
+            if _identity is not None:
+                _code = _collector.split(_identity)
+                if _code is not None:
+                    return _code
 
             if user_config.exists():
                 output.print_info(t("config.found", path=str(user_config.path)))

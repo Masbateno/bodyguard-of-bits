@@ -64,7 +64,7 @@ _TIMEOUT = 30
 #: measured as root on the test Mint (27 November 2026), left out it was the
 #: one line of 241 "not shown", and every rotation would leave the verdict
 #: unproven.
-_HEAD = re.compile(r"^(run|result|note|rotate) id=([0-9a-f]{6,32}) sha256=([0-9a-f]{64}) body=([0-9a-f]{64})\b")
+_HEAD = re.compile(r"^(run|result|note|rotate|archives_deleted) id=([0-9a-f]{6,32}) sha256=([0-9a-f]{64}) body=([0-9a-f]{64})\b")
 
 
 @dataclass
@@ -251,9 +251,25 @@ def verify(journal: "FJ.Journal | None" = None, witness: "WitnessRead | None" = 
         # CHAIN_BUDGET): their lines are not in what was read, and are not
         # removed for that. What the system log holds from before the first
         # line read is left out; the archives unread are said.
-        first = _at(journal.seen[0].at) if journal.skipped and journal.seen else None
-        verdict.removed = [item for item in witness.items if item.id not in in_file
-                           and not (first and item.at and item.at < first)]
+        # v0.45.0 (B-050) — and the archives deleted through BOB, recorded.
+        first = _at(journal.seen[0].at) if (journal.skipped or getattr(journal, "deleted", None)) \
+            and journal.seen else None
+        # Measured on the real Mint (29 November 2026): the last lines deleted
+        # and the first line kept were written in the same second, and by the
+        # clock alone 8 of them read as removed — "tampered". The deletion
+        # records the id of its last line deleted: the system log's lines up to
+        # it, in the system log's own order, are the deleted archives'.
+        through = (getattr(journal, "deleted", None) or {}).get("through")
+        gone: "set[str]" = set()
+        if through:
+            for item in witness.items:
+                gone.add(item.id)
+                if item.id == through:
+                    break
+            else:
+                gone = set()                # that line no longer in the system log: by the clock
+        verdict.removed = [item for item in witness.items if item.id not in in_file and item.id not in gone
+                           and not (first and not gone and item.at and item.at < first)]
     for line in journal.seen:
         # By id first, whatever the line claims: a falsifier flipping
         # "witness" to "none" changes the line, and the witness still has it.

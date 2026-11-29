@@ -14,7 +14,7 @@ NAME = J.CHANNELS["team"][0]
 WITNESS_TAG = J.CHANNELS["team"][1]
 _GENESIS = J._genesis("team")
 #: What came of an attempt outside the declared perimeter.
-OUTCOMES = ("confirmed", "abandoned", "unconfirmed", "unattributed")
+OUTCOMES = ("confirmed", "abandoned", "unconfirmed", "unattributed", "refused")
 
 Event = J.Event
 TeamJournal = J.Journal
@@ -25,8 +25,17 @@ def path():
 
 
 def append(kind: str, **data) -> dict:
-    """Write one event; raises FixJournalError / OSError when it cannot."""
-    return J.append("team", kind, **data)
+    """Write one event; raises FixJournalError / OSError when it cannot.
+
+    v0.45.0 (B-045) — an attempt outside a declared perimeter, once written,
+    is mailed to the masters when the declaration says so (bob/team_mail.py).
+    Here, and not in the caller: under ``sudo bob`` the caller is the account
+    behind sudo, and this write is root's (bob/_collector.py)."""
+    event = J.append("team", kind, **data)
+    if kind == "attempt":
+        from bob import team_mail
+        team_mail.after_attempt(data)
+    return event
 
 
 def parse(raw: str) -> TeamJournal:
@@ -45,5 +54,15 @@ def last_declaration_digest(journal: TeamJournal) -> "str | None":
     return None
 
 
-def altered_already_recorded(journal: TeamJournal, digest: str) -> bool:
-    return any(e.kind == "altered" and e.data.get("digest") == digest for e in journal.events)
+def last_mail_digest(journal: TeamJournal) -> str:
+    """v0.45.0 (B-045) — the digest of the masters' addresses as BOB last
+    wrote them ("" for none: no file, or a team written before 0.45.0)."""
+    for event in reversed(journal.events):
+        if event.kind == "team" and isinstance(event.data.get("digest"), str):
+            value = event.data.get("mail_digest", "")
+            return value if isinstance(value, str) else ""
+    return ""
+
+
+def altered_already_recorded(journal: TeamJournal, digest: str, field: str = "digest") -> bool:
+    return any(e.kind == "altered" and e.data.get(field) == digest for e in journal.events)

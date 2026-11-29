@@ -35,6 +35,14 @@ from bob.scoring import CheckResult
 _SMB_CONF_PATH = Path("/etc/samba/smb.conf")
 
 
+def _smb_conf() -> Path:
+    """smb.conf, or the path set in ``bob --manage-config`` (v0.45.0, B-048:
+    the screen and the audit read the same file)."""
+    from bob import config_files
+    chosen = config_files.load_settings().paths.get("samba")
+    return Path(chosen) if chosen else _SMB_CONF_PATH
+
+
 def _global_directive_cmd(directive: str, *clear_params: str, files: "list[str] | None" = None) -> str:
     """A command that makes *directive* the effective value in ``[global]``.
 
@@ -69,10 +77,10 @@ def _global_directive_cmd(directive: str, *clear_params: str, files: "list[str] 
     # with testparm (Debian 13, samba 4.22), a value in an included file is
     # read after [global]'s own lines and wins — deleting it from smb.conf
     # alone left NT1, signing disabled and map to guest = Bad User in force.
-    targets = " ".join(shlex.quote(str(f)) for f in [_SMB_CONF_PATH, *(files or [])])
+    targets = " ".join(shlex.quote(str(f)) for f in [_smb_conf(), *(files or [])])
     delete = (f"sudo sed -i -E '/^[[:space:]]*({alts})[[:space:]]*=/d' "
               f"{targets}")
-    insert = f"sudo sed -i '/^\\[global\\]/a {directive}' {_SMB_CONF_PATH}"
+    insert = f"sudo sed -i '/^\\[global\\]/a {directive}' {shlex.quote(str(_smb_conf()))}"
     return f"{delete} && {insert}"
 
 
@@ -138,16 +146,17 @@ class SambaSnapshot:
 
         # --- detect installation ---
         snap.daemon_installed = _command_exists("smbd") or _command_exists("samba")
-        snap.installed = snap.daemon_installed or path_exists(_SMB_CONF_PATH)
+        conf_path = _smb_conf()
+        snap.installed = snap.daemon_installed or path_exists(conf_path)
         if not snap.installed:
             return snap
 
         # --- parse smb.conf ---
-        if not path_exists(_SMB_CONF_PATH):
+        if not path_exists(conf_path):
             return snap
 
         try:
-            conf = _read_smb_conf(_SMB_CONF_PATH, refused=snap.conf_refused,
+            conf = _read_smb_conf(conf_path, refused=snap.conf_refused,
                                   included=snap.conf_included, per_client=snap.conf_per_client)
         except OSError:
             return snap

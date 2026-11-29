@@ -87,22 +87,25 @@ class _WizardEntry(NamedTuple):
 # ---------------------------------------------------------------------------
 # v0.39.0 — a numbered menu announces its digits (_menu_keys): the schedule's
 # four types; _CHOICE_KEYS is the widest menu (nine), for the banner guards.
-_SCHEDULE_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4)) + _keys.NESTED_EXIT
+_SCHEDULE_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.HELP) + _keys.NESTED_EXIT
 _CONFIRM_KEYS  = (_keys.CONFIRM,) + _keys.NESTED_EXIT
 # A text input takes Enter to submit and Esc to go back. Enter was
 # dispatched and never declared, so the banner offered only a way out.
 _INPUT_KEYS    = (_keys.SUBMIT,) + _keys.NESTED_EXIT
-_EMAIL_KEYS    = _keys.NAVIGATION + (_keys.TOGGLE, _keys.NEW, _keys.SELECT) + _keys.NESTED_EXIT
+# v0.45.0 (asked by the user, 29 November 2026) — e: a test message to the
+# address under the cursor (bob/mail_probe.py), wherever an address is chosen.
+_EMAIL_KEYS    = _keys.NAVIGATION + (_keys.TOGGLE, _keys.NEW, _keys.SELECT, _keys.TEST_MAIL,
+                                     _keys.HELP) + _keys.NESTED_EXIT
 _STORE_KEYS    = _keys.NAVIGATION + (
-    _keys.TOGGLE, _keys.ALL, _keys.NEW, _keys.DELETE,
+    _keys.TOGGLE, _keys.ALL, _keys.NEW, _keys.DELETE, _keys.TEST_MAIL, _keys.HELP,
 ) + _keys.NESTED_EXIT
 _EDIT_KEYS     = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
-_CHOICE_KEYS   = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(9)) + _keys.NESTED_EXIT
+_CHOICE_KEYS   = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(9), _keys.HELP) + _keys.NESTED_EXIT
 # Space marks an entry for deletion here exactly as it does in
 # --manage-logs; v0.16.3 shipped the dispatch without the hint, so the
 # screen did something it never advertised.
 _MANAGE_KEYS   = _keys.NAVIGATION + (
-    _keys.EDIT, _keys.TOGGLE, _keys.ALL, _keys.DELETE, _keys.NEW, _keys.BOOK,
+    _keys.EDIT, _keys.TOGGLE, _keys.ALL, _keys.DELETE, _keys.NEW, _keys.BOOK, _keys.HELP,
 ) + _keys.LANDING_EXIT
 
 
@@ -121,7 +124,7 @@ def _menu_keys(count: int):
 
     v0.39.0 (user, 19 November 2026: a screen accepts exactly the keys it
     announces) — the digits were accepted and never announced."""
-    return _keys.NAVIGATION + (_keys.SELECT, _keys.pick(count)) + _keys.NESTED_EXIT
+    return _keys.NAVIGATION + (_keys.SELECT, _keys.pick(count), _keys.HELP) + _keys.NESTED_EXIT
 
 
 def _manage_actions(n_sel: int):
@@ -374,6 +377,10 @@ def _curses_schedule_wizard(stdscr, entry, config, t, title_prefix: "str | None"
         _ftr(_menu_keys(len(options)))
         stdscr.refresh()
         ch_i = _read_key(stdscr)
+        if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, 'cron_schedule')
+            continue
         if ch_i == 27:
             return None
         elif ch_i in (_curses.KEY_UP, ord("k")):
@@ -571,6 +578,10 @@ def _curses_email_list_sub(stdscr, current_email: str, t) -> "str | None":
 
         stdscr.refresh()
         ch_i = _read_key(stdscr)
+        if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, 'cron_emails')
+            continue
 
         if ch_i == 27:
             return None
@@ -616,6 +627,10 @@ def _curses_email_list_sub(stdscr, current_email: str, t) -> "str | None":
                 status = f"✔ {t('cron_ui.email_added', email=addr)}"
             elif raw:
                 status = f"✖ {t('cron_ui.email_invalid')}"
+        elif ch_i in (ord("e"), ord("E")) and 0 <= cursor < n:
+            from bob import mail_probe
+            ok, said = mail_probe.from_screen(stdscr, t, saved[cursor], "cron")
+            status = _chrome.done(said) if ok else _chrome.refused(said) if said else ""
         elif ch_i in (_curses.KEY_ENTER, 10, 13):
             return ",".join(sorted(selected))
 
@@ -693,6 +708,10 @@ def _curses_email_store_sub(stdscr, t) -> None:
 
         stdscr.refresh()
         ch_i = _read_key(stdscr)
+        if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, 'cron_address_book')
+            continue
 
         if ch_i in (27, ):
             return
@@ -726,6 +745,10 @@ def _curses_email_store_sub(stdscr, t) -> None:
             marked = set(range(n))
         elif ch_i in (ord("u"), ord("U")) and marked:
             marked.clear()
+        elif ch_i in (ord("e"), ord("E")) and 0 <= cursor < n:
+            from bob import mail_probe
+            ok, said = mail_probe.from_screen(stdscr, t, emails[cursor], "cron")
+            status = _chrome.done(said) if ok else _chrome.refused(said) if said else ""
         elif ch_i in (ord("d"), ord("D")) and n:
             # v0.39.0 (user, 19 November 2026) — the addresses are deleted by
             # their numbers, as the notes are (bob/selection.py: 3, 1,3, 2-5,
@@ -799,6 +822,10 @@ def _curses_edit_sub(stdscr, entry, config, t) -> None:
         _draw_footer(stdscr, t, _menu_keys(len(options)), has_color)
         stdscr.refresh()
         ch_i = _read_key(stdscr)
+        if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, 'cron_edit')
+            continue
 
         if ch_i == 27:
             return
@@ -854,6 +881,10 @@ def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str
         _draw_footer(stdscr, t, _menu_keys(len(options)), has_color)
         stdscr.refresh()
         ch_i = _read_key(stdscr)
+        if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, 'cron_choice')
+            continue
         if ch_i == 27:
             return None
         if ch_i in (_curses.KEY_UP, ord("k")):
@@ -1345,6 +1376,10 @@ def _run_manage_cron_curses(stdscr, config, t, start_create: bool = False) -> in
         stdscr.refresh()
 
         ch = _read_key(stdscr)
+        if not confirm_delete and ch in (ord("h"), ord("H")):       # v0.45.0 (B-059)
+            from bob.tui import _help
+            _help.show(stdscr, _curses, t, has_color, "cron_jobs")
+            continue
 
         # ── Confirm-delete mode ──────────────────────────────────────────────
         if confirm_delete:

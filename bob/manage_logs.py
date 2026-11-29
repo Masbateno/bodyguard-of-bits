@@ -259,6 +259,16 @@ def get_or_prompt_log_dir(user_config, config, t) -> Path:
             d = Path.cwd()
         return d
 
+    # v0.45.0 (B-055 step 3) — with a team, its shared folder, when this
+    # account may write there (the kernel's answer); otherwise said, and the
+    # account's own folder as before.
+    from bob import shared_reports
+    shared, writable = shared_reports.for_me()
+    if shared is not None:
+        if writable:
+            return shared
+        print(f"  ℹ {t('shared_reports.not_in_group', path=shared)}")
+
     saved = user_config.get("log_dir")
     if saved:
         d = Path(saved)
@@ -764,18 +774,18 @@ _BLOCK_ACTIONS = (_keys.NOTES, _keys.ANNOTATE, _keys.COMPARE, _keys.HISTORY, _ke
 #: What t opens together — the line numbers too (asked by the user; they
 #: apply to the whole log only, as # does).
 _ALL_BLOCKS = ("notes", "journal", "compare", "history", "breakdown", "numbers")
-_PREVIEW_KEYS = _keys.NAVIGATION + (_keys.SUMMARY,) + _BLOCK_ACTIONS + (_keys.NUMBERS,) + _keys.NESTED_EXIT
+_PREVIEW_KEYS = _keys.NAVIGATION + (_keys.SUMMARY,) + _BLOCK_ACTIONS + (_keys.NUMBERS, _keys.HELP) + _keys.NESTED_EXIT
 
 #: Same screen once the condensed view is showing. `s` still works — it is what
 #: goes back to the whole log — so hiding it would break the rule that a screen
 #: never acts on a key it does not advertise. What was wrong was the label:
 #: the banner read `s summary` to an operator already looking at the summary.
-_PREVIEW_KEYS_SUMMARY = _keys.NAVIGATION + (_keys.FULL,) + _BLOCK_ACTIONS + _keys.NESTED_EXIT
+_PREVIEW_KEYS_SUMMARY = _keys.NAVIGATION + (_keys.FULL,) + _BLOCK_ACTIONS + (_keys.HELP,) + _keys.NESTED_EXIT
 
 #: v0.39.0 — the notes' actions, opened from the preview by ``a``; Esc returns
 #: to the preview. Every prompt and confirmation is drawn on the context line.
 _NOTES_KEYS = _keys.NAVIGATION + (
-    _keys.NOTE_ADD, _keys.NOTE_EDIT, _keys.NOTE_WITHDRAW, _keys.NOTE_PURGE, _keys.NOTE_JOURNAL,
+    _keys.NOTE_ADD, _keys.NOTE_EDIT, _keys.NOTE_WITHDRAW, _keys.NOTE_PURGE, _keys.NOTE_JOURNAL, _keys.HELP,
 ) + _keys.NESTED_EXIT
 
 
@@ -1189,6 +1199,9 @@ def _curses_preview_log(stdscr, path: "Path", t, peers: "list[Path] | None" = No
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         status = ""
         action = _keys.resolve(curses, ch, _actions)
+        from bob.tui import _help
+        if _help.handled(action, stdscr, curses, t, has_color, "notes" if notes_mode else "preview"):
+            continue
 
         if notes_mode:
             if action == _keys.BACK:
@@ -1249,21 +1262,21 @@ _DIR_FOLDER = "\U0001F4C1"
 #: v0.40.0 — the landing screen: two choices, the audit reports and the
 #: journal of --fix --apply, kept apart (decided with the user, 20 November
 #: 2026). q exits, l switches language.
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(3)) + _keys.LANDING_EXIT
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(3), _keys.HELP) + _keys.LANDING_EXIT
 
 #: The directory picker, under the landing screen since v0.40.0: Esc goes back.
 #: Enter browses the selected directory, c changes/adds the write directory,
 #: d forgets a tracked (non-current) directory (its files are kept).
 _DIR_KEYS = _keys.NAVIGATION + (
-    _keys.SELECT, _keys.CHANGE, _keys.DELETE, _keys.CEILING,
+    _keys.SELECT, _keys.CHANGE, _keys.DELETE, _keys.CEILING, _keys.HELP,
 ) + _keys.NESTED_EXIT
 
 #: The per-directory report list is nested: Esc goes back to the picker.
 _LIST_KEYS = _keys.NAVIGATION + (
-    _keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.DELETE,
+    _keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.DELETE, _keys.HELP,
 ) + _keys.NESTED_EXIT
 _MARKED_KEYS = _keys.NAVIGATION + (
-    _keys.TOGGLE, _keys.DELETE, _keys.UNMARK,
+    _keys.TOGGLE, _keys.DELETE, _keys.UNMARK, _keys.HELP,
 ) + _keys.NESTED_EXIT
 
 
@@ -1614,6 +1627,9 @@ def _dir_picker(stdscr, user_config, config, t, anchor: "Path | None" = None) ->
 
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _DIR_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, "log_dirs"):
+            continue
 
         if act == _keys.BACK:
             return ("quit", None)
@@ -1847,6 +1863,9 @@ def _browse_dir(stdscr, browse_dir: Path, user_config, config, t) -> None:
             continue
 
         _act = _keys.resolve(curses, ch, _MARKED_KEYS if n_sel else _LIST_KEYS)
+        from bob.tui import _help
+        if _help.handled(_act, stdscr, curses, t, has_color, "reports"):
+            continue
 
         if _act == _keys.BACK:                      # nested screen: Esc goes back
             return
@@ -1929,6 +1948,9 @@ def _home(stdscr, user_config, config, t, cursor: int = 0) -> str:
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _HOME_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, "logs_home"):
+            continue
         if act == _keys.QUIT:
             return "quit"
         if act == _keys.LANG:

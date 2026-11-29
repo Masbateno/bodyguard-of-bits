@@ -787,9 +787,16 @@ def save_report_state(report: Path, baseline: AuditBaseline, history_line: dict,
     data["history"] = history_line
     if breakdown is not None:
         data["breakdown"] = breakdown
+    # v0.45.0 (B-055 step 3, option A chosen by the user, 28 November 2026) —
+    # in the team's folder, like the report: 0640, the group bob kept (setgid
+    # gives it); handed to the caller's own group, the team could not read it.
+    from bob import shared_reports
+    shared = shared_reports.is_shared(dest.parent)
     try:
-        atomic_write(dest, json.dumps(data, ensure_ascii=False, indent=2), mode=0o600)
-        chown_to_sudo_user(dest)
+        atomic_write(dest, json.dumps(data, ensure_ascii=False, indent=2),
+                     mode=shared_reports.REPORT_MODE if shared else 0o600)
+        if not shared:
+            chown_to_sudo_user(dest)
     except OSError as exc:
         logger.debug("save_report_state: could not write %s: %s", dest, exc)
 

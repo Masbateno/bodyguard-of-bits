@@ -63,6 +63,7 @@ def _manage_email_store(t) -> None:
         print(f"    {'1-3':<8} {t('manage_cron.email_store_ex_delete_range')}")
         print(f"    {'all':<8} {t('manage_cron.email_store_ex_delete_all')}")
         print(f"    {'a':<8} {t('manage_cron.email_store_ex_add')}")
+        print(f"    {'e 1':<8} {t('manage_cron.email_store_ex_test')}")
         print()
         print(f"  {t('manage_cron.email_store_quit')}")
         _raw = _rl("  > ")
@@ -80,6 +81,21 @@ def _manage_email_store(t) -> None:
             else:
                 store.add(raw)
                 print(f"  ✔ {t('manage_cron.email_store_added', email=raw)}")
+            continue
+
+        # v0.45.0 (asked by the user, 29 November 2026) — "e N": a test message
+        # to address N, as --test-email sends one (bob/mail_probe.py).
+        if answer == "e" or (answer.startswith("e") and answer[1:].strip().isdigit()):
+            number = answer[1:].strip() or ("1" if len(emails) == 1 else
+                                            safe_input(f"  {t('manage_cron.email_store_test_number')} ").strip())
+            if not number.isdigit() or not 1 <= int(number) <= len(emails):
+                print(f"  ✖ {t('manage_cron.email_store_test_bad_number', count=len(emails))}")
+                continue
+            from bob import mail_probe, team, team_mail
+            if team.gate("config", "test_email", t):
+                ok, said = mail_probe.send_test(emails[int(number) - 1], t, "cron",
+                                                offline=team_mail.OFFLINE)
+                print(("  ✔ " if ok else "  ✖ ") + said)
             continue
 
         # v0.39.0 (user, 19 November 2026) — one rule for every selection

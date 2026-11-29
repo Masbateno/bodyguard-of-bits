@@ -48,6 +48,8 @@ CHANNELS: "dict[str, tuple[str, str]]" = {
 #: The categories one can switch off, and the journal each one writes to.
 CATEGORIES: "dict[str, str]" = {
     "cron": "cron", "carnet": "cron", "config": "admin", "rapports": "admin",
+    # v0.45.0 (B-048) — the configuration files edited, restored, reloaded.
+    "fichiers": "admin",
 }
 #: Where the settings live (a seam for the tests).
 SETTINGS = Path("/etc/bob/journals.conf")
@@ -106,6 +108,8 @@ class Journal:
     #: journal), with the number of each one's first line; archives unread.
     files: "list[tuple[str, int]]" = field(default_factory=list)
     skipped: int = 0
+    #: v0.45.0 (B-050) — the deletion of the oldest archives, when recorded.
+    deleted: "dict | None" = None
 
 
 def parse(raw: str, name: str, start: "str | None" = None) -> Journal:
@@ -137,7 +141,7 @@ def load(name: str) -> Journal:
     if chain.raw is None:
         return Journal(name=name, intact=False, unreadable=chain.why or "")
     journal = parse(chain.raw, name, chain.start)
-    journal.files, journal.skipped = chain.files, chain.skipped
+    journal.files, journal.skipped, journal.deleted = chain.files, chain.skipped, chain.deleted
     if chain.foreign:
         journal.intact = False
         journal.foreign_owner = chain.foreign
@@ -377,7 +381,9 @@ def show(t) -> "list[str]":
 #: green adds or turns on, red removes, turns off or alarms, yellow the rest.
 _OP_TONE = {"init": "good", "grant": "good", "revoke": "bad", "remove": "bad",
             "unignore": "good", "ignore": "bad", "reset_baseline": "bad",
-            "on": "good", "off": "bad"}
+            "on": "good", "off": "bad",
+            # v0.45.0 (B-049, decided with the user) — a change of the masters is always red.
+            "handover": "bad", "master_add": "bad", "master_remove": "bad"}
 _KIND_TONE = {"cron_created": "good", "address_added": "good",
               "cron_removed": "bad", "address_removed": "bad", "report_deleted": "bad",
               "journals_altered": "bad", "altered": "bad",
@@ -386,7 +392,8 @@ _KIND_TONE = {"cron_created": "good", "address_added": "good",
 #: action word padded to the longest one (revoke, remove), the account to a
 #: fixed width, the configuration's action word to the longest one. The
 #: padding is outside the colour.
-_TEAM_OP_WIDTH = max(len(op) for op in ("init", "grant", "revoke", "remove"))
+_TEAM_OP_WIDTH = max(len(op) for op in ("init", "grant", "revoke", "remove", "handover",
+                                        "master_add", "mail_when"))
 _ACCOUNT_WIDTH = 12
 _CONFIG_OP_WIDTH = max(len(op) for op in ("ignore", "unignore", "reconfigure", "reset_baseline",
                                           "test_email", "test_webhook", "install_completion"))
@@ -398,7 +405,7 @@ def _padded(word: str, kind: str, width: int) -> str:
 
 
 _OUTCOME_TONE = {"confirmed": "bad", "unconfirmed": "bad", "abandoned": "neutral",
-                 "unattributed": "neutral"}
+                 "unattributed": "neutral", "refused": "good"}
 
 
 def _lead(text: str, kind: str) -> str:
@@ -416,16 +423,32 @@ def event_text(event: Event, t) -> str:
     k = event.kind
     if k == "attempt":
         outcome = d.get("outcome") if d.get("outcome") in ("confirmed", "abandoned", "unconfirmed",
-                                                           "unattributed") else "unconfirmed"
+                                                           "unattributed", "refused") else "unconfirmed"
         return _lead(t(_ATTEMPT_KEYS[outcome], action=t(f"team.action.{d.get('action', '')}"),
                        attribute=str(d.get("attribute", ""))), _OUTCOME_TONE[outcome])
     if k == "team":
         op = str(d.get("op", ""))
         return t("team.journal.team", op=_padded(op, _OP_TONE.get(op, "neutral"), _TEAM_OP_WIDTH),
                  account=_names.cell(str(d.get("account", "")), _ACCOUNT_WIDTH),
-                 attributes=", ".join(d.get("attributes") or []) or "—")
+                 attributes=", ".join(d.get("attributes") or []) or _team_value(op, d.get("value"), t))
+    if k == "mail":
+        # v0.45.0 (B-045) — a mail to a master: sent (handed to sendmail), or not, and why.
+        what = t(f"team_mail.what.{d.get('what', '')}")
+        if d.get("day"):
+            what += f" {d.get('day')}"
+        if d.get("outcome") == "sent":
+            return _lead(t("team.journal.mail_sent", what=what, to=str(d.get("account", ""))), "neutral")
+        return _lead(t("team.journal.mail_not_sent", what=what, to=str(d.get("account", "")),
+                       reason=t(f"team_mail.reason.{d.get('reason') or 'error'}")), "bad")
+    if k == "mail_missed":
+        return _lead(t("team.journal.mail_missed", day=str(d.get("day", "")),
+                       reason=t(f"team_mail.missed.{d.get('reason') or 'unknown'}",
+                                boot=str(d.get("detail", "")))), "bad")
     if k == "altered":
         return _lead(t("team.journal.altered"), "bad")
+    if k == "archives_deleted":
+        return _lead(t("journals.ev.archives_deleted", count=len(d.get("archives") or []),
+                       archives=", ".join(d.get("archives") or [])), "bad")
     if k == "rotate":
         from bob.manage_logs import _format_size
         try:
@@ -433,6 +456,35 @@ def event_text(event: Event, t) -> str:
         except (TypeError, ValueError):
             ceiling = "?"
         return _lead(t("journals.ev.rotate", archive=str(d.get("archive", "")), ceiling=ceiling), "neutral")
+    if k == "notepad":
+        # v0.45.0 (B-052) — what was done to a notepad; never its text.
+        op = str(d.get("op", ""))
+        pad = str(d.get("notepad", ""))
+        rights = ("rw" if d.get("read") and d.get("write") else "r" if d.get("read")
+                  else "w" if d.get("write") else "none")
+        fields = {"notepad": pad, "account": str(d.get("account", "")),
+                  "accounts": ", ".join(d.get("accounts") or []) or "—",
+                  "rights": t(f"notepads.rights.{rights}"),
+                  "before": str(d.get("before", "?")), "after": str(d.get("after", "?"))}
+        key = {"create": "team.journal.notepad_create", "team_sync": "team.journal.notepad_team_sync",
+               "rights": "team.journal.notepad_rights", "edit": "team.journal.notepad_edit",
+               "repair": "team.journal.notepad_repair"}.get(op)
+        return _lead(t(key, **fields), "neutral") if key else k
+    if k == "config_file":
+        # v0.45.0 (B-048) — a configuration file: which, what, the digests;
+        # never its text.
+        op = str(d.get("op", ""))
+        fields = {"path": str(d.get("path", "")), "copy": str(d.get("copy", "")) or "—",
+                  "before": str(d.get("before", ""))[:12], "after": str(d.get("after", ""))[:12],
+                  "restored": str(d.get("restored", "")), "value": str(d.get("value", "")),
+                  "outcome": str(d.get("outcome", "")),
+                  "tool": t("config_files.tool." + str(d.get("tool", "ssh"))) if d.get("tool") else ""}
+        key = {"edit": "journals.ev.file_edit", "restore": "journals.ev.file_restore",
+               "copy_removed": "journals.ev.file_copy_removed", "reload": "journals.ev.file_reload",
+               "copies": "journals.ev.file_copies", "path": "journals.ev.file_path",
+               "add": "journals.ev.file_add", "remove": "journals.ev.file_remove"}.get(op)
+        tone = "bad" if op in ("restore", "copy_removed", "remove") else "neutral"
+        return _lead(t(key, **fields), tone) if key else k
     if k == "journals_ceiling":
         return _lead(t("journals.ev.journals_ceiling", value=str(d.get("value", ""))), "neutral")
     if k in ("config", "journals"):
@@ -452,6 +504,7 @@ _ATTEMPT_KEYS = {
     "abandoned": "team.journal.attempt_abandoned",
     "unconfirmed": "team.journal.attempt_unconfirmed",
     "unattributed": "team.journal.attempt_unattributed",
+    "refused": "team.journal.attempt_refused",
 }
 _EVENT_KEYS = {
     "cron_created": "journals.ev.cron_created",
@@ -465,6 +518,15 @@ _EVENT_KEYS = {
     "journals": "journals.ev.journals",
     "journals_altered": "journals.ev.journals_altered",
 }
+def _team_value(op: str, value, t) -> str:
+    """What a team event changed, when no attribute: the address of a master
+    is not written (v0.45.0, B-045), only whether one was set."""
+    if op == "mail":
+        return {"set": t("team.journal.mail_value_set"), "off": t("team.journal.mail_value_off")}.get(
+            str(value), "—")
+    return str(value or "—")
+
+
 _EVENT_FIELDS = ("name", "schedule", "email", "address", "op", "value", "path",
                  "categories", "state")
 
@@ -531,6 +593,8 @@ def journal_lines(name: str, t) -> "tuple[list[str], int]":
     if journal.skipped:
         from bob.manage_logs import _format_size
         lines.append(t("journals.skipped", count=journal.skipped, budget=_format_size(FJ.CHAIN_BUDGET, t)))
+    if journal.deleted:
+        lines.append(deleted_text(journal.deleted, t))
     lines.append("")
     # v0.43.0 (user, 23 November 2026) — the columns line up, as everywhere in
     # BOB (CONVENTIONS.md): the author padded to the longest author of this
@@ -553,7 +617,7 @@ def set_max_size(text: str, t, *, ask=None, say=None) -> "tuple[str, list[str]]"
     """``sudo bob --journals max-size SIZE`` (v0.44.0, B-050): the journals'
     ceiling, 64 KiB to 16 MiB; ``default`` for 8 MiB. Said before it is set,
     as decided with the user: nothing is cut — past the ceiling a journal is
-    archived and the next one chained to it; BOB deletes no archive, so the
+    archived and the next one chained to it; BOB deletes an archive only when asked (v0.45.0), so the
     space they take keeps growing. Always written to the admin journal.
     Returns (tone, lines): tone "done", or "info" when abandoned."""
     from bob import team
@@ -583,6 +647,54 @@ def set_max_size(text: str, t, *, ask=None, say=None) -> "tuple[str, list[str]]"
     return "done", [t("journals.max_size_set", ceiling=shown)]
 
 
+def deleted_text(event: dict, t) -> str:
+    """The line said above a journal whose oldest archives were deleted."""
+    who = (event.get("by") or {}).get("login") or (event.get("by") or {}).get("sudo") or "?"
+    return t("journals.archives_deleted", count=len(event.get("archives") or []), who=who,
+             at=str(event.get("at", ""))[:16].replace("T", " "))
+
+
+#: The journals --journals delete-archives names: the three, and the journal of fixes.
+_DELETABLE = tuple(CHANNELS) + ("fixes",)
+
+
+def delete_archives(which: str, count_text: str, t, *, ask=None, say=None) -> "list[str]":
+    """``sudo bob --journals delete-archives NAME N`` (v0.45.0, B-050 — the
+    master's action, which they may delegate with the attribute ``archives``):
+    the *N* oldest archives of journal *NAME* deleted, asked first, written in
+    the journal itself. Without a team, root's, as every administration."""
+    from bob import team
+    if which not in _DELETABLE:
+        raise team.TeamError("journals_usage")
+    try:
+        count = int(count_text)
+    except ValueError:
+        raise team.TeamError("journals_usage") from None
+    if not team.gate("archives", "delete_archives", t, ask=ask, say=say):
+        return [t("team_wizard.cancelled")]
+    question = t("journals.delete_archives_confirm", count=count, name=which)
+    if ask is not None:
+        confirmed = bool(ask(question))
+    else:
+        from bob._tty import safe_input
+        if not sys.stdin.isatty():
+            raise team.TeamError("delete_archives_terminal")
+        print("  " + question + " ", end="", file=sys.stderr, flush=True)
+        confirmed = safe_input().strip().lower() in ("y", "yes", "o", "oui")
+    if not confirmed:
+        return [t("team_wizard.cancelled")]
+    try:
+        if which == "fixes":
+            event = FJ.delete_archives(count)
+        else:
+            event = FJ.delete_archives(count, name=CHANNELS[which][0], genesis=_genesis(which),
+                                       tag=CHANNELS[which][1], describe=witness_message)
+    except FJ.FixJournalError as exc:
+        raise team.TeamError("delete_archives_failed",
+                             reason=t(f"fix_journal.err.{exc.key}", **exc.vars)) from None
+    return [t("journals.archives_deleted_done", count=len(event.get("archives") or []), name=which)]
+
+
 def run(args: "list[str]", t) -> int:
     """``bob --journals [on|off CAT[,CAT] | show NAME | max-size SIZE]``."""
     from bob import team
@@ -598,6 +710,8 @@ def run(args: "list[str]", t) -> int:
             lines, code = set_max_size(args[1], t)[1], 0
         elif args[0].startswith("max-size=") and len(args) == 1:
             lines, code = set_max_size(args[0].split("=", 1)[1], t)[1], 0
+        elif args[0] == "delete-archives" and len(args) == 3:
+            lines, code = delete_archives(args[1], args[2], t), 0
         else:
             raise team.TeamError("journals_usage")
     except team.TeamError as exc:

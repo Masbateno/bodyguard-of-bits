@@ -157,10 +157,10 @@ def test_esc_on_the_list_opens_the_menu_of_every_wizard(cron_host):
 
 
 def test_a_function_key_on_the_list_opens_its_wizard(cron_host):
-    """The list is --manage-cron's landing screen: F2-F5 act there."""
+    """The list is --manage-cron's landing screen: F2-F6 act there (F4: the reports, 0.45.0)."""
     with pytest.raises(_keys.SwitchScreen) as asked:
         cron_host.cron._run_manage_cron_curses(_Screen([268]), SimpleNamespace(lang="en"), _t)
-    assert asked.value.target == "team"
+    assert asked.value.target == "logs"
 
 
 def test_a_function_key_below_the_list_does_nothing():
@@ -168,7 +168,7 @@ def test_a_function_key_below_the_list_does_nothing():
     from bob.tui import cron
     scr = _Screen([268, 7, 27])
     assert cron._curses_choice_screen(scr, _t, "title", "prompt", ["a", "b"], 0) is None
-    assert "F2-F5" not in scr.drawn()
+    assert "F2-F6" not in scr.drawn()
 
 
 def test_enter_on_the_list_says_edit():

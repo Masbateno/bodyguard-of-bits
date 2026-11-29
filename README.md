@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.44.0-brightgreen)
+![Release](https://img.shields.io/badge/version-0.45.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -280,7 +280,8 @@ sudo bob --output-dir /var/reports --format json
 **Cron scheduling:**
 ```
 sudo bob --install-cron           # interactive wizard
-sudo bob --bob-tui                # every wizard in one menu (F2-F5, Ctrl+G, Esc)
+sudo bob --bob-tui                # every wizard in one menu (F2-F6, Ctrl+G, Esc)
+sudo bob --manage-config          # SSH, Bash, APT, Samba config files: edit, checked first, copies
 sudo bob --manage-cron            # manage installed jobs
 ```
 Jobs live in `/etc/cron.d/bob-{name}`. Email notification on exit code > 0.
