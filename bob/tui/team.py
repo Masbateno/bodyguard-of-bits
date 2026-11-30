@@ -18,6 +18,7 @@ Like every module under bob/tui, this one never imports curses at top level.
 from __future__ import annotations
 
 from bob import _names
+from bob._privilege import with_privilege
 from bob.tui import _keys
 
 #: The landing screen: four choices; q exits, l switches language.
@@ -247,7 +248,7 @@ def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False
     from bob.tui import fixlog as _fl
     names = (sorted(decl.members) if members_too else []) + team.candidate_accounts(decl)
     lo, hi = team.uid_range()
-    head = t("team_tui.pick_head", low=lo, high=hi) if names else t("team_tui.no_candidates", low=lo, high=hi)
+    head = t("team_tui.pick_head", low=lo, high=hi) if names else with_privilege(t("team_tui.no_candidates", low=lo, high=hi))
     if members_too:
         head = t("team_tui.pick_master_head", low=lo, high=hi)
     rows = list(range(2, 2 + len(names) + 1))
@@ -304,6 +305,7 @@ def _team(stdscr, curses, t, has_color) -> None:
     anchor: "str | None" = None
     marked: "set[str]" = set()
     title = "  bob --manage-team    " + t("team_tui.team_title")
+    scroll = 0
     while True:
         h, w = stdscr.getmaxyx()
         try:
@@ -329,20 +331,32 @@ def _team(stdscr, curses, t, has_color) -> None:
         marked &= set(members)
         keys = _TEAM_MARKED_KEYS if marked else _TEAM_KEYS
         masters = team.masters(decl)
-        body = [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
+        # v0.45.0 (B-055 step 3) — the declaration against the group bob, the
+        # commands said, never run; after the rows — before them when the
+        # group is an account's own (v0.45.1, B-061: a warning no length of
+        # the list may push off the screen).
+        gap = team.group_gap(decl)
+        said: "list[tuple[str, str]]" = []
+        for ln in team.group_lines(decl, t, gap):
+            if ln.startswith("    "):
+                said.append(("  " + ln, "verbatim"))
+                continue
+            # v0.45.1 (B-061) — seen on the real Mint's screen: cut at its
+            # edge, the warning lost what not to do. Wrapped; commands whole.
+            kind = "ok" if ln == t("team.group.ok", group=team.GROUP) else "warn"
+            said += _fl._wrap([("  " + ln, kind)], w)
+        body = said + [("", "body")] if gap.get("personal") else []
+        body += [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
+        first = len(body)                        # where the members' rows start
         # Numbered, a mark before the number: the convention of every list.
         body += [(f"{' ✓' if m in marked else '  '}{i:>2}  {_names.cell(m, 18)} "
                   f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}", "body")
                  for i, m in enumerate(members, 1)]
         if not members:
             body.append(("  " + t("team_wizard.no_members"), "body"))
-        # v0.45.0 (B-055 step 3) — the declaration against the group bob,
-        # the commands said, never run; after the rows, so they keep their places.
-        gap_lines = team.group_lines(decl, t)
-        body.append(("", "body"))
-        body += [("  " + ln, "verbatim" if ln.startswith("    ") else
-                  ("ok" if ln == t("team.group.ok", group=team.GROUP) else "warn")) for ln in gap_lines]
-        rows = list(range(len(masters) + 1, len(masters) + 1 + len(members)))
+        if not gap.get("personal"):
+            body += [("", "body")] + said
+        rows = list(range(first, first + len(members)))
         # v0.43.0 — the selection stays on the member just left (by name, the
         # list may have changed); a member removed leaves it at the same rank.
         if anchor in members:
@@ -352,7 +366,16 @@ def _team(stdscr, curses, t, has_color) -> None:
         else:
             cursor = None
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
-        _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, cursor, status)
+        # v0.45.1 — the list follows the selection: on a screen shorter than
+        # the team, a member could be selected, and acted on, unseen. From the
+        # first member the top is shown; from the last, what is under the list.
+        if cursor is None or (cursor == rows[0] and cursor < body_h):
+            scroll = 0
+        else:
+            scroll = _fl._follow(cursor, scroll, body_h)
+            if cursor == rows[-1]:
+                scroll = max(scroll, min(cursor, len(body) - body_h))
+        _fl._draw(stdscr, curses, t, title, body, keys, has_color, scroll, cursor, status)
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)

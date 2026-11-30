@@ -206,11 +206,10 @@ def _group_id() -> int:
     the team reads its journals without ``adm``) — else ``adm``, else root's."""
     import grp
     if _team_declared():
-        try:
-            from bob.team import GROUP
-            return grp.getgrnam(GROUP).gr_gid
-        except KeyError:
-            pass
+        from bob.team import team_group
+        group = team_group()          # never an account's personal group (v0.45.1, B-061)
+        if group is not None:
+            return group.gr_gid
     try:
         return grp.getgrnam(_GROUP).gr_gid
     except KeyError:
@@ -231,8 +230,22 @@ def _regroup(fd: int, st) -> None:
     """A journal (or its directory) of root's brought to the journals' group
     when it is not — the team declared after it was made, or removed."""
     gid = _group_id()
-    if st.st_uid == _JOURNAL_UID and st.st_gid != gid:
+    if st.st_uid != _JOURNAL_UID or st.st_gid == gid:
+        return
+    try:
         os.fchown(fd, _JOURNAL_UID, gid)
+    except PermissionError:
+        # v0.45.1 — measured on a real Alpine (ext4): the kernel refuses to
+        # change the group of an append-only file, root's own included. A
+        # journal could no longer be written once its group had to change.
+        # The attribute is taken off for the change, and put back.
+        if not _append_only(fd):
+            raise
+        _clear_append_only(fd)
+        try:
+            os.fchown(fd, _JOURNAL_UID, gid)
+        finally:
+            _set_append_only(fd)
 
 
 def _owner_name(uid: int) -> str:
@@ -535,7 +548,11 @@ def _open_dir() -> int:
         os.close(dfd)
         raise FixJournalError("foreign_owner", owner=_owner_name(st.st_uid))
     else:
-        _regroup(dfd, st)
+        try:
+            _regroup(dfd, st)
+        except BaseException:
+            os.close(dfd)
+            raise
     return dfd
 
 
@@ -545,6 +562,7 @@ def _open_locked(name: "str | None" = None) -> "tuple[int, int]":
     if os.geteuid() != _JOURNAL_UID:
         raise FixJournalError("needs_root")
     dfd = _open_dir()
+    fd = -1
     try:
         try:
             fd = os.open(name or NAME, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -565,26 +583,28 @@ def _open_locked(name: "str | None" = None) -> "tuple[int, int]":
             if now is not None and (now.st_ino, now.st_dev) == (st.st_ino, st.st_dev):
                 break
             os.close(fd)
+            fd = -1                  # not ours any more, should the next open fail
             fd = os.open(name or NAME, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
                          _JOURNAL_MODE, dir_fd=dfd)
             fcntl.flock(fd, fcntl.LOCK_EX)
             st = os.fstat(fd)
         else:
-            os.close(fd)
             raise FixJournalError("busy")
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
-            os.close(fd)
             raise FixJournalError("not_regular")
         if st.st_size == 0:
             os.fchown(fd, _JOURNAL_UID, _group_id())
             os.fchmod(fd, _JOURNAL_MODE)
         elif st.st_uid != _JOURNAL_UID:
-            os.close(fd)
             raise FixJournalError("foreign_owner", owner=_owner_name(st.st_uid))
         else:
             _regroup(fd, st)
         return fd, dfd
     except BaseException:
+        # v0.45.1 — the journal too: left open, it kept its lock, and the next
+        # write of the same process waited for it without end (measured).
+        if fd >= 0:
+            os.close(fd)
         os.close(dfd)
         raise
 
@@ -627,6 +647,13 @@ def _flags(fd: int) -> int:
     buf = bytearray(8)
     fcntl.ioctl(fd, _FS_IOC_GETFLAGS, buf, True)
     return struct.unpack_from("i", buf)[0]
+
+
+def _append_only(fd: int) -> bool:
+    try:
+        return bool(_flags(fd) & _FS_APPEND_FL)
+    except OSError:
+        return False
 
 
 def _set_append_only(fd: int) -> bool:

@@ -5174,7 +5174,7 @@
       "no_declaration": "Aucune déclaration d'équipe ({path}) : d'abord sudo bob --team init.",
       "is_master": "{account} est le maître et a tous les attributs.",
       "not_member": "{account} n'est pas dans la déclaration d'équipe.",
-      "no_account": "Aucun compte nommé {account} sur cet hôte — créez-le d'abord : sudo useradd -m {account}",
+      "no_account": "Aucun compte nommé {account} sur cet hôte — créez-le d'abord : {cmd}",
       "unknown_attribute": "Attribut inconnu : {attribute}. Connus : {known}",
       "no_attribute": "Aucun attribut donné.",
       "journals_unknown": "Catégorie inconnue : {category}. Connues : {known}",
@@ -5216,6 +5216,8 @@
       "absent": "Le groupe de l'équipe {group} n'existe pas : les rapports et journaux partagés en ont besoin. Pour le créer :",
       "missing": "Déclarés mais hors du groupe {group} : {accounts}. Pour les ajouter :",
       "extra": "Dans le groupe {group} mais non déclarés : {accounts}. Pour les retirer :",
+      "personal": "Le groupe {group} est le groupe principal de {owners} : le groupe d'un compte, pas celui de l'équipe. BOB ne partage avec lui ni rapport ni journal, et ne propose d'y ajouter personne (un membre atteindrait ce que ce compte partage avec son groupe).",
+      "personal_added": "Autres comptes déclarés présents dans le groupe {group}, qui n'est pas celui de l'équipe : {accounts}. S'ils y ont été ajoutés pour l'équipe, retirez-les :",
       "ok": "Le groupe {group} contient les comptes de l'équipe, pas plus"
     },
     "refused": "Refusé : {account} ne peut lancer que certaines commandes en root (ses règles sudo ou doas n'accordent pas toutes les commandes), le périmètre déclaré est donc appliqué (la tentative est écrite au journal d'équipe).",
@@ -5471,7 +5473,8 @@
   },
   "shared_reports": {
     "not_in_group": "Hors du groupe de l'équipe bob : ce rapport reste dans votre propre dossier, pas dans {path}",
-    "not_made": "Le dossier des rapports de l'équipe {path} n'a pas pu être créé : {error}"
+    "not_made": "Le dossier des rapports de l'équipe {path} n'a pas pu être créé : {error}",
+    "closed": "{path} appartenait au groupe bob, qui est celui d'un compte, pas de l'équipe : repris à ce groupe, contenu gardé. Jusqu'ici, ce compte pouvait y accéder."
   },
   "screen_help": {
     "title": "aide — {screen}",

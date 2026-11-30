@@ -39,6 +39,9 @@ class _Pwd:
     def __init__(self, primary=()):
         self.primary = primary
 
+    def getpwnam(self, name):              # no account is named bob here (v0.45.1, B-061)
+        raise KeyError(name)
+
     def getpwall(self):
         return [SimpleNamespace(pw_name=n, pw_gid=900) for n in self.primary] + \
                [SimpleNamespace(pw_name="other", pw_gid=1)]
@@ -52,13 +55,15 @@ def test_no_group_says_so_and_every_account_is_missing():
     assert gap == {"exists": False, "missing": ["alice", "boss", "carl"], "extra": []}
 
 
-def test_a_primary_group_counts_as_membership():
-    gap = team.group_gap(DECL, _Grp(["alice"]), _Pwd(primary=["boss"]))
-    assert gap["missing"] == ["carl"]
+def test_a_primary_group_is_that_accounts_own_declared_or_not():
+    """v0.45.1 (B-061): 0.45.0 counted it as membership of the team's group."""
+    for owner in ("boss", "eve"):
+        gap = team.group_gap(DECL, _Grp(["alice"]), _Pwd(primary=[owner]))
+        assert gap["personal"] == [owner] and gap["missing"] == gap["extra"] == []
 
 
-def test_an_undeclared_supplementary_member_is_extra_a_primary_one_is_not_proposed():
-    gap = team.group_gap(DECL, _Grp(["alice", "boss", "carl", "mallory"]), _Pwd(primary=["eve"]))
+def test_an_undeclared_supplementary_member_is_extra():
+    gap = team.group_gap(DECL, _Grp(["alice", "boss", "carl", "mallory"]), _Pwd())
     assert gap["extra"] == ["mallory"] and gap["missing"] == []
 
 
@@ -116,7 +121,9 @@ class _Groups:
 @pytest.fixture
 def groups(monkeypatch):
     import grp
+    import pwd
     monkeypatch.setattr(grp, "getgrnam", _Groups().getgrnam)
+    monkeypatch.setattr(pwd, "getpwnam", _Pwd().getpwnam)
 
 
 def test_with_a_team_the_journals_are_the_groups(groups, monkeypatch):

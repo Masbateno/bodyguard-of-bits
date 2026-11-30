@@ -619,7 +619,25 @@ first row (*no address*) stops your mail. The text menu offers the same book.
 One Linux group, `bob`: the declaration is compared with its real members, and
 the gap is said with the commands that close it (`groupadd bob`, `usermod -aG
 bob <account>`, `gpasswd -d <account> bob`) — said, never run. The perimeters
-stay in `/etc/bob/team.conf`.
+stay in `/etc/bob/team.conf`. On a host that has only busybox's tools (Alpine
+without the `shadow` package), the commands shown are busybox's: `addgroup bob`,
+`addgroup <account> bob`, `delgroup <account> bob`.
+
+**An account's own group (0.45.1)**: if `bob` is the primary group of an account,
+whatever its name and declared or not, it is that account's, not the team's. BOB
+names the account, shares no report and no journal with that group, and proposes
+adding no one to it; the other declared accounts in it are listed with the
+command that takes them out, in case they were added for the team. 0.45.0 took
+such a group for the team's: **an account named `bob` could read the team's
+reports and journals, and write in the reports' folder**. The first audit run as
+root with 0.45.1 takes both folders back from that group, keeps their content,
+and says so: `/var/lib/bob/reports` becomes root's alone (`0700`), and
+`/var/log/bob` goes back to root:adm (root's own group where there is no `adm`),
+which the members of `adm` read, as without a team. BOB cannot say what was read
+or changed before. Such a host has no shared reports, and the team's group
+cannot have another name yet. As without a team, the first `-d` on a terminal
+asks where to store them, unless a folder was already chosen. An account that a
+directory service does not list is seen only if it is named `bob`.
 
 With a team declared and the group present:
 

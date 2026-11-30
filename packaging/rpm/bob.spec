@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.45.0
+Version:        0.45.1
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,18 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Mon Nov 30 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.45.1-1
+- Journals: they can be written again once a team and its group are
+  made on a host that already had some (append-only files refuse a
+  change of group); a refused write no longer keeps their lock.
+- Security, BREAKING on the hosts it concerns: an account's primary
+  group named bob is no longer taken for the team's; the first audit
+  run as root takes the team's reports and journals back from it.
+- Where only busybox's account tools are there (Alpine), the group and
+  account commands shown are busybox's.
+- --manage-team: the member list follows the selection, and what it
+  says of the group is no longer cut.
+
 * Mon Nov 30 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.45.0-1
 - BREAKING (root): with an account behind sudo or doas, root no longer
   runs the audit: it keeps the collection, by name, from a closed

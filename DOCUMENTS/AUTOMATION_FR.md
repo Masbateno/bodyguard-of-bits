@@ -629,7 +629,27 @@ courriels. Le menu texte propose le même carnet.
 Un seul groupe Linux, `bob` : la déclaration est comparée à ses vrais membres,
 et l'écart est dit avec les commandes qui le comblent (`groupadd bob`, `usermod
 -aG bob <compte>`, `gpasswd -d <compte> bob`) — dites, jamais lancées. Les
-périmètres restent dans `/etc/bob/team.conf`.
+périmètres restent dans `/etc/bob/team.conf`. Sur un hôte qui n'a que les outils
+de busybox (Alpine sans le paquet `shadow`), les commandes affichées sont celles
+de busybox : `addgroup bob`, `addgroup <compte> bob`, `delgroup <compte> bob`.
+
+**Le groupe d'un compte (0.45.1)** : si `bob` est le groupe principal d'un compte,
+quel que soit son nom et qu'il soit déclaré ou non, c'est le groupe de ce compte,
+pas celui de l'équipe. BOB nomme le compte, ne partage avec ce groupe ni rapport
+ni journal, et ne propose d'y ajouter personne ; les autres comptes déclarés qui
+s'y trouvent sont listés avec la commande qui les en retire, au cas où ils y
+auraient été ajoutés pour l'équipe. La 0.45.0 prenait un tel groupe pour celui de
+l'équipe : **un compte nommé `bob` pouvait lire les rapports et les journaux de
+l'équipe, et écrire dans le dossier des rapports**. Le premier audit lancé en
+root avec la 0.45.1 reprend les deux dossiers à ce groupe, garde leur contenu et
+le dit : `/var/lib/bob/reports` passe à root seul (`0700`), et `/var/log/bob`
+revient à root:adm (au groupe de root s'il n'y a pas d'`adm`), que les membres
+d'`adm` lisent, comme sans équipe. BOB ne peut pas dire ce qui a été lu ou
+modifié avant. Un tel hôte n'a pas de rapports partagés, et le groupe de
+l'équipe ne peut pas encore porter un autre nom. Comme sans équipe, le premier
+`-d` dans un terminal demande où les ranger, sauf si un dossier a déjà été
+choisi. Un compte qu'un service d'annuaire ne liste pas n'est vu que s'il se
+nomme `bob`.
 
 Avec une équipe déclarée et le groupe présent :
 

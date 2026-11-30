@@ -81,7 +81,9 @@ _LOCKOUT_COMMANDS = re.compile(
     r"|(?<![\w-])nft\s+.*policy\s+drop"
     # v0.34.0 — removing an account from a group (docker) can cut the
     # operator's own access: shown, never run unattended.
-    r"|(?<![\w-])gpasswd\s+(?:-d|--delete)\s",
+    r"|(?<![\w-])gpasswd\s+(?:-d|--delete)\s"
+    # v0.45.1 (B-062) — the same removal as busybox writes it (Alpine).
+    r"|(?<![\w-])del(?:group|user)\s",
     re.IGNORECASE,
 )
 

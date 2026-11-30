@@ -20,18 +20,49 @@ DIR = Path("/var/lib/bob/reports")
 _DIR_MODE = 0o2770
 REPORT_MODE = 0o640
 _ROOT_UID = 0
+_ROOT_GID = 0
 
 
 def team_gid() -> "int | None":
-    """The group ``bob``'s id when a team is declared and the group exists."""
-    import grp
+    """The team's group's id when a team is declared and the group exists —
+    never an account's own (v0.45.1, B-061)."""
     from bob import team
     try:
         if team.load() is None:
             return None
-        return grp.getgrnam(team.GROUP).gr_gid
-    except (team.TeamError, KeyError, OSError):
+        group = team.team_group()
+        return None if group is None else group.gr_gid
+    except (team.TeamError, OSError):
         return None
+
+
+def close_personal() -> "list[Path]":
+    """Root: the folders 0.45.0 gave to an account's personal group, taken
+    back, their content kept (v0.45.1, B-061): the reports' becomes root's
+    alone, 0700; the journals' goes back to the journals' group, each journal
+    following when it is next opened. Returns the folders closed by this
+    call; a folder that is not root's, or not that group's, is left as it is."""
+    from bob import fix_journal, team
+    group, owners = team.find_group()
+    if not owners or os.geteuid() != 0:
+        return []
+    closed = []
+    for folder, gid, mode in ((DIR, _ROOT_GID, 0o700), (fix_journal.DIR, fix_journal._group_id(), None)):
+        try:
+            fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except FileNotFoundError:
+            continue
+        try:
+            st = os.fstat(fd)
+            if st.st_uid != _ROOT_UID or st.st_gid != group.gr_gid:
+                continue
+            if mode is not None:
+                os.fchmod(fd, mode)             # closed first, then given back
+            os.fchown(fd, _ROOT_UID, gid)
+            closed.append(Path(folder))
+        finally:
+            os.close(fd)
+    return closed
 
 
 def ensure() -> "Path | None":

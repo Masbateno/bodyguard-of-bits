@@ -6,6 +6,188 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.45.1] — 30-11-2026
+
+**Patch — les journaux s'écrivent de nouveau quand l'équipe a son groupe ; le
+groupe principal d'un compte n'est plus pris pour celui de l'équipe.**
+
+Ce qui change, pour quel hôte :
+
+- **Une équipe et son groupe `bob` ont été créés sur un hôte qui avait déjà des
+  journaux de BOB** : avec la 0.45.0, ces journaux ne pouvaient plus être écrits
+  (section 2). Mettez à jour ; rien d'autre n'est à faire.
+- **Une équipe est déclarée, et le groupe `bob` est le groupe principal d'un
+  compte** (le plus souvent un compte nommé `bob`) : un correctif de sécurité, et
+  **BREAKING** (section 1). Mettez à jour, puis lancez un audit en root
+  (`sudo bob`, ou `doas bob`) : c'est lui qui reprend les dossiers à ce groupe.
+- **Tout autre hôte avec une équipe** : la liste des membres de `--manage-team`
+  suit la sélection, et ce qu'elle dit du groupe n'est plus coupé (section 4).
+- **Un hôte qui n'a que les outils de comptes de busybox** (Alpine sans le
+  paquet `shadow`) : les commandes affichées changent (section 3).
+- **Tout autre hôte** : là où il n'y a que doas, deux messages qui disent comment
+  créer un compte nomment désormais `doas` ; rien d'autre ne change.
+
+### 1. Sécurité — le groupe d'un compte était pris pour celui de l'équipe
+
+La 0.45.0 reconnaissait le groupe de l'équipe à son seul nom, `bob`. Là où chaque
+compte reçoit son propre groupe, un compte nommé `bob` en a un de ce nom. Seule la
+0.45.0 est touchée : le groupe de l'équipe y est apparu.
+
+- **Mesuré** avec le vrai code, une équipe déclarée sans le compte `bob` : en root
+  dans des conteneurs (Debian 13, Alpine 3.24), et sur une vraie Linux Mint 22.3 et
+  une vraie Alpine 3.24, l'équipe et les audits lancés par `sudo` ou `doas` dans un
+  terminal :
+
+  | Le compte `bob`, non déclaré | 0.45.0 | 0.45.1 |
+  |---|---|---|
+  | un rapport dans `/var/lib/bob/reports` | lu | refusé |
+  | un nouveau fichier dans ce dossier | écrit | refusé |
+  | le journal de l'équipe dans `/var/log/bob` | lu, pas écrit | refusé |
+
+  La colonne 0.45.1 part de ce que la 0.45.0 avait créé. La 0.45.0 proposait
+  aussi `usermod -aG bob <membre>` (lancée sur la Mint), qui donnait aux membres
+  accès à ce que ce compte partage avec son groupe.
+- **La règle** : le groupe `bob` n'est celui de l'équipe que s'il n'est le groupe
+  principal d'aucun compte — quel que soit le nom du compte, déclaré ou non. BOB
+  ne cherche pas comment le groupe a été créé. Lu par la 0.45.1 sur de vrais
+  comptes, en root dans un conteneur Debian 13 :
+
+  | Groupe `bob` | Lu comme |
+  |---|---|
+  | créé avec le compte `bob` | celui de ce compte |
+  | créé d'abord, puis donné au compte `bob` comme groupe principal | celui de ce compte |
+  | resté le groupe principal du compte `bob` renommé `robert` (`usermod -l`) | celui de `robert` |
+  | créé à la main, groupe principal d'aucun compte, avec ou sans autres membres | celui de l'équipe |
+
+  Dans le dernier cas, un membre non déclaré lit toujours ce que l'équipe
+  partage, et BOB le dit, comme en 0.45.0. Les comptes sont lus dans la liste du
+  système : un compte qu'un service d'annuaire ne liste pas n'est vu que s'il se
+  nomme `bob`.
+- **Ce que BOB fait alors** : il nomme le compte, ne partage avec ce groupe ni
+  rapport ni journal, et ne propose d'y ajouter personne. Les autres comptes
+  déclarés qui s'y trouvent sont listés avec la commande qui les en retire, au cas
+  où ils y auraient été ajoutés pour l'équipe : BOB ne peut pas savoir pourquoi
+  ils y sont.
+- **Ce que la 0.45.0 a ouvert** est repris à ce groupe par le premier audit lancé
+  en root, qui le dit sur stderr : `/var/lib/bob/reports` passe à root seul
+  (`0700`) ; `/var/log/bob` retrouve le groupe et les droits qu'il a sans équipe
+  (`adm`, sinon le groupe de root ; `0750`, les journaux en `0640`). Le contenu est
+  gardé ; chaque journal revient à ce groupe à sa prochaine ouverture en écriture. Seul un
+  dossier de root appartenant à ce groupe est modifié. Ouvrir un assistant ne les
+  reprend pas.
+- **Les journaux ne deviennent pas réservés à root** : comme sur tout hôte sans
+  équipe, les membres d'`adm` les lisent. Mesuré dans ce conteneur : le compte
+  `bob`, mis dans `adm`, lisait encore un journal ; hors d'`adm`, il était refusé.
+- **Ce que BOB ne peut pas dire** : ce que ce compte a lu, modifié ou supprimé
+  avant la mise à jour. Sur un tel hôte, considérez que ce compte a pu accéder
+  aux rapports de ce dossier.
+- **BREAKING sur un tel hôte** : les rapports ne sont plus partagés ; ceux de
+  chacun vont de nouveau dans son propre dossier, comme sans équipe : le premier
+  `-d` dans un terminal demande lequel, sauf si un dossier a déjà été choisi ; sans
+  terminal (cron), rien n'est demandé. Ceux qui sont déjà dans le dossier partagé
+  sont hors d'atteinte sans root, même pour leurs auteurs ; ils ne sont pas
+  déplacés. Cela vaut aussi pour un hôte où un compte déclaré a reçu le groupe de
+  l'équipe comme groupe principal, ce que la 0.45.0 comptait comme une
+  appartenance. Le groupe de l'équipe ne peut pas encore porter un autre nom
+  (B-066 dans le backlog).
+
+### 2. Les journaux ne pouvaient plus être écrits une fois leur groupe changé
+
+Les journaux de BOB sont en ajout seul (`chattr +a`), là où le système de fichiers
+le permet. Depuis la 0.45.0, ils appartiennent au groupe de l'équipe dès qu'une
+équipe et son groupe existent, et un journal existant change de groupe à sa
+prochaine ouverture en écriture. Le noyau refuse ce changement sur un fichier en ajout seul,
+même à root. Seule la 0.45.0 est touchée.
+
+- **Mesuré** sur une vraie Alpine 3.24 (ext4), sans compte nommé `bob` : des
+  journaux créés sans équipe, puis une équipe et son groupe ; les fonctions mêmes
+  de la 0.45.0 et de la 0.45.1, appelées en root :
+
+  | | 0.45.0 | 0.45.1 |
+  |---|---|---|
+  | la vérification que fait `--fix --apply` avant sa première commande | refusée | passée |
+  | une première écriture dans un journal | refusée | écrite |
+  | une seconde écriture par le même processus | sans fin (arrêtée après 12 s) | écrite |
+
+  Avec la 0.45.1, l'attribut était remis après le changement et la chaîne intacte ;
+  les journaux sont aussi revenus à `adm` une fois l'équipe retirée.
+- **La 0.45.0 disait** que le journal ne pouvait pas être écrit : ce qui a été fait
+  entre-temps y manque, et ne peut pas y être ajouté après coup. D'après son code,
+  `--fix --apply` s'arrête à cette vérification, avant sa première commande : c'est
+  lu dans le code, la commande entière n'a pas été lancée.
+- **Le correctif** : l'attribut est retiré pour ce seul changement, sous le verrou
+  du journal, et remis même si le changement échoue. Tout autre refus reste une
+  erreur. **S'il ne peut pas être remis** (simulé), l'écriture a lieu et sa ligne
+  note que le journal n'était pas en ajout seul ; chaque écriture tente de le
+  remettre. **Interrompu entre les deux** (mesuré sur cette Alpine, le processus tué
+  à cet endroit) : le journal est resté sans l'attribut, l'écriture suivante l'a
+  remis, et la chaîne était intacte. Jusqu'à cette écriture, le journal reste
+  sans l'attribut : la première vérification de `--fix --apply` n'écrit rien et ne
+  le remet pas, et BOB ne dit qu'il manque que pour le journal des correctifs, pas
+  pour ceux de l'équipe, des audits programmés et de l'administration. Lu dans le
+  code : chaque ligne de ces quatre journaux est écrite après la demande de
+  l'attribut.
+- **L'attente sans fin** : après le refus, BOB gardait le journal ouvert et
+  verrouillé ; son écriture suivante attendait son propre verrou. Vu avec
+  `doas bob --team grant` sur cette Alpine, avant le correctif. Chaque refus
+  referme désormais le journal.
+
+### 3. Les commandes de groupe et de compte existent sur l'hôte
+
+Mesuré sur Alpine 3.24 et 3.22 sans le paquet `shadow` : `groupadd`, `usermod`,
+`gpasswd` et `useradd`, que BOB affichait, n'y sont pas. Les commandes de busybox
+y ont fait chacune des quatre actions, et sur la vraie Alpine 3.24, lancées par
+`doas` exactement comme BOB les affiche (là, le `usermod` de la 0.45.0 rendait 127) :
+
+| Affiché jusqu'ici | Affiché là où seul busybox l'a |
+|---|---|
+| `groupadd G` | `addgroup G` |
+| `usermod -aG G A` | `addgroup A G` |
+| `gpasswd -d A G` | `delgroup A G` |
+| `useradd -m A` | `adduser -D A` |
+
+- Chaque outil est cherché séparément, dans les dossiers système aussi (le
+  `PATH` d'un compte ordinaire peut ne pas contenir `/usr/sbin`), et remplacé
+  seulement par celui de busybox : l'`addgroup` de Debian est un autre programme.
+- Cela vaut pour les écrans de l'équipe, pour les constats sur les groupes
+  `docker`, `lxd` et `incus-admin`, et pour `--explain` ; les deux messages qui
+  disent comment créer un compte nomment aussi `doas` là où il n'y a que doas.
+- `delgroup` et `deluser` rejoignent `gpasswd -d` parmi les commandes que
+  `--fix --apply` ne lance jamais : retirer un compte d'un groupe peut couper
+  son accès.
+- Toute autre forme reste telle quelle (`usermod -g`, `groupadd -r`…) : aucune
+  forme busybox n'a été mesurée pour elle.
+
+### 4. La liste des membres de `--manage-team`
+
+- Ce qui est dit du groupe était coupé au bord de l'écran : vu sur la vraie
+  Mint, le nouvel avertissement perdait ce qu'il ne faut pas faire. Ces textes
+  vont désormais à la ligne, les commandes restent entières, et l'avertissement
+  sur un groupe personnel vient en premier, au-dessus de la liste. Revu sur la
+  Mint et sur Alpine : 110 colonnes en français, 80×24 en anglais.
+- La liste ne défilait pas : avec 40 membres sur 24 lignes (simulé), le dernier
+  pouvait être sélectionné, et une action lancée sur lui, sans qu'il soit à
+  l'écran. Elle suit désormais la sélection, et son dernier membre fait apparaître
+  ce qui est écrit dessous.
+
+### 5. Ce qui n'a pas été mesuré
+
+La section 1 sur d'autres systèmes que Debian 13, Linux Mint 22.3 et Alpine ; la
+Mint a été mesurée avant que la règle couvre les comptes de tout nom, et le compte
+renommé comme `adm` seulement en conteneur ; un compte d'un service d'annuaire. La
+section 2 sur un autre système de fichiers qu'ext4, ou un autre hôte qu'Alpine, et
+un `--fix --apply` entier dans ce cas. Les empreintes absentes de `rpm -V` restent
+à mesurer sur une vraie openSUSE Leap 16.0. Les blocs-notes de l'équipe, publiés
+en 0.45.0, ont maintenant été mesurés aussi sur la vraie Mint et la vraie Alpine
+(ACL sur ext4, réparations, `nano` et le `vi` de busybox lancés sous le compte
+appelant).
+
+### 6. Tests
+
+**Tests** 26492 → **26696**, mutations 2743 → **2778**, toutes tuées. Les groupes, les
+comptes, les outils et root sont remplacés dans les nouveaux tests : aucun ne lit
+ceux de l'hôte.
+
 ## [0.45.0] — 30-11-2026
 
 **BREAKING pour les audits lancés par sudo ou doas, et pour les équipes : root

@@ -14,6 +14,7 @@ import sys
 
 from bob import journals as J
 from bob import team
+from bob._privilege import with_privilege
 from bob._tty import safe_input
 
 
@@ -95,7 +96,7 @@ def _ask_account(t, decl, op: str) -> str:
         for i, name in enumerate(names, 1):
             print(f"    {i:>2}  {name}")
     elif op == "grant":
-        print("  ℹ " + t("team_tui.no_candidates", low=lo, high=hi))
+        print("  ℹ " + with_privilege(t("team_tui.no_candidates", low=lo, high=hi)))
     answer = _ask(t, "team_wizard.ask_account_or_number")
     if answer.isdigit() and 1 <= int(answer) <= len(names):
         return names[int(answer) - 1]

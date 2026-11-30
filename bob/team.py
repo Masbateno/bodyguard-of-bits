@@ -575,22 +575,60 @@ def _split_attrs(values: "list[str]") -> "list[str]":
 GROUP = "bob"
 
 
-def group_gap(decl: Declaration, _grp=None, _pwd=None) -> dict:
-    """The declared accounts against the group's real members: ``exists``,
-    ``missing`` (declared, not in it), ``extra`` (in it as a supplementary
-    member, not declared — a primary group cannot be left by ``gpasswd -d``)."""
+def create_account(name: str) -> str:
+    """The command that creates the account *name*, as this host has it."""
+    from bob._privilege import with_privilege
+    return with_privilege(f"sudo useradd -m {name}")
+
+
+def find_group(_grp=None, _pwd=None):
+    """``(group, owners)``: the Linux group named GROUP, or None, and the
+    accounts whose primary group it is.
+
+    v0.45.1 (B-061) — every use of the group asks here: an account's primary
+    group is its own, never the team's, declared or not. Where accounts get a
+    group of their own (useradd, adduser), an account named ``bob`` has one
+    named ``bob``; renamed (``usermod -l``), it keeps it (measured on Debian
+    13). Taken for the team's by its name alone, it gave that account the
+    team's reports and journals (measured on Debian 13, Linux Mint 22.3 and
+    Alpine 3.24), and BOB proposed adding the members to it."""
     import grp as _real_grp
     import pwd as _real_pwd
-    _grp = _grp or _real_grp
     _pwd = _pwd or _real_pwd
-    declared = {*masters(decl), *decl.members} - {""}
     try:
-        group = _grp.getgrnam(GROUP)
+        group = (_grp or _real_grp).getgrnam(GROUP)
     except KeyError:
+        return None, []
+    owners = {pw.pw_name for pw in _pwd.getpwall() if pw.pw_gid == group.gr_gid}
+    try:
+        # asked by name too: a directory service may not list its accounts
+        if _pwd.getpwnam(GROUP).pw_gid == group.gr_gid:
+            owners.add(GROUP)
+    except KeyError:
+        pass
+    return group, sorted(owners)
+
+
+def team_group(_grp=None, _pwd=None):
+    """The team's group, or None: absent, or an account's own."""
+    group, owners = find_group(_grp, _pwd)
+    return None if owners else group
+
+
+def group_gap(decl: Declaration, _grp=None, _pwd=None) -> dict:
+    """The declared accounts against the group's real members: ``exists``,
+    ``missing`` (declared, not in it) and ``extra`` (in it, not declared).
+    With ``personal`` — the accounts whose primary group it is — the group is
+    theirs: ``added`` are the other declared accounts it holds."""
+    declared = {*masters(decl), *decl.members} - {""}
+    group, owners = find_group(_grp, _pwd)
+    if group is None:
         return {"exists": False, "missing": sorted(declared), "extra": []}
-    primary = {pw.pw_name for pw in _pwd.getpwall() if pw.pw_gid == group.gr_gid}
     supplementary = set(group.gr_mem)
-    return {"exists": True, "missing": sorted(declared - supplementary - primary),
+    if owners:
+        return {"exists": True, "personal": owners, "missing": [], "extra": [],
+                "added": sorted((supplementary & declared) - set(owners))}
+    return {"exists": True, "missing": sorted(declared - supplementary),
             "extra": sorted(supplementary - declared)}
 
 
@@ -601,6 +639,14 @@ def group_lines(decl: Declaration, t, gap: "dict | None" = None) -> "list[str]":
     from bob._privilege import with_privilege
     gap = gap if gap is not None else group_gap(decl)
     lines: "list[str]" = []
+    if gap.get("personal"):
+        # v0.45.1 (B-061) — nothing is proposed that would open these accounts'
+        # files; 0.45.0 proposed adding the members: the way back is said.
+        lines.append(t("team.group.personal", group=GROUP, owners=", ".join(gap["personal"])))
+        if gap["added"]:
+            lines.append(t("team.group.personal_added", group=GROUP, accounts=", ".join(gap["added"])))
+            lines += ["    " + with_privilege(f"sudo gpasswd -d {a} {GROUP}") for a in gap["added"]]
+        return lines
     if not gap["exists"]:
         lines += [t("team.group.absent", group=GROUP), "    " + with_privilege(f"sudo groupadd {GROUP}")]
     if gap["missing"]:
@@ -713,7 +759,7 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
     else:
         attrs = _split_attrs(rest[1:])
         if op == "grant" and not _account_exists(account):
-            raise TeamError("no_account", account=account)
+            raise TeamError("no_account", account=account, cmd=create_account(account))
     if not gate("equipe", f"team_{op}", t, ask=ask, say=say):
         return []
     current = list(decl.members.get(account, []))
@@ -771,7 +817,7 @@ def _masters_command(decl: Declaration, op: str, rest: "list[str]", t, *, say=No
         if account in _RESERVED:
             raise TeamError("reserved", account=account)
         if not _account_exists(account):
-            raise TeamError("no_account", account=account)
+            raise TeamError("no_account", account=account, cmd=create_account(account))
     if verb == "master_add" and len(before) >= MAX_MASTERS:
         raise TeamError("masters_full", count=MAX_MASTERS)
     if verb == "master_remove":

@@ -5174,7 +5174,7 @@
       "no_declaration": "No team declaration ({path}): sudo bob --team init first.",
       "is_master": "{account} is the master and holds every attribute.",
       "not_member": "{account} is not in the team declaration.",
-      "no_account": "No account named {account} on this host — create it first: sudo useradd -m {account}",
+      "no_account": "No account named {account} on this host — create it first: {cmd}",
       "unknown_attribute": "Unknown attribute: {attribute}. Known: {known}",
       "no_attribute": "No attribute given.",
       "journals_unknown": "Unknown category: {category}. Known: {known}",
@@ -5216,6 +5216,8 @@
       "absent": "The team's group {group} does not exist: the shared reports and journals need it. To create it:",
       "missing": "Declared but not in the group {group}: {accounts}. To add them:",
       "extra": "In the group {group} but not declared: {accounts}. To take them out:",
+      "personal": "The group {group} is the primary group of {owners}: an account's own group, not the team's. BOB shares no report and no journal with it, and proposes adding no one to it (a member would reach what that account shares with its group).",
+      "personal_added": "Other declared accounts in the group {group}, which is not the team's: {accounts}. If they were added for the team, take them out:",
       "ok": "The group {group} holds the team's accounts, no more"
     },
     "refused": "Refused: {account} may run only some commands as root (its sudo or doas rules do not grant every command), so the declared perimeter is applied (the attempt is written to the team journal).",
@@ -5471,7 +5473,8 @@
   },
   "shared_reports": {
     "not_in_group": "Not in the team's group bob: this report stays in your own folder, not in {path}",
-    "not_made": "The team's reports folder {path} could not be made: {error}"
+    "not_made": "The team's reports folder {path} could not be made: {error}",
+    "closed": "{path} belonged to the group bob, which is an account's own, not the team's: taken back from that group, its content kept. Until now, that account could reach it."
   },
   "screen_help": {
     "title": "help — {screen}",

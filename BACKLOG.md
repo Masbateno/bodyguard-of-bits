@@ -22,15 +22,17 @@ Last updated: 2026-11-30.
 
 | Severity | ID | Description | Planned |
 |---|---|---|---|
-| 🟠 MEDIUM | B-061 | The team's group is recognised by its name alone (`bob`): it is not told apart from the personal group of an account named bob. | 0.45.1 |
+| 🟠 MEDIUM | B-061 | An account's own group (most often an account named bob) was taken for the team's: that account could reach its reports and journals. | 0.45.1 |
+| 🟠 MEDIUM | B-067 | Once a team and its group were made, the journals already there could no longer be written, and a second write waited without end. | 0.45.1 |
 | 🟡 LOW | B-062 | Check on Alpine that the group and account commands BOB proposes exist there; if not, propose the host's own. | 0.45.1 |
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0 and for rpm in 0.45.0; a measurement on a real openSUSE Leap 16.0 remains. | 0.45.1 |
-| 🟢 ENHANCEMENT | B-052 | Team notepads in --manage-team (rights set by Linux ACLs): shipped in 0.45.0; measurements on Alpine and Linux Mint remain. | 0.45.1 |
+| 🟢 ENHANCEMENT | B-052 | Team notepads in --manage-team (rights set by Linux ACLs): shipped in 0.45.0, measured on Linux Mint and Alpine. | 0.45.1 |
+| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0 and for rpm in 0.45.0; a measurement on a real openSUSE Leap 16.0 remains. | 0.46.0 |
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | 0.46.0 |
 | 🟢 ENHANCEMENT | B-060 | Run from BOB any command it proposes, always after a confirmation; not allowing it is the exception, with its reason. | 0.46.0 |
 | 🟢 ENHANCEMENT | B-065 | With --fix --apply -y, say explicitly the risk of going without the confirmation BOB otherwise asks for; the option stays. | 0.46.0 |
+| 🟢 ENHANCEMENT | B-066 | Allow the team's group a name other than bob, for a host where an account already has that name. | 0.46.0 |
 | 🟢 ENHANCEMENT | B-063 | A sixth entry in --bob-tui to run audits interactively, and to apply fixes there after a confirmation. | 0.47.0 |
 | 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.48.0 |
 | 🟢 ENHANCEMENT | B-064 | Create an account from BOB, as smoothly as possible; how the password is handled is still to be defined. | 0.48.0 |

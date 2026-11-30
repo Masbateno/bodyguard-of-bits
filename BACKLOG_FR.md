@@ -22,15 +22,17 @@ Dernière mise à jour : 30 novembre 2026.
 
 | Gravité | ID | Description | Prévu |
 |---|---|---|---|
-| 🟠 MOYENNE | B-061 | Le groupe de l'équipe est reconnu à son seul nom (`bob`) : il n'est pas distingué du groupe personnel d'un compte nommé bob. | 0.45.1 |
+| 🟠 MOYENNE | B-061 | Le groupe d'un compte (le plus souvent un compte nommé bob) était pris pour celui de l'équipe : ce compte accédait à ses rapports et à ses journaux. | 0.45.1 |
+| 🟠 MOYENNE | B-067 | Après la création d'une équipe et de son groupe, les journaux déjà présents ne pouvaient plus être écrits, et une seconde écriture attendait sans fin. | 0.45.1 |
 | 🟡 BASSE | B-062 | Vérifier sur Alpine que les commandes de groupe et de compte proposées par BOB existent, sinon proposer celles de l'hôte. | 0.45.1 |
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0 et pour rpm en 0.45.0 ; reste une mesure sur une vraie openSUSE Leap 16.0. | 0.45.1 |
-| 🟢 ÉVOLUTION | B-052 | Blocs-notes d'équipe dans --manage-team (droits posés par des ACL Linux) : publiés en 0.45.0 ; restent des mesures sur Alpine et Linux Mint. | 0.45.1 |
+| 🟢 ÉVOLUTION | B-052 | Blocs-notes d'équipe dans --manage-team (droits posés par des ACL Linux) : publiés en 0.45.0, mesurés sur Linux Mint et Alpine. | 0.45.1 |
+| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0 et pour rpm en 0.45.0 ; reste une mesure sur une vraie openSUSE Leap 16.0. | 0.46.0 |
 | 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | 0.46.0 |
 | 🟢 ÉVOLUTION | B-060 | Pouvoir lancer depuis BOB toute commande qu'il propose, toujours après confirmation ; ne pas le permettre est l'exception, avec sa raison. | 0.46.0 |
 | 🟢 ÉVOLUTION | B-065 | Avec --fix --apply -y, dire explicitement le risque pris en se passant de la confirmation que BOB demande sinon ; l'option reste. | 0.46.0 |
+| 🟢 ÉVOLUTION | B-066 | Permettre un autre nom que bob pour le groupe de l'équipe, pour un hôte où ce nom est déjà pris par un compte. | 0.46.0 |
 | 🟢 ÉVOLUTION | B-063 | Une sixième entrée dans --bob-tui pour lancer les audits de façon interactive, et y appliquer les correctifs après confirmation. | 0.47.0 |
 | 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.48.0 |
 | 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.48.0 |

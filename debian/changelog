@@ -1,3 +1,18 @@
+bodyguard-of-bits (0.45.1-1) unstable; urgency=medium
+
+  * Journals: they can be written again once a team and its group are
+    made on a host that already had some (append-only files refuse a
+    change of group); a refused write no longer keeps their lock.
+  * Security, BREAKING on the hosts it concerns: an account's primary
+    group named bob is no longer taken for the team's; the first audit
+    run as root takes the team's reports and journals back from it.
+  * Where only busybox's account tools are there (Alpine), the group and
+    account commands shown are busybox's.
+  * --manage-team: the member list follows the selection, and what it
+    says of the group is no longer cut.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Mon, 30 Nov 2026 18:00:00 +0000
+
 bodyguard-of-bits (0.45.0-1) unstable; urgency=medium
 
   * BREAKING (root): with an account behind sudo or doas, root no longer

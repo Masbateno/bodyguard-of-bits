@@ -6,6 +6,180 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.45.1] — 2026-11-30
+
+**Patch — the journals can be written again once a team has its group; an
+account's primary group is no longer taken for the team's.**
+
+What changes for which host:
+
+- **A team and its group `bob` were made on a host that already had BOB's
+  journals**: with 0.45.0, those journals could no longer be written (section 2).
+  Update; nothing else is needed.
+- **A team is declared, and the group `bob` is the primary group of an account**
+  (most often an account named `bob`): a security fix, and **BREAKING** (section
+  1). Update, then run one audit as root (`sudo bob`, or `doas bob`): that is what
+  takes the folders back from that group.
+- **Any other host with a team**: the member list of `--manage-team` follows the
+  selection, and what it says of the group is no longer cut (section 4).
+- **A host with only busybox's account tools** (Alpine without the `shadow`
+  package): the commands shown change (section 3).
+- **Any other host**: where only doas is there, two messages that say how to
+  create an account now name `doas`; nothing else changes.
+
+### 1. Security — an account's own group was taken for the team's
+
+0.45.0 recognised the team's group by its name alone, `bob`. Where accounts get a
+group of their own, an account named `bob` has one of that name. Only 0.45.0 is
+affected: the team's group is new in it.
+
+- **Measured** with the real code, a team declared without the account `bob`: as
+  root in containers (Debian 13, Alpine 3.24), and on a real Linux Mint 22.3 and a
+  real Alpine 3.24, the team and the audits run through `sudo` or `doas` on a
+  terminal:
+
+  | The account `bob`, not declared | 0.45.0 | 0.45.1 |
+  |---|---|---|
+  | a report in `/var/lib/bob/reports` | read | refused |
+  | a new file in that folder | written | refused |
+  | the team's journal in `/var/log/bob` | read, not written | refused |
+
+  The 0.45.1 column starts from what 0.45.0 had made. 0.45.0 also proposed
+  `usermod -aG bob <member>` (run on the Mint), which let the members reach
+  what that account shares with its group.
+- **The rule**: the group `bob` is the team's only when it is no account's primary
+  group — whatever the account's name, and declared or not. BOB does not look
+  for how the group came to be. Read by 0.45.1 from real accounts, as root in a
+  Debian 13 container:
+
+  | Group `bob` | Read as |
+  |---|---|
+  | made with the account `bob` | that account's own |
+  | made first, then given to the account `bob` as its primary group | that account's own |
+  | still the primary group of the account `bob` renamed `robert` (`usermod -l`) | `robert`'s own |
+  | made by hand, the primary group of no account, with or without other members | the team's |
+
+  In the last case an undeclared member still reads what the team shares, and
+  BOB says so, as in 0.45.0. Accounts are read from the system's list: one that a
+  directory service does not list is seen only if it is named `bob`.
+- **What BOB does then**: it names the account, shares no report and no journal
+  with that group, and proposes adding no one to it. The other declared accounts
+  in it are listed with the command that takes them out, in case they were added
+  for the team: BOB cannot know why they are there.
+- **What 0.45.0 opened** is taken back from that group by the first audit run as
+  root, which says so on stderr: `/var/lib/bob/reports` becomes root's alone
+  (`0700`); `/var/log/bob` goes back to the group and the rights it has without a
+  team (`adm`, else root's group; `0750`, the journals `0640`). Their content is
+  kept; each journal goes back to that group when it is next opened for writing. Only a
+  folder that is root's and belongs to that group is changed. Opening a wizard
+  does not take them back.
+- **This does not make the journals root's alone**: as on any host without a team,
+  the members of `adm` read them. Measured in that container: the account `bob`,
+  put in `adm`, still read a journal; out of `adm`, it was refused.
+- **What BOB cannot say**: what that account read, changed or removed before the
+  update. On such a host, treat the reports in that folder as having been
+  reachable by that account.
+- **BREAKING on such a host**: reports are no longer shared; each person's go to
+  their own folder again, as without a team: the first `-d` on a terminal asks
+  where, unless a folder was already chosen; without a terminal (cron) nothing is
+  asked. Those already in the shared folder are out of reach without root, for
+  their authors too; they are not moved. This includes a host where a declared
+  account was given the team's group as its primary group, which 0.45.0 counted
+  as membership. The team's group cannot have another name yet (B-066 in the
+  backlog).
+
+### 2. The journals could no longer be written once their group changed
+
+BOB's journals are append-only (`chattr +a`), where the file system has it. Since
+0.45.0 they belong to the team's group once a team and its group exist, and an
+existing journal changes group when it is next opened for writing. The kernel refuses that
+change on an append-only file, root's own included. Only 0.45.0 is affected.
+
+- **Measured** on a real Alpine 3.24 (ext4), no account named `bob`: journals
+  made without a team, then a team and its group; 0.45.0's and 0.45.1's own
+  functions called as root:
+
+  | | 0.45.0 | 0.45.1 |
+  |---|---|---|
+  | the check `--fix --apply` makes before its first command | refused | passed |
+  | a first write to a journal | refused | written |
+  | a second write by the same process | never returned (stopped after 12 s) | written |
+
+  With 0.45.1 the attribute was back on after the change and the chain intact;
+  the journals also went back to `adm` once the team was removed.
+- **0.45.0 said** that the journal could not be written: what was done meanwhile is
+  missing from it, and cannot be added afterwards. By its code, `--fix --apply`
+  stops at that check, before its first command: that was read in the code, the
+  whole command was not run.
+- **The fix**: the attribute is taken off for that change alone, under the
+  journal's lock, and put back even if the change fails. Any other refusal is
+  still an error. **If it cannot be put back** (simulated), the write goes on and
+  its line records that the journal was not append-only; every write tries to
+  put it back. **Interrupted between the two** (measured on that Alpine, the process
+  killed at that point): the journal was left without the attribute, and the
+  next write put it back; the chain was intact. Until that write, the journal
+  stays without it: the check `--fix --apply` makes first writes nothing and does
+  not put it back, and BOB says it is missing only for the journal of fixes, not
+  for the team's, the scheduled audits' or the administration's. Read in the code:
+  every line of these four journals is written after the attribute was asked for.
+- **The wait without end**: after the refusal, BOB kept the journal open, and
+  locked; its next write waited for its own lock. Seen with `doas bob --team
+  grant` on that Alpine, before the fix. Every refusal now closes the journal.
+
+### 3. The group and account commands exist on the host
+
+Measured on Alpine 3.24 and 3.22 without the `shadow` package: `groupadd`,
+`usermod`, `gpasswd` and `useradd`, which BOB showed, are not there. Busybox's
+commands did each of the four things there, and on the real Alpine 3.24, run
+through `doas` exactly as BOB shows them (there, 0.45.0's `usermod` ended with 127):
+
+| Shown until now | Shown where only busybox has it |
+|---|---|
+| `groupadd G` | `addgroup G` |
+| `usermod -aG G A` | `addgroup A G` |
+| `gpasswd -d A G` | `delgroup A G` |
+| `useradd -m A` | `adduser -D A` |
+
+- Each tool is looked for on its own, in the system folders too (an ordinary
+  account's `PATH` may not have `/usr/sbin`), and replaced only by busybox's:
+  Debian's `addgroup` is another program.
+- It applies to the team's screens, to the findings about the groups `docker`,
+  `lxd` and `incus-admin`, and to `--explain`; the two messages that say how to
+  create an account now name `doas` too where only doas is there.
+- `delgroup` and `deluser` join `gpasswd -d` among the commands `--fix --apply`
+  never runs: taking an account out of a group can cut its access.
+- Any other form is left as written (`usermod -g`, `groupadd -r`…): no busybox
+  form was measured for it.
+
+### 4. The member list of `--manage-team`
+
+- What is said of the group was cut at the edge of the screen: seen on the real
+  Mint, the new warning lost what not to do. These texts are now wrapped, the
+  commands left whole, and the warning about a personal group comes first, above
+  the list. Seen again on the Mint and on Alpine: 110 columns in French, 80×24 in
+  English.
+- The list did not scroll: with 40 members on 24 lines (simulated), the last one
+  could be selected, and acted on, without being on the screen. It now follows
+  the selection, and its last member brings up what is written under it.
+
+### 5. What was not measured
+
+Section 1 on other systems than Debian 13, Linux Mint 22.3 and Alpine; the Mint
+was measured before the rule covered accounts of any name, and the renamed
+account and `adm` only in a container; an account from a directory service.
+Section 2 on
+another file system than ext4, or on another host than Alpine, and a whole
+`--fix --apply` there. `rpm -V`'s missing digests remain to be measured on a real
+openSUSE Leap 16.0. The team's notepads, shipped in 0.45.0, have now been
+measured on the real Mint and the real Alpine too (ext4 ACLs, repairs, `nano`
+and busybox's `vi` run as the caller).
+
+### 6. Tests
+
+**Tests** 26492 → **26696**, mutations 2743 → **2778**, all killed. Groups, accounts,
+tools and root are replaced in the new tests:
+none reads the host's.
+
 ## [0.45.0] — 2026-11-30
 
 **BREAKING for audits run through sudo or doas, and for teams: root no longer

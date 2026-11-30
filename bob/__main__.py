@@ -746,6 +746,8 @@ def _run(argv=None) -> int:
             # v0.45.0 (B-055 step 3) — the team's reports folder, made by root
             # before the audit runs as the caller (who could not make it).
             try:
+                for folder in shared_reports.close_personal():
+                    print(f"  ⚠ {t('shared_reports.closed', path=folder)}", file=sys.stderr)
                 shared_reports.ensure()
             except OSError as exc:
                 print(f"  ⚠ {t('shared_reports.not_made', path=shared_reports.DIR, error=exc)}",
