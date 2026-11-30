@@ -22,24 +22,30 @@ Dernière mise à jour : 30 novembre 2026.
 
 | Gravité | ID | Description | Prévu |
 |---|---|---|---|
+| 🟠 MOYENNE | B-061 | Le groupe de l'équipe est reconnu à son seul nom (`bob`) : il n'est pas distingué du groupe personnel d'un compte nommé bob. | 0.45.1 |
+| 🟡 BASSE | B-062 | Vérifier sur Alpine que les commandes de groupe et de compte proposées par BOB existent, sinon proposer celles de l'hôte. | 0.45.1 |
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0, reste l'équivalent rpm. | 0.45.0 |
-| 🟢 ÉVOLUTION | B-052 | Blocs-notes d'équipe dans --manage-team : un ouvert à tous, un par compte, droits de lecture et d'écriture de chacun vers les autres posés par des ACL Linux. | 0.45.0 |
-| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : collecte privilégiée minimale, tout le reste sous le compte de l'appelant, périmètres appliqués par Linux ; étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0, étape 4 ensuite. | 0.45.0 |
-| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.46.0 |
+| 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0 et pour rpm en 0.45.0 ; reste une mesure sur une vraie openSUSE Leap 16.0. | 0.45.1 |
+| 🟢 ÉVOLUTION | B-052 | Blocs-notes d'équipe dans --manage-team (droits posés par des ACL Linux) : publiés en 0.45.0 ; restent des mesures sur Alpine et Linux Mint. | 0.45.1 |
+| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | 0.46.0 |
+| 🟢 ÉVOLUTION | B-060 | Pouvoir lancer depuis BOB toute commande qu'il propose, toujours après confirmation ; ne pas le permettre est l'exception, avec sa raison. | 0.46.0 |
+| 🟢 ÉVOLUTION | B-065 | Avec --fix --apply -y, dire explicitement le risque pris en se passant de la confirmation que BOB demande sinon ; l'option reste. | 0.46.0 |
+| 🟢 ÉVOLUTION | B-063 | Une sixième entrée dans --bob-tui pour lancer les audits de façon interactive, et y appliquer les correctifs après confirmation. | 0.47.0 |
+| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.48.0 |
+| 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.48.0 |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
-Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
+Aucun point en 🔴 HAUTE ni 🔵 LIMITE aujourd'hui.
 
 Annexe ci-dessous : [B-055](#annexe--b-055).
 
 ## Annexe — B-055
 
-**État (28 novembre 2026) : les étapes 0 et 1 ci-dessous sont faites et mesurées, publiées en
-0.44.0 ; les étapes 2 et 3 sont prévues en 0.45.0, l'étape 4 n'a pas encore de version.** Les points de « Ce que montre le code »
-décrivent la 0.44.0, d'après la lecture de son code, ceux des greffons mesurés ; tant que la
-conception ne change pas davantage, tenez-les pour vrais.
+**État (30 novembre 2026) : les étapes 0 et 1 ci-dessous sont publiées en 0.44.0, les étapes 2 et 3 en
+0.45.0 ; l'étape 4 est prévue en 0.46.0, l'étape 5 n'a pas encore de version.** Les points de « Ce que montre le code »
+décrivent la 0.44.0, avant les étapes 2 et 3, d'après la lecture de son code, ceux des greffons mesurés.
+SECURITY_FR.md dit ce que fait la 0.45.0.
 
 ### Ce que montre le code
 
@@ -112,11 +118,13 @@ propriétaires des fichiers, sudoers), que BOB lit et dit au lieu de les imiter.
 - **Étape 3 — l'équipe portée par Linux** : les attributs deviennent des groupes Linux, les
   rapports sont partagés par groupe, `--fix --apply` passe par le `sudo` de la personne. Un
   périmètre devient appliqué, plus seulement déclaré.
-- **Étape 4 — confinement** : audits programmés par une unité systemd aux capacités bornées ;
+- **Étape 4 — les écrans** : les écrans et commandes qui écrivent les fichiers root de BOB tournent
+  sous le compte appelant ; les écritures passent par des opérations root fermées et vérifiées.
+- **Étape 5 — confinement** : audits programmés par une unité systemd aux capacités bornées ;
   un profil AppArmor hors de l'empaquetage Debian ; SELinux à étudier.
 
-Les étapes 2 et 3 changeront probablement l'emplacement des rapports, des tâches programmées
-et des journaux : ce sera annoncé comme BREAKING le moment venu.
+Les étapes 2 et 3 ont changé qui exécute l'audit et, avec une équipe, à qui appartiennent les rapports
+et les journaux : le changelog de la 0.45.0 l'annonce comme BREAKING.
 
 ---
 

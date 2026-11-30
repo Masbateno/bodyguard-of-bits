@@ -22,24 +22,29 @@ Last updated: 2026-11-30.
 
 | Severity | ID | Description | Planned |
 |---|---|---|---|
+| 🟠 MEDIUM | B-061 | The team's group is recognised by its name alone (`bob`): it is not told apart from the personal group of an account named bob. | 0.45.1 |
+| 🟡 LOW | B-062 | Check on Alpine that the group and account commands BOB proposes exist there; if not, propose the host's own. | 0.45.1 |
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0, the rpm equivalent remains. | 0.45.0 |
-| 🟢 ENHANCEMENT | B-052 | Team notepads in --manage-team: one open to all, one per account, each account's read and write rights towards the others set by Linux ACLs. | 0.45.0 |
-| 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: a minimal privileged collection, everything else as the calling user, perimeters enforced by Linux; steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0, step 4 later. | 0.45.0 |
-| 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.46.0 |
+| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0 and for rpm in 0.45.0; a measurement on a real openSUSE Leap 16.0 remains. | 0.45.1 |
+| 🟢 ENHANCEMENT | B-052 | Team notepads in --manage-team (rights set by Linux ACLs): shipped in 0.45.0; measurements on Alpine and Linux Mint remain. | 0.45.1 |
+| 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | 0.46.0 |
+| 🟢 ENHANCEMENT | B-060 | Run from BOB any command it proposes, always after a confirmation; not allowing it is the exception, with its reason. | 0.46.0 |
+| 🟢 ENHANCEMENT | B-065 | With --fix --apply -y, say explicitly the risk of going without the confirmation BOB otherwise asks for; the option stays. | 0.46.0 |
+| 🟢 ENHANCEMENT | B-063 | A sixth entry in --bob-tui to run audits interactively, and to apply fixes there after a confirmation. | 0.47.0 |
+| 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.48.0 |
+| 🟢 ENHANCEMENT | B-064 | Create an account from BOB, as smoothly as possible; how the password is handled is still to be defined. | 0.48.0 |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
-No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.
+No item at 🔴 HIGH or 🔵 LIMIT today.
 
 Annex below: [B-055](#annex--b-055).
 
 ## Annex — B-055
 
-**Status (28 November 2026): steps 0 and 1 below are done and measured, shipped in 0.44.0;
-steps 2 and 3 are planned for 0.45.0, step 4 has no version yet.** The points under "What the code shows" describe 0.44.0, from
-reading its code, the plugin points measured; until the design changes further, treat them as
-true.
+**Status (30 November 2026): steps 0 and 1 below shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4
+is planned for 0.46.0, step 5 has no version yet.** The points under "What the code shows" describe 0.44.0,
+before steps 2 and 3, from reading its code, the plugin points measured. SECURITY.md says what 0.45.0 does.
 
 ### What the code shows
 
@@ -107,11 +112,13 @@ reads and reports instead of imitating them.
 - **Step 3 — the team carried by Linux**: attributes as Linux groups, reports shared by group,
   `--fix --apply` through the person's own `sudo`. A perimeter becomes enforced, not only
   declared.
-- **Step 4 — confinement**: scheduled audits through a systemd unit with bounded capabilities;
+- **Step 4 — the screens**: the screens and commands that write BOB's own root files run as the
+  calling account; the writes go through closed, checked root operations.
+- **Step 5 — confinement**: scheduled audits through a systemd unit with bounded capabilities;
   an AppArmor profile outside the Debian packaging; SELinux to study.
 
-Steps 2 and 3 will probably change where reports, scheduled jobs and journals live: that will be
-announced as BREAKING when it comes.
+Steps 2 and 3 changed who runs the audit and, with a team, who the reports and journals belong to:
+0.45.0's changelog announces it as BREAKING.
 
 ---
 
