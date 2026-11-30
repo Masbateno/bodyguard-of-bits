@@ -6,7 +6,7 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
-## [0.45.0] — 29-11-2026
+## [0.45.0] — 30-11-2026
 
 **BREAKING pour les audits lancés par sudo ou doas, et pour les équipes : root
 n'exécute plus l'audit, qui tourne sous le compte appelant ; les
@@ -285,6 +285,11 @@ là).
   d'adresses de `--manage-cron` et les adresses d'une tâche, l'écran des maîtres et
   leur carnet, `e N` dans le carnet en mode texte, une entrée du menu texte de
   l'équipe — les vérifications de `--test-email`, la réponse dite telle quelle.
+- **Une ligne de journal trop longue pour l'écran** continue sous sa dernière
+  colonne même coupée après une virgule : depuis la 0.43.0, l'espace de la coupure
+  ouvrait la ligne suivante, une colonne trop loin. Trouvé par la CI, dont le nom
+  d'opérateur (`runner`) déplaçait la coupure ; le test fixe désormais ce nom à
+  quatre longueurs.
 
 ### 5. Intégrité des paquets sur les hôtes rpm
 
@@ -318,7 +323,7 @@ d'Alpine 3.24 ; APT sur une autre famille (non proposé là).
 
 ### 8. Tests et outillage
 
-**Tests** 25223 → **26485**, mutations 2529 → **2742**, toutes tuées. Les écrans
+**Tests** 25223 → **26492**, mutations 2529 → **2743**, toutes tuées. Les écrans
 sont pilotés touche par touche sur de faux écrans qui lèvent une exception quand
 leurs touches sont épuisées ; le courriel et les outils de configuration sont
 remplacés dans chaque test (aucun n'atteint l'hôte).

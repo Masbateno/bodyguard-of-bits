@@ -171,6 +171,11 @@ def _wrap(lines: "list[tuple[str, str]]", width: int) -> "list[tuple[str, str]]"
         hang = cols[-1] if cols and cols[-1] <= room - 20 else 6
         pieces = textwrap.wrap(text, room, subsequent_indent=" " * hang,
                                replace_whitespace=False, drop_whitespace=False) or [""]
+        # v0.45.0 (CI, 29 November 2026) — the space a line was broken at went
+        # on at the head of the next one, a column too far: seen only where the
+        # break fell after a comma, which the operator's name moves (`runner`
+        # on the CI, a shorter login here). The indent alone starts a line.
+        pieces = pieces[:1] + [" " * hang + p[hang:].lstrip(" ") for p in pieces[1:]]
         out.extend((p, kind) for p in pieces)
     return out
 

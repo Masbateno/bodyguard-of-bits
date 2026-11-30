@@ -112,9 +112,12 @@ def events():
 # --- the settings -------------------------------------------------------------------------------
 
 def test_settings_round_trip_and_what_is_not_read():
-    s = C.parse_settings("copies: 3\npath ssh: /etc/ssh/alt_config\nadd samba: /etc/samba/x.conf\n"
+    # Paths under /etc itself: safe_path walks the directories, and /etc/samba
+    # or /etc/ssh need not exist (the CI runner has no /etc/samba — red there,
+    # green here, 29 November 2026).
+    s = C.parse_settings("copies: 3\npath ssh: /etc/alt_sshd_config\nadd samba: /etc/x-smb.conf\n"
                          "copies: lots\npath bashrc: /etc/x\npath ssh: /home/eve/sshd_config\nwhat: ever\n")
-    assert (s.copies, s.paths, s.added) == (3, {"ssh": "/etc/ssh/alt_config"}, {"samba": ["/etc/samba/x.conf"]})
+    assert (s.copies, s.paths, s.added) == (3, {"ssh": "/etc/alt_sshd_config"}, {"samba": ["/etc/x-smb.conf"]})
     assert len(s.unread) == 4
     assert C.parse_settings(C.render_settings(s)).paths == s.paths
     assert C.parse_settings("copies: off\n").copies == 0 and C.Settings().copies == 5

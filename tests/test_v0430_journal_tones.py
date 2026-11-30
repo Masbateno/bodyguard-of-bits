@@ -178,10 +178,15 @@ def test_the_fix_journal_status_column_fits_its_longest_status():
     assert len(starts) == 1, rows                      # every operator starts in one column
 
 
-def test_a_wrapped_journal_line_goes_on_under_its_last_column():
+@pytest.mark.parametrize("login", ["eve", "ann", "runner", "a" * 12])
+def test_a_wrapped_journal_line_goes_on_under_its_last_column(monkeypatch, login):
     """Found by the user (23 November 2026): a team line too long for the
-    screen went on six spaces in, under the line number."""
+    screen went on six spaces in, under the line number. The operator's name
+    is fixed, at several lengths: it moves where the line breaks (29 November
+    2026: green here, red on the CI's `runner` — one line a column too far)."""
+    from bob import fix_journal as FJ
     from bob.tui import fixlog as _fl
+    monkeypatch.setattr(FJ, "_operator", lambda: {"uid": 1000, "login": login})
     J.append("team", "team", op="grant", account="test", digest="x",
              attributes=["purge", "config", "equipe", "fix:exposure_services", "fix:access_control",
                          "fix:system_hardening", "fix:health_resilience", "fix:detection", "fix:*"])

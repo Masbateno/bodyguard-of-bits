@@ -95,7 +95,7 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
-* Sun Nov 29 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.45.0-1
+* Mon Nov 30 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.45.0-1
 - BREAKING (root): with an account behind sudo or doas, root no longer
   runs the audit: it keeps the collection, by name, from a closed
   list, and a few checked operations; the audit, the score, the

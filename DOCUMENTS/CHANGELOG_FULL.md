@@ -6,7 +6,7 @@ All notable changes to this project are documented here.
 
 ---
 
-## [0.45.0] — 2026-11-29
+## [0.45.0] — 2026-11-30
 
 **BREAKING for audits run through sudo or doas, and for teams: root no longer
 runs the audit, which runs as the calling account; a team's reports and journals
@@ -264,6 +264,10 @@ same call as the ACL measured), APT on another family (not offered there).
   and a job's addresses, the masters' screen and their address book, `e N` in
   the text address book, an entry of the text team menu — `--test-email`'s
   checks, the answer said as it is.
+- **A journal line too long for the screen** goes on under its last column
+  where it broke after a comma too: since 0.43.0 the space it broke at started
+  the next line, one column too far. Found by the CI, whose operator's name
+  (`runner`) moved the break; the test now fixes that name at four lengths.
 
 ### 5. Package integrity on rpm hosts
 
@@ -297,7 +301,7 @@ persist`; APT on another family (not offered there).
 
 ### 8. Tests and tooling
 
-**Tests** 25223 → **26485**, mutations 2529 → **2742**, all killed. Screens are
+**Tests** 25223 → **26492**, mutations 2529 → **2743**, all killed. Screens are
 driven key by key on fake screens that raise when their keys run out; the mail
 and the configuration tools are replaced in every test (none reaches the host).
 

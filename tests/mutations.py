@@ -21732,6 +21732,14 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         reason="measured under a real sudo: root's collections inherited the terminal the child holds too",
     ),
     Mutation(
+        id='b051/wrap-keeps-the-break-space',
+        file='bob/tui/fixlog.py',
+        old='        pieces = pieces[:1] + [" " * hang + p[hang:].lstrip(" ") for p in pieces[1:]]\n',
+        new='        pieces = pieces[:1] + pieces[1:]\n',
+        kills=('tests/test_v0430_journal_tones.py::test_a_wrapped_journal_line_goes_on_under_its_last_column[runner]',),
+        reason="the space a line broke at went on at the head of the next one, a column too far (red on the CI's runner)",
+    ),
+    Mutation(
         id='b055s2/never-split',
         file='bob/__main__.py',
         old='            if _identity is not None:\n',
