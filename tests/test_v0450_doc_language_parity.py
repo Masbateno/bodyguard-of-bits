@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #: English-only on purpose, with the reason.
 _ENGLISH_ONLY = {
     "DOCUMENTS/SNAPSHOT.md": "a working map of the code, decided on 29 November 2026",
+    "CLAUDE.md": "guidance for Claude Code, not documentation; English only, decided on 3 December 2026",
 }
 
 

@@ -832,6 +832,12 @@ def open_plugin_checked(plugin_path: str, expected: "str | None", home: "str | N
     for reading through ``/proc/self/fd``.
     """
     import errno as _errno
+    # Reported by a static scanner (PkgRadar, on 0.45.1) as a "dynamic dangerous
+    # import". A false positive, measured on 3 December 2026: this line runs in
+    # BOB's own process, before any plugin code, and returns the ``os`` already
+    # loaded; no plugin can reach it (``bob`` and ``os`` are outside the import
+    # allowlist, and the worker strips ``os`` before running one). Kept as it is:
+    # changing it would bring no security.
     _os = _os or __import__("os")
     try:
         pfd = _os.open(plugin_path, _os.O_PATH | _os.O_NOFOLLOW | _os.O_CLOEXEC)
