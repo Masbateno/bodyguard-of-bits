@@ -129,7 +129,7 @@ class EmailStore:
             self._emails.append(email)
             self._save()
             from bob import journals   # v0.43.0 (B-045) — the address book's trace
-            journals.record("carnet", "address_added", address=email)
+            journals.record_address("address_added", email)
 
     def remove(self, email: str) -> None:
         """Remove email if present and persist to disk."""
@@ -138,7 +138,7 @@ class EmailStore:
             self._emails.remove(email)
             self._save()
             from bob import journals   # v0.43.0 (B-045)
-            journals.record("carnet", "address_removed", address=email)
+            journals.record_address("address_removed", email)
 
     def _ensure_dir(self) -> None:
         try:

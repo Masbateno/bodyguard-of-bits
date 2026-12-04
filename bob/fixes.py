@@ -192,6 +192,28 @@ def _in_child() -> bool:
     return _collector.in_child()
 
 
+def _print_yes_warning(count: int, t, _c) -> None:
+    """v0.46.0 (B-065, user, 4 December 2026) — the warning of
+    ``--fix --apply -y``, in place of the 0.17 banner that only said the fixes
+    would be applied automatically. In the split's child each command goes
+    through the person's own sudo or doas, which -y does not get round;
+    without an account behind root (a root login, a cron job) they run
+    directly, and the sentence does not name a sudo that is not there."""
+    import shutil
+    import textwrap
+    width = max(60, min(100, shutil.get_terminal_size((100, 24)).columns)) - 5
+    bypass = "fixes.yes_not_bypassed" if _in_child() else "fixes.yes_not_bypassed_direct"
+    texts = [t("fixes.auto_mode_banner", count=count)]
+    texts += [t(key) for key in ("fixes.yes_lost", "fixes.yes_risk", "fixes.yes_avoid", bypass)]
+    for number, text in enumerate(texts):
+        for i, line in enumerate(textwrap.wrap(text, width) or [""]):
+            if number == 0 and i == 0:
+                print(f"{_c.yellow_bold}  ⚠  {line}{_c.reset}")
+            else:
+                print(f"{_c.yellow}     {line}{_c.reset}")
+    print()
+
+
 def _through_privilege(argv: "list[str]") -> "list[str]":
     """v0.45.0 (B-055 step 3) — in the split's child, a command runs through
     the person's own sudo or doas, non-interactively (``-n``: the password was
@@ -477,11 +499,11 @@ def run_fixes(engine, config, t) -> None:
         return
 
     # ── Apply mode (--fix --apply) ───────────────────────────────────────────
-    # Auto-fix mode banner — visible warning so the user knows what's happening
+    # v0.46.0 (B-065) — with -y, what is given up is said before the first
+    # command: what is lost, the risk, how to avoid it, what -y does not get
+    # round. Nothing is asked: a script that passes -y keeps running.
     if config.yes and sorted_items:
-        auto_msg = t("fixes.auto_mode_banner", count=len(sorted_items))
-        print(f"{_c.yellow_bold}  ⚠  {auto_msg}{_c.reset}")
-        print()
+        _print_yes_warning(len(sorted_items), t, _c)
 
     # v0.40.0 (B-031) — no command runs without its entry in the journal of
     # --fix --apply: the journal is asked first, and a journal that cannot be
@@ -544,7 +566,8 @@ def run_fixes(engine, config, t) -> None:
             # dies (the firewall fix that cuts its SSH session) still shows.
             try:
                 entry_id = fix_journal.start(finding=key or "", message=msg, command=cmd,
-                                             how="native" if action else "shell", action=action)
+                                             how="native" if action else "shell", action=action,
+                                             unasked=bool(config.yes))
                 journal_entries += 1
             except (fix_journal.FixJournalError, OSError) as exc:
                 print(f"  ✖ {t('fixes.journal_start_failed', reason=_journal_reason(exc, t))}")

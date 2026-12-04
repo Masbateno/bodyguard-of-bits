@@ -203,6 +203,8 @@ def day_row(day: str, entries: "list[FJ.Entry]", verdict: "W.Verdict", t) -> "tu
 def entry_row(entry: "FJ.Entry", verdict: "W.Verdict", t, width: int = 200) -> "tuple[str, str]":
     proof = entry_proof(entry, verdict)
     tag = f"  [{t('fixlog.proof.' + proof)}]" if proof_kind(proof) != "body" else ""
+    if entry.unasked:                       # v0.46.0 (B-065)
+        tag = f"  [{t('fixlog.unasked_tag')}]" + tag
     short = f"{_MARK.get(entry.status, '?')} {t('fixlog.short.' + entry.status)}"
     from bob import _names
     # v0.43.0 (user, 23 November 2026) — the list row follows the conventions
@@ -232,6 +234,8 @@ def entry_detail(entry: "FJ.Entry", verdict: "W.Verdict", t) -> "list[tuple[str,
         (t("fixlog.detail.command"), "body"),
         ("    " + entry.command, "verbatim"),
     ]
+    if entry.unasked:                       # v0.46.0 (B-065) — after who launched it
+        out.insert(2, (t("fixlog.detail.unasked"), "warn"))
     if entry.how == "native" and entry.action:
         import json
         out.append((t("fixlog.detail.native", action=json.dumps(entry.action, sort_keys=True,
@@ -294,8 +298,7 @@ def removed_lines(verdict: "W.Verdict", t) -> "list[tuple[str, str]]":
 def text_report(t) -> "tuple[list[tuple[str, str]], str]":
     """The whole journal as text, and its verdict (``tampered``,
     ``unproven``, ``intact``)."""
-    journal = FJ.load()
-    verdict = W.verify(journal)
+    journal, verdict = W.load_verified()
     from bob.journals import file_size_text
     out = [(t("fixlog.title", path=FJ.path()), "body"), ("", "body")]
     out.extend(verdict_lines(verdict, journal, t))

@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.45.x         | ✅ current          |
+| 0.46.x         | ✅ current          |
+| 0.45.x         | ❌ end of life      |
 | 0.44.x         | ❌ end of life      |
 | 0.43.x         | ❌ end of life      |
 | 0.42.x         | ❌ end of life      |
@@ -170,15 +171,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.45.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.46.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.46.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.47.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.44.x is end-of-life as of the day 0.45.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.44.x
-must `pipx upgrade bodyguard-of-bits` to v0.45.x.
+**v0.45.x is end-of-life as of the day 0.46.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.45.x
+must `pipx upgrade bodyguard-of-bits` to v0.46.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -342,11 +343,24 @@ BOB makes three assumptions about its operating environment:
      BOB makes itself is made only for an account whose sudo rules give it
      everything; plugins run as the calling account (0.44.0). So granting
      `sudo bob` alone (a sudoers rule naming BOB) no longer grants an audit
-     as root nor a way to run commands as root. **Not yet** (B-055 step 4):
-     the screens and commands that write BOB's own root files —
-     `--manage-logs`, `--install-cron` / `--manage-cron`, `--manage-team`,
-     `--manage-config` (its editor runs as the calling account), `--team`,
-     `--journals` — still run as root; with a team declared, a
+     as root nor a way to run commands as root. **Since 0.46.0 the screens
+     split as well** (B-055 step 4): `--team`, `--manage-team`, `--journals`,
+     `--team-journal`, `--install-cron` / `--manage-cron`, `--manage-logs`,
+     `--manage-config` and `--bob-tui` run as the calling account, and root
+     serves them operations from the same closed list. The child sends an
+     intention — a team command, a job's name, schedule and addresses, a
+     note, a copy's name — never content root would write as is; root finds
+     what it acts on itself (a job by its key, a file in its own list, a copy
+     by its name), asks the team's perimeter itself and reads who acts
+     itself. One deliberate exception: the text of a system file edited from
+     `--manage-config` goes up to root, which takes it only for an edit it
+     began itself, checks it as before (`bash -n`, `sshd -t`, `testparm -s`,
+     apt), checks that the file did not change meanwhile (a change made in the
+     instant between that reading and the replacement is not seen), keeps a
+     copy, then
+     installs it. Still run as root: `--install-completion`,
+     `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
+     reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused
      outside their perimeter (BOB does not judge whether a command they may
      run gives root anyway), and
@@ -411,6 +425,14 @@ log recorded. It is tamper-evident, not tamper-proof — root can rewrite both
 the journal and an unsealed system log. What it shows, the demonstration
 measured on a real host, and its limits:
 [DOCUMENTS/FIX_JOURNAL.md](DOCUMENTS/FIX_JOURNAL.md).
+
+Since **v0.46.0**, `--fix --apply -y` says before its first command what it
+gives up: no one reads each command before it runs, and a fix unsuited to the
+host is applied unseen. It asks nothing, so a script that passes `-y` keeps
+running; it names what `-y` does not get round — the commands `--fix --apply`
+never runs, the calling account's own sudo or doas, the team's perimeter, the
+journal — and each command it launches is written to the journal as run
+*without confirmation (-y)*.
 
 ### Plugin checks (`~/.config/bob/checks.d/*.py`)
 

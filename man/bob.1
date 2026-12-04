@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-11-30" "BOB 0.45.1" "User Commands"
+.TH BOB 1 "2026-12-04" "BOB 0.46.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -312,7 +312,17 @@ chosen from your address book, the one of
 day and in a daily summary \(em the default \(em in the summary only, or
 never),
 .BI "mail\-at " HH:MM
-(the summary's time, 23:59 by default) and
+(the summary's time, 23:59 by default),
+.BI "group " NAME
+(0.46.0: the team's Linux group under another name than
+.BR bob ,
+written as
+.B team\-group:
+in the declaration; a master's alone; the group must exist, be no account's
+primary group and no system group \(em outside GID_MIN\(enGID_MAX of
+.I /etc/login.defs
+\(em, nor take a perimeter attribute's name; the shared reports that carried the old group are given to it at once,
+links never followed, the journals at their next write) and
 .B mail\-summary
 (the daily summary, run by a systemd timer with
 .B Persistent=true
@@ -405,10 +415,19 @@ chosen with the arrows and Enter, a digit, or F2 to F6. From a wizard's
 first page, F2 to F6 open another, Ctrl+G this menu, and Esc comes back to
 it; q there leaves BOB. Opens without root; the reports and
 the scheduled audits still need it. On the screen that says so, r (0.45.0)
-relaunches the whole menu as root, on that wizard:
+relaunches the whole menu through sudo or doas, on that wizard (since 0.46.0 it
+runs as the calling account, root serving it):
 .B sudo bob \-\-bob\-tui=logs
 (or doas), the command written in full on that screen; sudo asks for the
 password, BOB never sees it. Leaving that menu ends the first one too.
+Since 0.46.0,
+.B \-\-manage\-team
+and
+.B \-\-manage\-config
+opened without root offer the same r on their own screens (not where r
+restores a copy), opened on themselves; a change refused for want of root
+says so. Since 0.46.0, r asks first, the command written in full in the
+question.
 On every wizard screen, h (0.45.0) opens that screen's help; Esc comes back.
 .TP
 .BI \-\-bob\-tui= SCREEN
@@ -462,6 +481,15 @@ one read and written by the team, one per member whose read and write rights
 are set by POSIX ACLs that BOB sets after a confirmation. Reading needs no
 root; editing and rights go through sudo (written to the team journal, never
 the text) and the editor runs as the calling account.
+Since 0.46.0, x runs the commands that make the team's Linux group agree with
+the declaration
+.RB ( groupadd ,
+.BR "usermod \-aG" ,
+.BR "gpasswd \-d" ,
+or busybox's), shown first as they will run, through your own sudo or doas,
+after a confirmation \(em one more for each account taken out; the group is
+read again after, and each command written to the team journal under
+.BR "sudo bob" .
 Each step calls the
 same code as the command: the same checks, the same questions outside a
 declared perimeter (asked on the screen), the same traces. Without a
@@ -513,8 +541,15 @@ Requires
 .BR "\-\-fix \-\-apply" .
 Answer
 .B y
-to every fix prompt and print the commands applied at the end. It does not
-answer the confirmation of
+to every fix prompt and print the commands applied at the end: no one reads
+each command before it runs. Since 0.46.0 this is said before the first one \(em
+what is lost, the risk, how to avoid it, and what
+.B \-y
+does not get round (the commands
+.B "\-\-fix \-\-apply"
+never runs, the calling account's own sudo or doas, the team's perimeter, the
+journal of fixes) \(em and each command it launches is written to the journal of
+fixes as run without confirmation. It does not answer the confirmation of
 .BR \-\-reconfigure .
 .TP
 .B \-\-explain=\fIKEY\fR

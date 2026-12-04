@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.45.1
+Version:        0.46.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,22 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Fri Dec 04 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.46.0-1
+- The screens (--team, --manage-team, --journals, --team-journal,
+  --manage-cron, --manage-logs, --manage-config, --bob-tui) run as
+  the account behind sudo or doas; root serves them checked
+  operations from a closed list.
+- Fixed: the menu opened the scheduled audits without their perimeter;
+  a notepad repair was not checked against it; a report deleted by
+  the ceiling lost its journal line; a changed documentation file
+  went unsaid on rpm hosts.
+- --fix --apply -y says what it gives up before the first command and
+  marks each command it runs in the journal of fixes.
+- The team's group can have another name than bob.
+- --manage-team and --manage-config offer r (relaunch with root),
+  which asks first; x runs the team group's commands through your
+  own sudo or doas, after a confirmation.
+
 * Mon Nov 30 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.45.1-1
 - Journals: they can be written again once a team and its group are
   made on a host that already had some (append-only files refuse a

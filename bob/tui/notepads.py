@@ -12,8 +12,9 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
-import os
+import os  # noqa: F401 — kept: tests patch screen.os.geteuid (os is one module)
 
+from bob import _collector
 from bob.tui import _keys
 
 _LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NOTEPAD_EDIT, _keys.PERMS, _keys.HELP) + _keys.NESTED_EXIT
@@ -104,31 +105,25 @@ def _read(stdscr, curses, t, has_color, pad) -> str:
 
 def _create(stdscr, curses, t, decl) -> str:
     from bob import notepads as N
-    from bob import team
     from bob.tui import _chrome
     from bob.tui.team import _Context
-    if os.geteuid() != 0:
-        return _chrome.refused(t("notepads.err.needs_root"))
-    steps = N.plan(decl)
+    if not _collector.privileged():   # v0.46.0: root, or the child of a split
+        return _chrome.refused(t("notepads.err.needs_root") + _keys.root_hint(t))
     ctx = _Context(stdscr, curses, t)
-    if not team.gate("equipe", "notepads_setup", t, ask=ctx.ask, say=ctx.say):
-        return ctx.status([], t("team_wizard.cancelled"))
-    question = t("team_tui.notepads_confirm", count=len(steps)) + " " + " ; ".join(s.command for s in steps)
-    if not ctx.ask(question):
-        return _chrome.info(t("team_wizard.cancelled"))
     try:
-        done = N.setup(decl, t, _record(t, ctx.say))
+        # v0.46.0 — the perimeter and the confirmation are root's (B-055 step 4)
+        done = N.setup_asked(decl, t, _record(t, ctx.say), ask=ctx.ask, say=ctx.say)
     except (N.NotepadError, OSError) as exc:
         return _err(t, exc)
-    return ctx.status(done, t("team_wizard.cancelled"))
+    return ctx.status(done or [], t("team_wizard.cancelled"))
 
 
 def _edit(stdscr, curses, t, pad) -> str:
     from bob import notepads as N
     from bob.tui import _chrome
     from bob.tui.team import _Context
-    if os.geteuid() != 0:
-        return _chrome.refused(t("notepads.err.needs_root"))
+    if not _collector.privileged():   # v0.46.0: root, or the child of a split
+        return _chrome.refused(t("notepads.err.needs_root") + _keys.root_hint(t))
     ctx = _Context(stdscr, curses, t)
     try:
         said = _suspended(stdscr, curses, lambda: N.edit(pad.name, t, _record(t, ctx.say)))
@@ -142,12 +137,11 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
     Enter applies the rows changed; the screen stays (CONVENTIONS.md)."""
     import pwd
     from bob import notepads as N
-    from bob import team
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
     from bob.tui.team import _Context
-    if os.geteuid() != 0:
-        return _chrome.refused(t("notepads.err.needs_root"))
+    if not _collector.privileged():   # v0.46.0: root, or the child of a split
+        return _chrome.refused(t("notepads.err.needs_root") + _keys.root_hint(t))
     fixable = [p for p in pad.problems if p in _REPAIRABLE]
     if fixable and pad.exists:
         # v0.45.0 — measured on the real Fedora: a mask cut by the owner's
@@ -156,10 +150,10 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
         if ctx.ask(t("team_tui.repair_confirm", notepad=N.label(pad.name, t),
                      problems="; ".join(t(f"notepads.problem.{p}") for p in fixable))):
             try:
-                said = N.repair(pad.name, decl, t, _record(t, ctx.say))
+                said = N.repair_asked(pad.name, decl, t, _record(t, ctx.say), ask=ctx.ask, say=ctx.say)
             except (N.NotepadError, OSError) as exc:
                 return _err(t, exc)
-            return ctx.status([said], t("team_wizard.cancelled"))
+            return ctx.status([said] if said else [], t("team_wizard.cancelled"))
         return _chrome.info(t("team_wizard.cancelled"))
     if pad.is_team:
         return _chrome.info(t("notepads.err.team_follows_team"))
@@ -167,10 +161,6 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
     if not others:
         return _chrome.info(t("team_tui.perms_nothing"))
     ctx = _Context(stdscr, curses, t)
-    actor = team._actor()
-    if actor not in (pad.name, decl.master):
-        if not team.gate("equipe", "notepad_rights", t, ask=ctx.ask, say=ctx.say):
-            return ctx.status([], t("team_wizard.cancelled"))
 
     def current():
         now = N.look(pad.name, decl)
@@ -209,15 +199,15 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
             chosen[a] = _CYCLE[(_CYCLE.index(now) + 1) % len(_CYCLE)] if now in _CYCLE else 0
         elif act == _keys.SUBMIT:
             before = current()
-            done = []
+            changes = {a: chosen.get(a, 0) for a in others if chosen.get(a, 0) != before.get(a, 0)}
             try:
-                for a in others:
-                    if chosen.get(a, 0) != before.get(a, 0):
-                        done.append(N.set_rights(pad.name, a, chosen.get(a, 0), decl, t, _record(t, ctx.say)))
+                # v0.46.0 — the perimeter is root's, asked once per Enter (B-055 step 4)
+                done = N.set_rights_asked(pad.name, changes, decl, t, _record(t, ctx.say),
+                                          ask=ctx.ask, say=ctx.say) if changes else []
             except (N.NotepadError, OSError) as exc:
                 status = _err(t, exc)
             else:
-                status = ctx.status(done, t("team_wizard.cancelled"))
+                status = ctx.status(done or [], t("team_wizard.cancelled"))
             chosen = current()
 
 

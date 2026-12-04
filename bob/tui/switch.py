@@ -31,7 +31,8 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
-import os
+import os  # noqa: F401 — kept: tests patch switch.os.geteuid (os is one module)
+import sys
 
 from bob.tui import _keys
 
@@ -75,6 +76,74 @@ def relaunch(target: str, lang: "str | None" = None) -> "list[str] | None":
     return [prefix, "bob", f"--bob-tui={target}", "--french" if lang == "fr" else "--english"]
 
 
+#: v0.46.0 — off in the test suite (tests/conftest.py): whether sudo or doas
+#: is on the machine running it must not change the screens a test sees.
+OFFER_ROOT = True
+
+
+class root_offer:
+    """v0.46.0 (user, 4 December 2026) — ``with root_offer("team") as command``:
+    while *target* runs without root (not root, not a split's child) on a host
+    with sudo or doas, r relaunches the whole menu with it, opened on that
+    wizard — the command of B-058's screen, which ``as`` gives (None when not
+    offered). Reported by the user: --manage-team opened without sudo, a
+    master's address could not be set and nothing offered r."""
+
+    def __init__(self, target: str):
+        self.target = target
+        self.before = None
+
+    def __enter__(self) -> "list[str] | None":
+        from bob import _collector
+        command = relaunch(self.target) if OFFER_ROOT and not _collector.privileged() else None
+        self.before = _keys._ROOT_OFFER
+        _keys._ROOT_OFFER = (self.target, command[0]) if command else None
+        return command
+
+    def __exit__(self, *exc) -> bool:
+        _keys._ROOT_OFFER = self.before
+        return False
+
+
+def relaunched(stdscr, command: "list[str]", t, runner=None) -> "tuple[bool, str]":
+    """r pressed in a wizard: the menu relaunched with root. ``(True, "")``
+    once that menu was left — this session ends too, as on B-058's screen —
+    else ``(False, status)``, what the command said. v0.46.0 (B-060,
+    decided with the user, 4 December 2026) — asked first, the command in
+    full: until then r ran it at once, unseen on the wizards' screens."""
+    from bob.tui import _chrome
+    if not _confirmed(stdscr, t, command):
+        return False, _chrome.info(t("team_wizard.cancelled"))
+    code, last = _as_root(stdscr, command, runner)
+    if code == 0:
+        return True, ""
+    return False, _chrome.refused(t("switch.relaunch_ended", code=code) + (f" — {last}" if last else ""))
+
+
+def _confirmed(stdscr, t, command: "list[str]") -> bool:
+    """v0.46.0 (B-060) — the relaunch asked on the context row, the command
+    written in full in the question: y runs it, any other key does not."""
+    import curses
+    from bob.tui import _chrome
+    return _chrome.ask_confirm(stdscr, curses, t, t("switch.confirm_relaunch", command=" ".join(command)))
+
+
+def _paused(command: "list[str]") -> None:
+    """v0.46.0 (B-060, option chosen by the user, 4 December 2026) — on the
+    terminal BOB hands over, one line first: BOB paused, the command, and
+    that sudo or doas asks here for the password its rules require, if one
+    is needed. The password stays theirs: BOB reads none (B-058, decided
+    28 November 2026)."""
+    from bob import i18n
+    tool = command[0].rsplit("/", 1)[-1] if command else ""
+    key = "switch.paused" if tool in ("sudo", "doas") else "switch.paused_root"
+    try:
+        sys.stdout.write("\n" + i18n.t(key, command=" ".join(command), tool=tool) + "\n")
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
+
+
 def _as_root(stdscr, command: "list[str]", runner=None) -> "tuple[int, str]":
     """Run *command* on the terminal, BOB's screen suspended: its exit code
     and the last line it wrote on stderr. sudo (or doas) asks for the password
@@ -90,6 +159,7 @@ def _as_root(stdscr, command: "list[str]", runner=None) -> "tuple[int, str]":
     curses.def_prog_mode()
     curses.endwin()
     before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    _paused(command)
     try:
         done = runner(command, stderr=subprocess.PIPE, check=False,
                       preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
@@ -117,7 +187,8 @@ def refusal(target: str, user_config, t) -> "str | None":
     if user_config is None:
         from bob.config import UserConfig
         user_config = UserConfig.load()
-    if target in NEEDS_ROOT and os.geteuid() != 0:
+    from bob import _collector
+    if target in NEEDS_ROOT and not _collector.privileged():     # v0.46.0: root, or a split's child
         return t("switch.needs_root", cmd=with_privilege("sudo " + _COMMAND[target]))
     if target == "logs" and not _logs_to_show(user_config):
         return t("manage_logs.no_dir", cmd=with_privilege("sudo bob -d"))
@@ -126,16 +197,31 @@ def refusal(target: str, user_config, t) -> "str | None":
 
 def _logs_to_show(user_config) -> bool:
     """What ``--manage-logs`` itself checks before opening its screen."""
-    from bob import fix_journal as _FJ
     from bob import journals as _J
-    return bool(user_config.get("log_dir") or _FJ.path().exists()
-                or any(_J.path(n).exists() for n in _J.CHANNELS))
+    return bool(user_config.get("log_dir") or _J.any_present())
+
+
+def _cron_opened(stdscr, t) -> bool:
+    """v0.46.0 — the jobs opened by root, their perimeter (config) asked by
+    root once — from the switcher too, which opened them unasked since 0.44.0."""
+    import curses
+
+    from bob import _collector
+    from bob.tui import _chrome
+    said: "list[str]" = []
+    if _collector.open_scope("cron", t, ask=lambda q: _chrome.ask_confirm(stdscr, curses, t, q), say=said.append):
+        return True
+    from bob.tui.cron import _curses_status_flash
+    _curses_status_flash(stdscr, t, " ".join(s.strip() for s in said if s.strip()) or t("team_wizard.cancelled"))
+    return False
 
 
 def _launch(target: str, stdscr, user_config, config, t) -> int:
     if config is None:
         from bob.cli import AuditConfig
         config = AuditConfig()
+    if target in ("install", "cron") and not _cron_opened(stdscr, t):
+        return 0
     if target == "install":
         # --install-cron: --manage-cron's list, a new job begun (v0.44.0,
         # merged with the user's agreement on 27 November 2026).
@@ -301,7 +387,7 @@ def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
 def said(stdscr, t, target: str, why: str, runner=None) -> "int | None":
     """A wizard this session cannot open: its name and why, until Esc
     (returns None). v0.45.0 (B-058): when it needs root and the host has sudo
-    or doas, ``r`` relaunches the whole menu as root on that wizard — the
+    or doas, ``r`` relaunches the whole menu through sudo or doas on that wizard — the
     command written in full on the screen. Once that menu is left, this
     session ends too (its exit code is returned: one ``q`` for both, decided
     by the user, 28 November 2026); if the command ends otherwise, this screen
@@ -311,14 +397,17 @@ def said(stdscr, t, target: str, why: str, runner=None) -> "int | None":
     from bob.tui import _palette
     has_color = _palette.init_palette(curses)
     title = "  bob    " + t("switch." + target)
-    command = relaunch(target) if target in NEEDS_ROOT and os.geteuid() != 0 else None
+    from bob import _collector
+    command = relaunch(target) if target in NEEDS_ROOT and not _collector.privileged() else None
     keys = _SAID_ROOT_KEYS if command else _SAID_KEYS
     base = [("  " + why, "warn")]
     if command:
         # The command on a line of its own, in the colour of a command: written
         # in full — at 80 columns, after the sentence, it was cut (measured in a
         # pty, 28 November 2026).
-        base.append(("  " + t("switch.relaunch"), "info"))
+        # v0.46.0 — the tool the command below runs, named: the menu it relaunches
+        # runs as the calling account, root serving it (B-055 step 4).
+        base.append(("  " + t("switch.relaunch", tool=command[0]), "info"))
         base.append(("    " + " ".join(command), "verbatim"))
     body = list(base)
     while True:
@@ -331,6 +420,9 @@ def said(stdscr, t, target: str, why: str, runner=None) -> "int | None":
         if act == _keys.BACK:
             return None
         if act == _keys.ROOT:
+            # v0.46.0 (B-060) — asked first, as everywhere a command runs.
+            if not _confirmed(stdscr, t, command):
+                continue
             code, last = _as_root(stdscr, command, runner)
             if code == 0:
                 return 0

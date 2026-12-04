@@ -320,6 +320,28 @@ BOB ne lit ni ne transmet rien. Quitter ce menu ferme aussi le premier (un seul
 `q`) ; une commande qui se termine autrement est dite sur le même écran, avec son
 code et la dernière ligne qu'elle a écrite. Ni sudo ni doas sur l'hôte, ou déjà
 root : la touche n'est pas proposée.
+**`--manage-team` et `--manage-config` prennent `r` aussi** (v0.46.0, signalé
+par l'user le 4 décembre 2026 : l'adresse d'un maître refusée faute de root, et
+rien ne proposait `r`) : ouvert sans root, chacun annonce `r relancer avec root`
+sur chacun de ses écrans qui annonce `h` et où `r` ne veut rien dire d'autre (il
+restaure une copie dans `--manage-config` : là, il garde ce sens), et un refus
+faute de root finit par « r relance le menu par sudo ». La même commande,
+ouverte sur le même assistant (`sudo bob --bob-tui=team|config`), la même fin :
+quitter ce menu ferme celui-ci ; une commande qui se termine autrement est dite
+sur la ligne d'état. Ni sur une confirmation, ni pendant la saisie d'une ligne.
+Depuis B-060 (v0.46.0, décidé avec l'user le 4 décembre 2026), `r` demande
+d'abord, la commande écrite en entier dans la question — sur l'écran de B-058
+aussi : une commande que BOB propose ne part qu'après une confirmation.
+
+**Le groupe de l'équipe : BOB lance ses commandes** (v0.46.0, B-060, décidé par
+l'user le 4 décembre 2026 — **une deuxième exception à « comptes et sudoers
+dits, jamais exécutés », décidée en connaissance de cause et écrite ici**). Là
+où l'écart entre la déclaration et le groupe est montré, `x` ouvre les commandes
+telles qu'elles partiront, puis demande une fois pour toutes et une fois de plus
+pour chacune qui retire un compte ; elles passent par le propre sudo ou doas de
+la personne, jamais par un droit que BOB donnerait ; le groupe est relu ensuite,
+et chaque commande inscrite au journal d'équipe par root. La création d'un
+compte (`useradd`) reste dite : son mot de passe n'est pas décidé (B-064).
 
 **Les blocs-notes de l'équipe : BOB pose lui-même leurs ACL** (v0.45.0, B-052,
 décidé par l'user le 27 novembre 2026 — **une exception à « comptes et sudoers
@@ -329,7 +351,7 @@ elle se pose : BOB montre ce qu'il va faire (l'équivalent `setfacl`), demande, 
 pose, la relit, et l'écrit au journal d'équipe. Le noyau applique les droits ;
 BOB ne décide jamais qui lit quoi. L'édition passe par sudo (le journal est à
 root) mais l'éditeur et la réécriture tournent sous le compte appelant, jamais en
-root. Les comptes et les sudoers restent dits, jamais exécutés. *Gardé :* Échap lève le menu sur
+root. Les comptes et les sudoers restent dits, jamais exécutés — sauf pour le groupe de l'équipe (ci-dessus, B-060). *Gardé :* Échap lève le menu sur
 les écrans d'accueil seulement, annoncé « Esc menu BOB » ; le menu touche par
 touche ; la liste cron (qui lit ses touches brutes) ; l'option, et son repli
 texte sans terminal.

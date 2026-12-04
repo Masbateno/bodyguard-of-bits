@@ -387,3 +387,110 @@ def remove_cron_job(entry) -> None:
     else:
         entry.cron_path.unlink()
     _trace_cron("cron_removed", entry)
+
+
+# ---------------------------------------------------------------------------
+# v0.46.0 (B-055 step 4, bloc B — designed with the user, 3 December 2026)
+# What the cron screens ask root for: an intention — a name, a schedule, the
+# addresses and the audit's options of a new job; an installed job by its key.
+# Root checks each value, reads the installed jobs itself, and builds every
+# path, the log folder and the script itself.
+# ---------------------------------------------------------------------------
+
+def _checked_emails(text: str) -> str:
+    from bob.config import _EMAIL_RE
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    if any(not _EMAIL_RE.match(p) for p in parts):
+        raise ValueError("refusing to write a malformed address")
+    return ",".join(parts)
+
+
+def _checked_schedule(expr: str) -> str:
+    from bob.cron._parse import _validate_custom_cron
+    expr = " ".join(expr.split())
+    if _validate_custom_cron(expr):
+        raise ValueError(f"refusing to write a malformed schedule: {expr!r}")
+    return expr
+
+
+def install_job(raw_name: str, notify_email: str, schedule_expr: str, audit_options: str) -> dict:
+    """A new job: its script, then its cron line (no script left without one).
+    Returns ``{"script": path, "cron": path}``, or ``{"failed": path, "error":
+    text}`` (``{"failed": "", "error": "no_log_dir"}`` without a log folder)."""
+    from bob.config import UserConfig
+    from bob.cron import _parse
+    raw_name = re.sub(r"[\x00-\x1f\x7f]+", " ", raw_name or "").strip()   # a comment line, never two
+    if not raw_name:
+        raise ValueError("a job needs a name")
+    notify_email = _checked_emails(notify_email)
+    schedule_expr = _checked_schedule(schedule_expr)
+    log_dir = UserConfig.load().get("log_dir")          # read here, never sent
+    if not log_dir:
+        return {"failed": "", "error": "no_log_dir"}
+    slug = _parse.make_slug(raw_name)
+    script_path = _parse.SCRIPT_DIR / f"bob-{slug}"
+    try:
+        # I-1 (v0.6.1): atomic on creation paths — a power cut must not leave
+        # an empty script behind an installed cron line. The options are
+        # checked by build_script_content (_audit_suffix) before anything is written.
+        _atomic_write(script_path, build_script_content(notify_email, log_dir, audit_options), mode=0o755)
+    except OSError as exc:
+        return {"failed": str(script_path), "error": str(exc)}
+    cron_path, _exists = cron_job_location(slug)
+    try:
+        cron_path = write_cron_job(slug, raw_name, notify_email, schedule_expr, script_path,
+                                   datetime.now().strftime("%Y-%m-%d"))
+    except OSError as exc:
+        try:
+            script_path.unlink()          # v0.25.1: no script no cron entry will ever run
+        except OSError:
+            pass
+        return {"failed": str(cron_path), "error": str(exc)}
+    try:
+        root_cfg = UserConfig.load(path=Path("/root/.config/bob/config.conf"))
+        if not root_cfg.get("log_dir"):
+            root_cfg.set("log_dir", str(log_dir))
+    except OSError:
+        pass
+    return {"script": str(script_path), "cron": str(cron_path)}
+
+
+def _installed(key: str):
+    from bob.cron._parse import list_installed_crons
+    return next((e for e in list_installed_crons() if e.key == key), None)
+
+
+def set_schedule(key: str, schedule_expr: str) -> str:
+    """The installed job *key*'s schedule; "" or what went wrong."""
+    schedule_expr = _checked_schedule(schedule_expr)
+    entry = _installed(key)
+    if entry is None:
+        return f"no BOB job {key}"
+    return apply_cron_schedule(entry, schedule_expr)
+
+
+def set_email(key: str, new_email: str) -> "tuple[str, int]":
+    """The installed job *key*'s addresses: as :func:`apply_cron_email`."""
+    new_email = _checked_emails(new_email)
+    entry = _installed(key)
+    if entry is None:
+        return (f"no BOB job {key}", 0)
+    return apply_cron_email(entry, new_email)
+
+
+def remove_job(key: str) -> str:
+    """The installed job *key* removed, its script too; "" or what went wrong."""
+    entry = _installed(key)
+    if entry is None:
+        return f"no BOB job {key}"
+    err = ""
+    try:
+        remove_cron_job(entry)            # v0.26.0: a crontab block too
+    except OSError as exc:
+        err = str(exc)
+    if entry.script_path.exists():
+        try:
+            entry.script_path.unlink()
+        except OSError as exc:
+            err = err or str(exc)
+    return err

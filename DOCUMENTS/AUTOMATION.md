@@ -510,7 +510,11 @@ account, a team notepad behind the team; `p` repairs what a repair can. Keys:
 `Enter` reads (no root needed), `e` edits, `p` sets who may read or write a
 member's notepad (Space: no access → read → read and write; Enter applies).
 Editing and rights go through `sudo` — each is written to the team journal,
-never the text — and the editor runs as you, never root. Nothing here is
+never the text — and the editor runs as you, never root. Since v0.46.0 the
+screen itself runs as you, and root checks the team's perimeter where it acts:
+creating the notepads, a member's rights — asked once, when `Enter` applies
+them (before, when the screen opened) — and a repair, which 0.45.1 did not
+check. A notepad's owner and the master are not asked. Nothing here is
 secret: root reads every notepad.
 
 | Attribute | Covers |
@@ -521,7 +525,7 @@ secret: root reads every notepad.
 | `note-autres` | editing or withdrawing another account's notes; purging notes |
 | `purge` | deleting reports (`--manage-logs`), `--reset-baseline` |
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
-| `equipe` | `--team grant`, `revoke`, `remove`, what is recorded (`--journals`) |
+| `equipe` | `--team grant`, `revoke`, `remove`, what is recorded (`--journals`); creating the notepads, a member's notepad rights and its repair (not asked of the notepad's owner) |
 | `archives` | deleting the journals' oldest archives (0.45.0) |
 
 The master holds every attribute. Reading (`--help`, `--explain`,
@@ -534,6 +538,10 @@ The account BOB names is the one the kernel's login uid gives — the session
 that ran `sudo`, not root. A direct root login is an account like any other:
 not declared, all its actions are outside. With no login session (cron, a
 service), the action is **not attributed**: carried out, and written as such.
+On a host without PAM — measured on Alpine 3.24 — the kernel never sets a login
+uid: every action as root is not attributed, even one typed in a session, and
+`bob --team init` cannot name a master. BOB lacks the session's identity there;
+nothing is lost from the journal.
 
 ### Outside the declared perimeter
 
@@ -618,10 +626,28 @@ first row (*no address*) stops your mail. The text menu offers the same book.
 
 One Linux group, `bob`: the declaration is compared with its real members, and
 the gap is said with the commands that close it (`groupadd bob`, `usermod -aG
-bob <account>`, `gpasswd -d <account> bob`) — said, never run. The perimeters
+bob <account>`, `gpasswd -d <account> bob`) — said by `--team`, run from
+`--manage-team` since 0.46.0 (below). The perimeters
 stay in `/etc/bob/team.conf`. On a host that has only busybox's tools (Alpine
 without the `shadow` package), the commands shown are busybox's: `addgroup bob`,
 `addgroup <account> bob`, `delgroup <account> bob`.
+
+**Run from the screen (0.46.0)**: on `--manage-team`'s team screen, and on the
+page that says what a change of group did, `x` shows the commands as they will
+run — through your own sudo or doas (it asks the password its rules require;
+BOB reads none), directly as root when no account is behind the session — then
+asks once for all of them, and once more for each one that takes an account out
+(it cuts that account's access to the shared reports and journals). They run one
+after the other on the terminal — BOB paused, a line first naming the command
+and saying that sudo or doas asks there for a password if one is needed — the
+first that fails stopping the rest; the
+group is then read again (a code 0 proves nothing), and an account added takes
+it at its next login. Under `sudo bob`, each command and its code, as the
+screen reports them (root runs nothing here and sees nothing run), and whether
+the group reads as asked, read by root itself, go to the team journal; run without
+root, the screen says they were not written there (the journal is root's). The
+command line still only says them, and creating an account stays said
+(`useradd`: its password is not decided).
 
 **An account's own group (0.45.1)**: if `bob` is the primary group of an account,
 whatever its name and declared or not, it is that account's, not the team's. BOB
@@ -634,8 +660,8 @@ root with 0.45.1 takes both folders back from that group, keeps their content,
 and says so: `/var/lib/bob/reports` becomes root's alone (`0700`), and
 `/var/log/bob` goes back to root:adm (root's own group where there is no `adm`),
 which the members of `adm` read, as without a team. BOB cannot say what was read
-or changed before. Such a host has no shared reports, and the team's group
-cannot have another name yet. As without a team, the first `-d` on a terminal
+or changed before. Such a host has no shared reports until a master gives the
+team's group another name (0.46.0, below). As without a team, the first `-d` on a terminal
 asks where to store them, unless a folder was already chosen. An account that a
 directory service does not list is seen only if it is named `bob`.
 
@@ -648,6 +674,33 @@ With a team declared and the group present:
 - the journals (`/var/log/bob`) are root:bob instead of root:adm: members of
   `adm` outside `bob` no longer read them. An existing journal follows at its
   next write.
+
+**Another name for the group (0.46.0)**: where `bob` is taken — an account's own
+group — a master names another, which the declaration keeps as a
+`team-group:` line:
+
+```bash
+sudo groupadd bobteam                   # or x on the page of the refusal (0.46.0)
+sudo bob --team group bobteam           # or --manage-team, fifth choice
+```
+
+On the screen, what the change did — or why it was refused, with the command
+that creates the group — shows on a page of its own, until Esc.
+
+Root refuses a name that is not a group name, a group that does not exist (the
+command that creates it is said), an account's primary group, and a system
+group — a gid outside `GID_MIN`–`GID_MAX` of `/etc/login.defs` (1000–60000
+without it) — since BOB proposes adding every member to the team's group. The
+change is a master's alone and is written to the team journal. At once, the
+reports' folder is given to the new group, and so are the reports in it that
+carried the old one: each opened without following a link, and only a regular
+file with one link — a link or a hard link a member left there is named, never
+followed. The journals follow at their next write: until then, the old group
+still reads them. The old group is left to the administrator. A group never
+takes the name of a perimeter attribute (`note`, `audit`…): `team-group: note`
+could be a member named `team-group` declared before 0.46.0, and such a line is
+said not read. A `bob` group already serving a team keeps serving it,
+whatever its gid: the system-group refusal applies when a name is chosen.
 
 ### The journals: what was done, whoever did it
 
@@ -769,7 +822,7 @@ What the journal records and how a falsification shows, with a demonstration
 measured on a real host: [FIX_JOURNAL.md](FIX_JOURNAL.md). The same in text, with
 the verdict as exit code: `bob --fix-journal`.
 
-The audit reports open on a **folder picker** (`Esc` back to the two choices): the current report directory and every earlier one BOB still tracks, each with what it holds. `Enter` browses a folder, `c` changes (or adds) the directory new reports go to, `d` forgets a tracked folder (its files are kept). Inside a folder, the list shows each report with its date, size and score, under a score history chart.
+The audit reports open on a **folder picker** (`Esc` back to the two choices): the current report directory and every earlier one BOB still tracks, each with what it holds. `Enter` browses a folder, `c` changes (or adds) the directory new reports go to, `d` forgets a tracked folder (its files are kept). A tracked folder the account cannot reach is said *unreadable by* that account (v0.46.0: the screen runs as the account behind sudo or doas; before, root listed it), never left out nor called missing. Inside a folder, the list shows each report with its date, size and score, under a score history chart.
 
 **The shared floor** — since v0.16.3 every curses screen in BOB accepts the
 same navigation, and an **orange banner** across the bottom of the screen always
@@ -813,9 +866,13 @@ abandon a half-entered cron job from three screens down. On a first page, `Esc`
 opens `bob --bob-tui`, the menu of every wizard (v0.44.0); in that menu, `q`
 leaves BOB and `Esc` does nothing. Run without root, the menu says on a screen
 of its own that `--manage-logs` and `--manage-cron` need it; there, `r` (v0.45.0)
-relaunches the whole menu as root on that wizard — `sudo bob --bob-tui=logs`, or
+relaunches the whole menu through sudo on that wizard — `sudo bob --bob-tui=logs`, or
 doas, written in full on that screen; sudo asks for the password, BOB never sees
-it — and leaving that menu ends the first one too.
+it; since v0.46.0 that menu runs as you, root serving what it writes — and
+leaving that menu ends the first one too. Since v0.46.0, `--manage-team` and
+`--manage-config` opened without root offer the same `r` on their own screens
+(not where `r` restores a copy), opened on themselves, and a change refused
+for want of root says so.
 
 **`l` switches the interface language**, on first pages only. It exists because
 these wizards run under `sudo` and sudo resets the environment: an operator
@@ -907,7 +964,9 @@ Times are stored with their offset from UTC and shown in the reader's local
 time.
 
 **Who can write it.** Notes are written by BOB run as root
-(`sudo bob --manage-logs`): the journal belongs to root, mode `0640`, in the
+(`sudo bob --manage-logs`; since v0.46.0 the screen runs as you and asks root
+for each note, root checking that the report is a BOB report of a declared
+folder and reading itself whose notes they are): the journal belongs to root, mode `0640`, in the
 report's group, so the report's owner can read it and only root can change
 its content. Owned by the report's owner, as first designed, that account
 rewrote it without root and BOB read it back as intact (measured on the test

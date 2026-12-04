@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.45.1-brightgreen)
+![Release](https://img.shields.io/badge/version-0.46.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -71,7 +71,7 @@ Un mode CIS strict (sans modulation contextuelle) est prévu sur la roadmap.
 
 ## Installation
 
-> **Sécurité d'exécution** : BOB est en lecture seule. Un audit n'exécute que des commandes en lecture seule (`ss`, `dpkg-query`, `systemctl status`, `sysctl -n`, `ufw status`, etc.) et n'écrit que dans `~/.config/bob` et son répertoire de journaux. Les modifications du système passent uniquement par des commandes explicites : `--install-completion`, `--install-cron` et `--fix --apply`. Le mode `--fix --apply` demande confirmation avant chaque correction, et seulement pour les commandes que BOB peut exécuter sans surveillance — un diagnostic comme `smartctl -a` est affiché, jamais exécuté. `--yes` supprime les demandes de confirmation. Un audit prend de quelques secondes à quelques minutes selon l'hôte, et **indique sa propre durée** depuis la v0.16.4 : inutile donc de le croire sur parole.
+> **Sécurité d'exécution** : BOB est en lecture seule. Un audit n'exécute que des commandes en lecture seule (`ss`, `dpkg-query`, `systemctl status`, `sysctl -n`, `ufw status`, etc.) et n'écrit que dans `~/.config/bob` et son répertoire de journaux. Les modifications du système passent uniquement par des commandes explicites : `--install-completion`, `--install-cron` et `--fix --apply`, ainsi que par les actions des assistants, chacune confirmée à l'écran (depuis la 0.46.0, `--manage-team` lance les commandes du groupe de l'équipe par votre propre sudo ou doas). Le mode `--fix --apply` demande confirmation avant chaque correction, et seulement pour les commandes que BOB peut exécuter sans surveillance — un diagnostic comme `smartctl -a` est affiché, jamais exécuté. `--yes` supprime les demandes de confirmation : personne ne relit chaque commande avant qu'elle parte, ce que BOB dit avant la première, et le journal des correctifs inscrit chaque commande comme lancée sans confirmation. Un audit prend de quelques secondes à quelques minutes selon l'hôte, et **indique sa propre durée** depuis la v0.16.4 : inutile donc de le croire sur parole.
 
 ### Prérequis
 

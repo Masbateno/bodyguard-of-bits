@@ -52,10 +52,24 @@ def send_test(to: str, t, purpose: str, *, account: str = "", offline: bool = Fa
         return False, t("mail_test.failed", error=exc)
     if not ok:
         return False, t("mail_test.rejected", to=to)
-    from bob import journals
-    journals.record("config", "config", op="test_email",
-                    value=account if purpose == "masters" else to)
+    trace(purpose, account if purpose == "masters" else to)
     return True, t("mail_test.accepted", to=to)
+
+
+def trace(purpose: str, value: str) -> None:
+    """A test handed over, written to the admin journal — by root when asked
+    by the child of a split (v0.46.0, B-055 step 4): the address for a cron
+    job's test; for a master's, the account, never an address (the team
+    reads that journal)."""
+    import re
+
+    from bob import journals
+    from bob.config import _EMAIL_RE
+    if purpose not in PURPOSES or re.search(r"[\x00-\x1f\x7f]", value or ""):
+        raise ValueError(purpose)
+    if (purpose == "cron") != bool(_EMAIL_RE.match(value or "")):
+        raise ValueError(f"{purpose}: {value!r}")      # a master's address never enters it
+    journals.record("config", "config", op="test_email", value=value)
 
 
 def from_screen(stdscr, t, to: str, purpose: str, *, account: str = "") -> "tuple[bool, str]":

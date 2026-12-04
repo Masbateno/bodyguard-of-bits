@@ -304,3 +304,11 @@ def verify(journal: "FJ.Journal | None" = None, witness: "WitnessRead | None" = 
           or (journal.seen and witness.state != "ok" and any(ln.witness == "syslog" for ln in journal.seen))):
         verdict.overall = "unproven"
     return verdict
+
+
+def load_verified():
+    """v0.46.0 (B-055 step 4) — the journal of fixes and its verdict, read by
+    root when asked by the child of a split: the journal is root's (0640), and
+    the system log the witness is read from is not every account's."""
+    journal = FJ.load()
+    return journal, verify(journal)

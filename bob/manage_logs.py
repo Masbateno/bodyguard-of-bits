@@ -36,6 +36,40 @@ def _listable(d: Path) -> bool:
     return True
 
 
+def _present(d: Path) -> "bool | None":
+    """v0.46.0 — True when *d* is there, False when it is not, None when this
+    account cannot tell. Measured on a real Mint (4 December 2026, B-055 step
+    4): the screens run as the account behind sudo or doas, and a tracked
+    folder it cannot reach made ``Path.exists()`` raise PermissionError on
+    Python 3.12 and 3.13 (the text mode stopped) and answer False on 3.14 (the
+    folder read "missing"). A folder not read is said so, never taken for a
+    missing one."""
+    try:
+        os.stat(d)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return None
+    return True
+
+
+def _reports_in(d: Path, newest_first: bool = False) -> "list[Path]":
+    """The BOB reports of *d*: none when it is not there, cannot be reached,
+    or resolves out of the caller's home (v0.26.1)."""
+    if not _present(d) or not _listable(d):
+        return []
+    return sorted(d.glob("bob_*.log"), reverse=newest_first)
+
+
+def _account() -> str:
+    """The account these screens run as: the one a folder is unreadable for."""
+    import pwd
+    try:
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except KeyError:
+        return str(os.geteuid())
+
+
 #: v0.39.0 — files kept beside a report: its notes and its state. Never listed
 #: (every list keeps ``bob_*.log``), moved and deleted with their report.
 COMPANION_SUFFIXES = (".note", ".state")
@@ -124,7 +158,7 @@ def _unlink_report(f: Path, say=None) -> None:
     finally:
         os.close(dfd)
     from bob import journals
-    journals.record("rapports", "report_deleted", say=say, path=str(f))
+    journals.record_report_deleted(str(f))    # v0.46.0: by root, the file seen gone
 
 # ---------------------------------------------------------------------------
 # Score history helpers
@@ -267,7 +301,8 @@ def get_or_prompt_log_dir(user_config, config, t) -> Path:
     if shared is not None:
         if writable:
             return shared
-        print(f"  ℹ {t('shared_reports.not_in_group', path=shared)}")
+        from bob import team as _team
+        print(f"  ℹ {t('shared_reports.not_in_group', path=shared, group=_team.group_name())}")
 
     saved = user_config.get("log_dir")
     if saved:
@@ -395,14 +430,14 @@ def _run_manage_logs_plain(user_config, config, t) -> int:
         log_dir_str = user_config.get("log_dir") or log_dir_str
         log_dir = Path(log_dir_str)
 
-        if not log_dir.exists():
+        if _present(log_dir) is False:     # v0.46.0: one it cannot reach is said unreadable below
             from bob.sysinfo import ensure_user_dir
             try:
                 ensure_user_dir(log_dir, hand_over=False)
             except OSError:
                 pass  # listed as empty; refused under a redirected home (v0.26.1)
 
-        cur_logs = sorted(log_dir.glob("bob_*.log"), reverse=True) if _listable(log_dir) else []
+        cur_logs = _reports_in(log_dir, newest_first=True)
 
         # Show previous directories that still contain logs. They are kept in
         # the tracked list until the user forgets one from the wizard — an
@@ -412,10 +447,12 @@ def _run_manage_logs_plain(user_config, config, t) -> int:
         for extra in extra_dirs:
             if extra == log_dir:
                 continue
-            if extra.exists() and _listable(extra):
-                ex_logs = sorted(extra.glob("bob_*.log"), reverse=True)
-                if ex_logs:
-                    extra_sections.append((extra, ex_logs))
+            if _present(extra) is None:
+                extra_sections.append((extra, []))    # v0.46.0: said unreadable, never left out
+                continue
+            ex_logs = _reports_in(extra, newest_first=True)
+            if ex_logs:
+                extra_sections.append((extra, ex_logs))
 
         # Flat list for unified index (current dir first, then extras in order)
         all_logs: list[Path] = list(cur_logs)
@@ -1046,14 +1083,18 @@ def _notes_action_inner(stdscr, path: "Path", t, action: str, said: "list[str]")
     from bob.sysinfo import RedirectedOutOfHome
     from bob.tui._chrome import done, info, refused
     keys = _NOTES_KEYS
+
+    def _ask(question: str) -> bool:
+        return _context_confirm(stdscr, t, None, question)
     try:
         if action == _keys.NOTE_ADD:
             text = _context_input(stdscr, t, keys, t("manage_logs.note_prompt_add"))
             if text is None:
                 return info(t("manage_logs.note_cancelled"))
-            if not _team_ok(stdscr, t, "note", "note_add", said):
+            # v0.46.0 — the perimeter is root's (B-055 step 4, bloc C)
+            j = A.add_asked(path, text, t, ask=_ask, say=said.append)
+            if j is None:
                 return info(t("manage_logs.note_cancelled"))
-            j = A.add(path, text)
             return done(t("manage_logs.note_added", number=j.notes[-1].number))
         if action in (_keys.NOTE_WITHDRAW, _keys.NOTE_PURGE):
             prompt = ("manage_logs.note_prompt_select_withdraw" if action == _keys.NOTE_WITHDRAW
@@ -1071,10 +1112,8 @@ def _notes_action_inner(stdscr, path: "Path", t, action: str, said: "list[str]")
                                   default=current.text or "")
             if text is None:
                 return info(t("manage_logs.note_cancelled"))
-            if not _team_ok(stdscr, t, "note" if _own_notes([current]) else "note-autres",
-                            "note_edit", said):
+            if A.edit_asked(path, number, text, t, ask=_ask, say=said.append) is None:
                 return info(t("manage_logs.note_cancelled"))
-            A.edit(path, number, text)
             return done(t("manage_logs.note_edited_ok", number=number))
         if action == _keys.NOTE_WITHDRAW:
             chosen = _note_selection(number, [n.number for n in A.load(path).active])
@@ -1083,10 +1122,8 @@ def _notes_action_inner(stdscr, path: "Path", t, action: str, said: "list[str]")
                         t("manage_logs.note_confirm_withdraw_many", count=len(chosen), numbers=listed))
             if not _context_confirm(stdscr, t, keys, question):
                 return info(t("manage_logs.note_cancelled"))
-            mine = _own_notes([n for n in A.load(path).active if n.number in chosen])
-            if not _team_ok(stdscr, t, "note" if mine else "note-autres", "note_withdraw", said):
+            if A.withdraw_asked(path, chosen, t, ask=_ask, say=said.append) is None:
                 return info(t("manage_logs.note_cancelled"))
-            A.withdraw_many(path, chosen)
             return done(t("manage_logs.note_withdrawn_ok", number=chosen[0]) if len(chosen) == 1 else
                         t("manage_logs.note_withdrawn_many", count=len(chosen), numbers=listed))
         if action == _keys.NOTE_PURGE:
@@ -1096,14 +1133,13 @@ def _notes_action_inner(stdscr, path: "Path", t, action: str, said: "list[str]")
             if reason is None:
                 return info(t("manage_logs.note_cancelled"))
             if not A.clean_text(reason):
-                raise A.NoteError("no_reason")
+                raise A.NoteError("no_reason")     # said before the confirmation; root checks it again
             question = (t("manage_logs.note_confirm_purge", number=chosen[0]) if len(chosen) == 1 else
                         t("manage_logs.note_confirm_purge_many", count=len(chosen), numbers=listed))
             if not _context_confirm(stdscr, t, keys, question):
                 return info(t("manage_logs.note_cancelled"))
-            if not _team_ok(stdscr, t, "note-autres", "note_purge", said):
+            if A.purge_asked(path, chosen, reason, t, ask=_ask, say=said.append) is None:
                 return info(t("manage_logs.note_cancelled"))
-            A.purge_many(path, chosen, reason)
             return done(t("manage_logs.note_purged_ok", number=chosen[0]) if len(chosen) == 1 else
                         t("manage_logs.note_purged_many", count=len(chosen), numbers=listed))
     except A.NoteError as exc:
@@ -1448,7 +1484,7 @@ def set_ceiling(user_config, text: str, t, *, ask=None, say=None) -> "tuple[str,
     """Set the ceiling from *text*: (tone, lines) — tone is "done", "refused"
     or "info". Warned and confirmed first (a ceiling too low limits the proof
     kept); outside the declared perimeter, asked as any config change."""
-    from bob import journals, team
+    from bob import team
     try:
         limit = parse_size(text)
     except ValueError:
@@ -1466,10 +1502,19 @@ def set_ceiling(user_config, text: str, t, *, ask=None, say=None) -> "tuple[str,
         if not confirmed:
             return "info", [t("manage_logs.cancelled")]
     user_config.set("log_max_size", str(limit))
-    journals.record("config", "config", say=say, op="log_max_size", value=text.strip())
+    trace_ceiling(text.strip())             # v0.46.0: by root, the size checked again
     if not limit:
         return "done", [t("manage_logs.ceiling_off")]
     return "done", [t("manage_logs.ceiling_set", limit=_format_size(limit, t))]
+
+
+def trace_ceiling(text: str) -> None:
+    """v0.46.0 (B-055 step 4) — a ceiling set, written to the admin journal —
+    by root when asked by the child of a split: the caller's configuration is
+    its own file, the journal is root's."""
+    from bob import journals
+    parse_size(text)                        # raises on anything but a size
+    journals.record("config", "config", op="log_max_size", value=text.strip())
 
 
 def ceiling_label(user_config, t) -> str:
@@ -1525,7 +1570,10 @@ def _format_size(size: int, t) -> str:
 def _dir_report_label(path: Path, t) -> str:
     """A short description of what a tracked directory holds right now: its
     reports, their total size and when the directory was created (0.28.1)."""
-    if not path.exists():
+    present = _present(path)
+    if present is None:
+        return t("manage_logs.dir_unreadable_by", user=_account())
+    if not present:
         return t("manage_logs.dir_missing")
     parts = []
     found = _reports_size(path)
@@ -1685,7 +1733,7 @@ def _change_log_dir(stdscr, user_config, t, log_dir, has_color) -> None:
     except OSError:
         return
     if log_dir is not None and chosen != log_dir:
-        cur_logs = sorted(log_dir.glob("bob_*.log")) if log_dir.exists() and _listable(log_dir) else []
+        cur_logs = _reports_in(log_dir)
         if cur_logs:
             # v0.39.0 — on the context line, in the prompts' colour: it was
             # drawn on the bottom row, over the key banner.
@@ -1720,10 +1768,7 @@ def _browse_dir(stdscr, browse_dir: Path, user_config, config, t) -> None:
     pending_delete: list[int] = []
 
     while True:
-        if browse_dir.exists() and _listable(browse_dir):
-            logs = sorted(browse_dir.glob("bob_*.log"), reverse=True)
-        else:
-            logs = []
+        logs = _reports_in(browse_dir, newest_first=True)
         marked = {m for m in marked if m < len(logs)}
         n = len(logs)
 
@@ -1901,8 +1946,7 @@ def _home_rows(user_config, t) -> "list[tuple[str, str]]":
     from bob import fix_witness as W
     n = len(_declared_dirs(user_config)) if user_config.get("log_dir") else 0
     reports = (t("manage_logs.home_reports", count=n) if n else t("manage_logs.home_no_reports"))
-    journal = FJ.load()
-    verdict = W.verify(journal)
+    journal, verdict = W.load_verified()       # v0.46.0: root's reading
     if journal.entries or verdict.removed or verdict.overall != "intact":
         state = verdict.overall
     else:
@@ -2025,10 +2069,8 @@ def _run_manage_logs_dispatch(user_config, config, t) -> int:
     # directory, and --fix --apply never ran): route to the plain path, which
     # prints the "run an audit first" guidance, rather than a landing screen
     # with nothing behind either choice.
-    from bob import fix_journal as _FJ
     from bob import journals as _J
-    if (not user_config.get("log_dir") and not _FJ.path().exists()
-            and not any(_J.path(n).exists() for n in _J.CHANNELS)):
+    if not user_config.get("log_dir") and not _J.any_present():
         return _run_manage_logs_plain(user_config, config, t)
 
     import curses

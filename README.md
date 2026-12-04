@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.45.1-brightgreen)
+![Release](https://img.shields.io/badge/version-0.46.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -71,7 +71,7 @@ A pure CIS-strict mode (no contextual modulation) is on the roadmap.
 
 ## Install
 
-> **Safety**: BOB is audit-only. An audit executes only read-only commands (`ss`, `dpkg-query`, `systemctl status`, `sysctl -n`, `ufw status`, etc.) and writes only to `~/.config/bob` and its log directory. System changes happen only through explicit commands: `--install-completion`, `--install-cron`, and `--fix --apply`. The `--fix --apply` mode prompts before each remediation, and only for commands BOB can run unattended — a diagnostic like `smartctl -a` is shown, never executed. Adding `--yes` skips the prompts. An audit takes from a few seconds to a few minutes depending on the host, and **reports its own duration** since v0.16.4, so you need not take that on trust.
+> **Safety**: BOB is audit-only. An audit executes only read-only commands (`ss`, `dpkg-query`, `systemctl status`, `sysctl -n`, `ufw status`, etc.) and writes only to `~/.config/bob` and its log directory. System changes happen only through explicit commands: `--install-completion`, `--install-cron`, and `--fix --apply`, and through the wizards' actions, each confirmed on the screen (since 0.46.0, `--manage-team` runs the team group's commands through your own sudo or doas). The `--fix --apply` mode prompts before each remediation, and only for commands BOB can run unattended — a diagnostic like `smartctl -a` is shown, never executed. Adding `--yes` skips the prompts: no one reads each command before it runs, which BOB says before the first one, and the journal of fixes records each command as run without confirmation. An audit takes from a few seconds to a few minutes depending on the host, and **reports its own duration** since v0.16.4, so you need not take that on trust.
 
 ### Prerequisites
 

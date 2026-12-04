@@ -561,6 +561,7 @@
     "dir_reports": "{count} rapport(s)",
     "size_label_mb": "Mo",
     "dir_unreadable": "illisible",
+    "dir_unreadable_by": "illisible pour {user} : ces écrans tournent sous ce compte, qui n'atteint pas ce dossier",
     "dir_size_unknown": "taille inconnue",
     "dir_created": "créé le {date}",
     "dir_created_unknown": "date de création inconnue",
@@ -753,7 +754,7 @@
       "ceiling": "seuil",
       "screens": "écrans",
       "home": "menu BOB",
-      "root": "relancer en root",
+      "root": "relancer avec root",
       "notepad_edit": "modifier",
       "perms": "permissions",
       "help": "aide",
@@ -762,7 +763,8 @@
       "config_edit": "modifier",
       "copies": "copies",
       "restore": "restaurer",
-      "path": "chemin"
+      "path": "chemin",
+      "run": "lancer"
     },
     "mode_notes": "[NOTES]"
   },
@@ -897,7 +899,12 @@
     "applied": "Appliqué",
     "manual": "manuel — appliquez la commande manuellement",
     "skipped_unsafe_shell": "syntaxe shell non sûre dans la commande",
-    "auto_mode_banner": "MODE AUTO-FIX — {count} correction(s) seront appliquées automatiquement",
+    "auto_mode_banner": "-y : {count} correctif(s) vont être appliqués sans vous demander, l'un après l'autre.",
+    "yes_lost": "Ce qui est perdu : personne ne relit chaque commande avant qu'elle parte.",
+    "yes_risk": "Le risque : un correctif inadapté à cet hôte s'applique sans être vu. BOB connaît ce risque et l'évite en demandant avant chaque commande.",
+    "yes_avoid": "Pour l'éviter : --fix --apply sans -y (chaque commande demandée), ou --fix seul pour tout voir d'abord.",
+    "yes_not_bypassed": "-y ne contourne pas : les commandes que --fix --apply ne lance jamais, votre propre sudo ou doas, le périmètre de l'équipe, le journal des correctifs.",
+    "yes_not_bypassed_direct": "-y ne contourne pas : les commandes que --fix --apply ne lance jamais, le périmètre de l'équipe, le journal des correctifs.",
     "auto_summary_title": "RÉCAPITULATIF AUTO-FIX",
     "count_manual_only": "{count} constat(s) — aucun n'est automatisable",
     "diagnostic_items_title": "Non automatisable — BOB ne peut que vous montrer où regarder :",
@@ -913,7 +920,7 @@
     "journal_finish_failed": "le résultat n'a pas pu être écrit au journal ({reason}) : l'entrée se lira « aucun résultat inscrit »",
     "journal_written": "{count} commande(s) inscrite(s) dans {path} — à lire avec bob --manage-logs",
     "native_refused": "Refusé : {account} ne peut pas tout lancer en root (ses règles {tool}), donc BOB ne modifie pas le noyau pour lui",
-    "sudo_once": "sudo demande votre mot de passe une fois, pour les commandes ci-dessous :",
+    "sudo_once": "sudo demande une fois le mot de passe que ses règles exigent — le vôtre, ou celui de root sur certains systèmes comme openSUSE — pour les commandes ci-dessous :",
     "doas_each": "doas peut demander votre mot de passe pour chaque commande ci-dessous — qu'il le redemande dépend de ses règles ; une commande qui dépasse son délai ne peut pas être arrêtée par BOB (doas la lance en root à sa place)."
   },
   "risk_context": {
@@ -1338,7 +1345,7 @@
       "min_level": "Constats de niveau ≥ : warn | alert (le contexte de run reste)",
       "fix": "Aperçu des correctifs (à blanc — rien n'est exécuté)",
       "apply": "Exécute les correctifs en interactif (requiert --fix)",
-      "yes": "Applique tout sans demander, liste à la fin (requiert --fix --apply)",
+      "yes": "Applique tout sans demander, sans relecture (requiert --fix --apply)",
       "webhook": "Envoie le résultat en JSON vers URL après l'audit",
       "webhook_format": "Format webhook : auto (défaut), generic ou slack",
       "test_email": "Envoie un vrai message de test par le transport cron puis sort",
@@ -4998,6 +5005,7 @@
     "day_row": "{day} — {count} commande(s) : {applied} appliquée(s), {failed} en échec, {other} autre(s)",
     "day_tampered": "[✖ falsifié]",
     "day_unproven": "[⚠ non démontré]",
+    "unasked_tag": "sans confirmation (-y)",
     "weekday": {
       "0": "lundi",
       "1": "mardi",
@@ -5081,6 +5089,7 @@
     "detail": {
       "when": "Lancée : {date}",
       "who": "Par : {who}",
+      "unasked": "Lancée sans confirmation (-y) : personne n'a répondu y à cette commande",
       "finding": "Constat : {finding} — {message}",
       "command": "Commande :",
       "native": "Exécutée par le code de BOB : {action}",
@@ -5134,7 +5143,8 @@
       "team_mail": "le changement des courriels des maîtres",
       "config_files": "changer ce que garde bob --manage-config",
       "config_edit": "modifier un fichier de configuration",
-      "config_restore": "restaurer un fichier de configuration"
+      "config_restore": "restaurer un fichier de configuration",
+      "team_group": "changement du groupe de l'équipe"
     },
     "outside": "{action} : hors du périmètre déclaré pour {account} — il ne comprend pas « {attribute} ». Si elle est faite, elle est inscrite au journal d'équipe comme hors du périmètre déclaré (maître : {master}).",
     "confirm": "La faire quand même ? [y/N]",
@@ -5163,12 +5173,13 @@
       "mail": "{account} reçoit les courriels à {address}.",
       "mail_off": "{account} ne reçoit plus de courriels.",
       "mail_when": "Courriels aux maîtres : {when}.",
-      "mail_at": "Résumé quotidien à {at}."
+      "mail_at": "Résumé quotidien à {at}.",
+      "group": "Le groupe de l'équipe est désormais {group} (avant : {old}). Les journaux suivent à leur prochaine écriture ; {old} est laissé tel quel."
     },
     "err": {
       "unreadable": "La déclaration d'équipe ({path}) est illisible ({reason}) : périmètres non vérifiés.",
       "needs_root": "Modifier la déclaration d'équipe demande root : sudo bob --team …",
-      "usage": "Usage : bob --team | --team init | --team grant COMPTE ATTR[,ATTR] | --team revoke COMPTE ATTR[,ATTR] | --team remove COMPTE | --team handover COMPTE | --team master add|remove COMPTE | --team mail ADRESSE|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team mail-summary",
+      "usage": "Usage : bob --team | --team init | --team grant COMPTE ATTR[,ATTR] | --team revoke COMPTE ATTR[,ATTR] | --team remove COMPTE | --team handover COMPTE | --team master add|remove COMPTE | --team mail ADRESSE|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NOM | --team mail-summary",
       "exists": "Une déclaration d'équipe existe déjà ({path}).",
       "init_no_login": "Aucune session pour nommer le maître (login uid non défini) : lancez-la depuis votre propre session, avec sudo.",
       "no_declaration": "Aucune déclaration d'équipe ({path}) : d'abord sudo bob --team init.",
@@ -5191,7 +5202,13 @@
       "bad_address": "Pas une adresse de courriel : {address}",
       "bad_when": "Pas un choix : {value} — {known}",
       "bad_time": "Pas une heure : {value} — HH:MM, de 00:00 à 23:59",
-      "no_login": "Aucune session de connexion : BOB ne peut pas savoir quel maître vous êtes (login uid non défini) — lancez-le depuis votre propre session, avec sudo."
+      "no_login": "Aucune session de connexion : BOB ne peut pas savoir quel maître vous êtes (login uid non défini) — lancez-le depuis votre propre session, avec sudo.",
+      "bad_group": "Pas un nom de groupe : {group} — minuscules, chiffres, _ et -, 32 au plus, sans commencer par un chiffre ni par -",
+      "group_absent": "Le groupe {group} n'existe pas : créez-le, puis nommez-le de nouveau (les rapports lui sont rendus aussitôt). Pour le créer : {cmd}",
+      "group_personal": "Le groupe {group} est le groupe principal de {owners} : le groupe d'un compte, pas un groupe pour l'équipe (un membre atteindrait ce que ce compte partage avec son groupe)",
+      "group_system": "Le groupe {group} est un groupe système (gid {gid}, hors de {lo}–{hi}, GID_MIN–GID_MAX de /etc/login.defs) : BOB proposerait d'y ajouter chaque membre",
+      "group_attribute": "{group} est aussi le nom d'un attribut de périmètre : dans la déclaration, team-group: {group} pourrait être un membre nommé team-group déclaré avant la 0.46.0 — prendre un autre nom",
+      "group_same": "Le groupe de l'équipe est déjà {group}"
     },
     "journal": {
       "attempt_confirmed": "hors du périmètre déclaré, confirmée — {action} ({attribute})",
@@ -5210,7 +5227,13 @@
       "mail_not_sent": "courriel NON envoyé — {what} à {to} : {reason}",
       "mail_missed": "résumé non envoyé à son heure — {day} : {reason}",
       "mail_value_set": "adresse posée",
-      "mail_value_off": "adresse retirée"
+      "mail_value_off": "adresse retirée",
+      "group_run": "{command} — lancée, selon l'écran : code {code} ; relu par root : {effect}",
+      "group_effect": {
+        "done": "le groupe se lit comme demandé",
+        "not_done": "le groupe ne se lit pas comme demandé",
+        "unknown": "non relu"
+      }
     },
     "group": {
       "absent": "Le groupe de l'équipe {group} n'existe pas : les rapports et journaux partagés en ont besoin. Pour le créer :",
@@ -5232,7 +5255,10 @@
     "mail_root_only": "Les adresses des maîtres sont dans {path}, lisible par root seul : non affichées ici.",
     "mail_unreadable": "Les adresses des maîtres n'ont pas pu être lues ({path} : {reason}) : aucun maître ne reçoit de courriel.",
     "mail_foreign_owner": "{path} appartient à {owner}, pas à root : ses adresses ne sont pas utilisées (elles détourneraient les courriels des maîtres), aucun maître ne reçoit de courriel.",
-    "mail_altered": "Les adresses des maîtres ({path}) ne sont pas celles que BOB a écrites en dernier : modifiées hors de BOB. Elles restent utilisées ; le changement est écrit au journal d'équipe."
+    "mail_altered": "Les adresses des maîtres ({path}) ne sont pas celles que BOB a écrites en dernier : modifiées hors de BOB. Elles restent utilisées ; le changement est écrit au journal d'équipe.",
+    "group_moved": "Rendus à {group} : {count} rapport(s) du dossier partagé qui étaient à {old}.",
+    "group_left": "Laissées telles quelles, {count} entrée(s) de l'ancien groupe qui ne sont pas un fichier ordinaire à un seul lien (jamais suivies) : {names}",
+    "group_not_moved": "Les rapports partagés n'ont pas pu être rendus au nouveau groupe : {reason}"
   },
   "journals": {
     "not_recorded": "Inscription au journal impossible ({path}) : {reason}",
@@ -5406,7 +5432,23 @@
     "mail_pick_added": "{address} ajoutée à votre carnet d'adresses",
     "mail_pick_not_added": "{address} non ajoutée à votre carnet d'adresses : {reason}",
     "mail_test_none": "{account} n'a pas d'adresse : aucun message d'essai à envoyer.",
-    "mail_test_no_address_row": "Cette ligne est « aucune adresse » : placez le curseur sur une adresse pour l'essayer."
+    "mail_test_no_address_row": "Cette ligne est « aucune adresse » : placez le curseur sur une adresse pour l'essayer.",
+    "home_group": "Le groupe de l'équipe : {group} — il lit les rapports et les journaux partagés",
+    "group_prompt": "Nouveau nom du groupe de l'équipe (aujourd'hui {group})",
+    "group_title": "Le groupe de l'équipe",
+    "run_title": "Le groupe de l'équipe : ses commandes",
+    "run_how": "x les lance l'une après l'autre par {tool}, dans le terminal : il demande le mot de passe que ses règles exigent — BOB n'en lit aucun. La première qui échoue arrête les suivantes ; le groupe est ensuite relu.",
+    "run_how_root": "x les lance l'une après l'autre, en root : aucun compte n'est derrière cette session. La première qui échoue arrête les suivantes ; le groupe est ensuite relu.",
+    "run_cuts": "retire {account} de {group} : ce compte perd l'accès aux rapports et journaux partagés — demandé à part",
+    "run_confirm": "Lancer les commandes ci-dessus ({count}) ?",
+    "run_confirm_cut": "Retirer {account} de {group} ? Ce compte perd l'accès aux rapports et journaux partagés.",
+    "run_done": "{command} — fait : le groupe se lit comme demandé",
+    "run_not_seen": "{command} — code 0, mais le groupe {group} ne se lit pas comme demandé",
+    "run_failed": "{command} — terminée avec le code {code}",
+    "run_not_run": "Non lancées :",
+    "run_next_login": "Un compte ajouté prend le groupe à sa prochaine connexion : une session déjà ouverte garde ses groupes.",
+    "run_created": "Le groupe {group} existe désormais : le cinquième choix le donne à l'équipe.",
+    "run_now": "Le groupe, relu :"
   },
   "switch": {
     "title": "Les assistants de BOB",
@@ -5417,11 +5459,15 @@
     "explain": "Ce que disent les constats (--explain)",
     "needs_root": "Cet écran demande root : l'ouvrir avec {cmd}",
     "plain": "Les assistants de BOB demandent un terminal ; chacun s'ouvre par sa commande :",
-    "relaunch": "r relance tout le menu en root, sur cet écran, avec :",
+    "relaunch": "r relance tout le menu par {tool}, sur cet écran, avec :",
     "relaunch_ended": "La commande s'est terminée avec le code {code} : toujours sans root.",
     "relaunch_older": "Le bob que root lance est un BOB plus ancien (--bob-tui=ÉCRAN : 0.45.0).",
     "relaunch_older_then": "sudo bob --version dit lequel ; le mettre à jour, ou ouvrir l'écran par :",
-    "config": "Fichiers de configuration (--manage-config)"
+    "config": "Fichiers de configuration (--manage-config)",
+    "r_hint": "r relance le menu par {tool}",
+    "confirm_relaunch": "Relancer avec root : {command} ?",
+    "paused": "BOB en pause — {command} : {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un.",
+    "paused_root": "BOB en pause — en cours : {command}"
   },
   "notepads": {
     "team": "le bloc-notes de l'équipe",
@@ -5472,27 +5518,27 @@
     "sync_failed": "Le bloc-notes de l'équipe n'a pas pu suivre l'équipe : {reason}"
   },
   "shared_reports": {
-    "not_in_group": "Hors du groupe de l'équipe bob : ce rapport reste dans votre propre dossier, pas dans {path}",
+    "not_in_group": "Hors du groupe de l'équipe {group} : ce rapport reste dans votre propre dossier, pas dans {path}",
     "not_made": "Le dossier des rapports de l'équipe {path} n'a pas pu être créé : {error}",
-    "closed": "{path} appartenait au groupe bob, qui est celui d'un compte, pas de l'équipe : repris à ce groupe, contenu gardé. Jusqu'ici, ce compte pouvait y accéder."
+    "closed": "{path} appartenait au groupe {group}, qui est celui d'un compte, pas de l'équipe : repris à ce groupe, contenu gardé. Jusqu'ici, ce compte pouvait y accéder."
   },
   "screen_help": {
     "title": "aide — {screen}",
     "hub": {
       "title": "Les assistants de BOB",
-      "body": "Les cinq assistants, un seul menu, dans cet ordre (F2 à F6) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n\nDepuis le premier écran d'un assistant, F2 à F6 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu en root."
+      "body": "Les cinq assistants, un seul menu, dans cet ordre (F2 à F6) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n\nDepuis le premier écran d'un assistant, F2 à F6 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu par sudo ou doas."
     },
     "needs_root": {
       "title": "Cet assistant demande root",
-      "body": "Cet assistant lit ou écrit des fichiers que seul root peut toucher : les dossiers des rapports, les journaux de BOB (/var/log/bob), les audits programmés (/etc/cron.d).\n\nr relance tout le menu en root avec la commande affichée. sudo (ou doas) demande votre mot de passe, jamais BOB ; quitter ce menu ferme aussi celui-ci. Échap revient sans root."
+      "body": "Cet assistant lit ou écrit des fichiers que seul root peut toucher : les dossiers des rapports, les journaux de BOB (/var/log/bob), les audits programmés (/etc/cron.d).\n\nr relance tout le menu avec la commande affichée : le menu tourne sous votre compte, et root ne fait pour lui que ce que seul root peut faire. sudo (ou doas) demande le mot de passe que ses règles exigent — le vôtre, ou celui de root sur certains systèmes comme openSUSE —, jamais BOB ; quitter ce menu ferme aussi celui-ci. Échap revient sans root."
     },
     "team_home": {
       "title": "L'équipe",
-      "body": "--manage-team : qui peut faire quoi avec BOB sur cette machine, si plusieurs personnes l'utilisent.\n- L'équipe : son maître, ses membres et leurs attributs (leur périmètre déclaré).\n- Ce qui est enregistré : quelles actions BOB écrit dans ses journaux.\n- Blocs-notes : un partagé par l'équipe, un par membre.\n- Les maîtres et leurs courriels : qui dirige l'équipe, et les courriels qu'ils en reçoivent.\n\nUne équipe est facultative : sans elle, BOB travaille pour qui le lance, sans périmètre. Les changements demandent sudo et sont écrits au journal d'équipe."
+      "body": "--manage-team : qui peut faire quoi avec BOB sur cette machine, si plusieurs personnes l'utilisent.\n- L'équipe : son maître, ses membres et leurs attributs (leur périmètre déclaré).\n- Ce qui est enregistré : quelles actions BOB écrit dans ses journaux.\n- Blocs-notes : un partagé par l'équipe, un par membre.\n- Les maîtres et leurs courriels : qui dirige l'équipe, et les courriels qu'ils en reçoivent.\n- Le groupe de l'équipe : le groupe Linux qui lit les rapports et les journaux partagés — bob, sauf si un maître en nomme un autre.\n\nUne équipe est facultative : sans elle, BOB travaille pour qui le lance, sans périmètre. Les changements demandent sudo et sont écrits au journal d'équipe."
     },
     "team": {
       "title": "Les membres de l'équipe",
-      "body": "Les maîtres (★, trois au plus, gérés dans « Les maîtres et leurs courriels ») ont tous les attributs ; chaque membre a ceux affichés. Entrée change les attributs d'un membre ; n ajoute des comptes ; marquez-en avec Espace, puis d les retire. Un attribut est un périmètre déclaré : une action de BOB hors de lui est demandée et écrite au journal d'équipe — et refusée pour un membre dont les règles sudo ou doas n'accordent pas toutes les commandes.\n\nLes attributs :\n- audit : lancer un audit.\n- note : les notes sur les rapports d'audit (dans --manage-logs) — pas les blocs-notes ; note-autres : les notes des autres comptes.\n- purge : supprimer des rapports ; config : configuration et audits programmés ; equipe : changer l'équipe.\n- archives : supprimer les plus anciennes archives des journaux ; fix:<domaine> : --fix --apply sur un domaine du score.\n\nSous la liste : le groupe Linux bob comparé à cette déclaration, avec les commandes pour les accorder — dites, jamais lancées."
+      "body": "Les maîtres (★, trois au plus, gérés dans « Les maîtres et leurs courriels ») ont tous les attributs ; chaque membre a ceux affichés. Entrée change les attributs d'un membre ; n ajoute des comptes ; marquez-en avec Espace, puis d les retire. Un attribut est un périmètre déclaré : une action de BOB hors de lui est demandée et écrite au journal d'équipe — et refusée pour un membre dont les règles sudo ou doas n'accordent pas toutes les commandes.\n\nLes attributs :\n- audit : lancer un audit.\n- note : les notes sur les rapports d'audit (dans --manage-logs) — pas les blocs-notes ; note-autres : les notes des autres comptes.\n- purge : supprimer des rapports ; config : configuration et audits programmés ; equipe : changer l'équipe.\n- archives : supprimer les plus anciennes archives des journaux ; fix:<domaine> : --fix --apply sur un domaine du score.\n\nSous la liste : le groupe Linux de l'équipe comparé à cette déclaration, avec les commandes pour les accorder ; x les montre telles qu'elles partiront, par votre sudo ou doas, puis demande — une fois de plus pour chacune qui retire un compte."
     },
     "member": {
       "title": "Les attributs d'un membre",
@@ -5768,7 +5814,10 @@
       "copy_altered": "La copie {name} n'est pas le texte que BOB a gardé (son empreinte diffère) : non restaurée.",
       "read_only_pub": "{path} est une clé publique : BOB la montre et ne la modifie pas (elle va avec sa clé privée — ssh-keygen fait les deux).",
       "read_only_private": "{path} est une clé privée : BOB ne l'ouvre jamais.",
-      "private_key": "{path} est une clé privée : BOB ne l'ouvre jamais — son propriétaire, ses droits et les constats de l'audit disent ce que BOB en sait."
+      "private_key": "{path} est une clé privée : BOB ne l'ouvre jamais — son propriétaire, ses droits et les constats de l'audit disent ce que BOB en sait.",
+      "not_listed": "{path} n'est pas parmi les fichiers que BOB liste pour {tool} : rien n'est fait.",
+      "no_copy": "Aucune copie nommée {name} n'est gardée pour {path}.",
+      "reload_changed": "Le rechargement que root lancerait maintenant n'est pas celui affiché ({command}) : rien n'est lancé."
     },
     "done": {
       "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",

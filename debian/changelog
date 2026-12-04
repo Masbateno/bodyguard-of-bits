@@ -1,3 +1,22 @@
+bodyguard-of-bits (0.46.0-1) unstable; urgency=medium
+
+  * The screens (--team, --manage-team, --journals, --team-journal,
+    --manage-cron, --manage-logs, --manage-config, --bob-tui) run as
+    the account behind sudo or doas; root serves them checked
+    operations from a closed list.
+  * Fixed: the menu opened the scheduled audits without their perimeter;
+    a notepad repair was not checked against it; a report deleted by
+    the ceiling lost its journal line; a changed documentation file
+    went unsaid on rpm hosts.
+  * --fix --apply -y says what it gives up before the first command and
+    marks each command it runs in the journal of fixes.
+  * The team's group can have another name than bob.
+  * --manage-team and --manage-config offer r (relaunch with root),
+    which asks first; x runs the team group's commands through your
+    own sudo or doas, after a confirmation.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 04 Dec 2026 19:30:00 +0000
+
 bodyguard-of-bits (0.45.1-1) unstable; urgency=medium
 
   * Journals: they can be written again once a team and its group are

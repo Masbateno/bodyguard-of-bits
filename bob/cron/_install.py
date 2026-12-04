@@ -14,19 +14,15 @@ are kept so an importer of ``bob.cron._CronQuit`` does not break.
 from __future__ import annotations
 
 import re
-from datetime import datetime
-from pathlib import Path
 
-from bob._atomic import atomic_write
 from bob._privilege import with_privilege
 from bob._tty import prompt_wizard, safe_input
 from bob.config import _EMAIL_RE  # M-1 (v0.5.5): single source of truth
 
-from ._io import build_script_content, cron_job_location, resolve_audit_binary, use_crontab, write_cron_job
+from ._io import cron_job_location, install_job, resolve_audit_binary, use_crontab
 from ._options import CRON_LANGS, CRON_PROFILES, build_audit_options, default_dimensions
 from ._parse import (
     CRON_DIR,
-    SCRIPT_DIR,
     _validate_custom_cron,
     build_schedule_expr,
     cron_to_human,
@@ -174,7 +170,6 @@ def _run_install_cron_plain(user_config, config, t) -> int:
     if not log_dir_str:
         print(f"  ✖ {t('install_cron.no_log_dir', cmd=output.command(with_privilege('sudo bob -d')))}")
         return 1
-    log_dir = Path(log_dir_str)
 
     print(f"  {t('install_cron.quit_hint')}")
     print()
@@ -352,15 +347,12 @@ def _run_install_cron_plain(user_config, config, t) -> int:
 
     # v0.26.0: /etc/cron.d/bob-<slug>, or a block of root's crontab (BusyBox).
     cron_path, _exists = cron_job_location(slug)
-    script_path = SCRIPT_DIR / f"bob-{slug}"
 
     if _exists:
         ans = safe_input(f"\n  {t('install_cron.overwrite', path=str(cron_path))} ").strip().lower()
         if ans != "y":
             return 0
 
-    now_str      = datetime.now().strftime("%Y-%m-%d")
-    script_content = build_script_content(notify_email, log_dir, audit_options)
 
     print()
     print(f"  {t('install_cron.audit_command', command=f'bob --quiet --detailed {audit_options}')}")
@@ -371,39 +363,17 @@ def _run_install_cron_plain(user_config, config, t) -> int:
     _glyph, _key, _kw = describe_reporting(notify_emails, sel_offline)
     _print_wrapped(f"{_glyph} {with_privilege(t(_key, **_kw))}")
 
-    # I-1 (v0.6.1): atomic_write on creation paths. v0.5.7 #I-3 closed the
-    # mutation path (apply_cron_schedule) but the install paths kept raw
-    # os.open(O_TRUNC). Power-loss between truncate and write would leave
-    # the script/cron file empty, breaking the installed cron silently.
-    try:
-        atomic_write(script_path, script_content, mode=0o755)
-    except OSError as exc:
-        print(f"  ✖ Cannot write {script_path}: {exc}")
+    # v0.46.0 (B-055 step 4, bloc B) — the script, the cron line and root's
+    # log folder are written by root from this intention (bob/cron/_io.py).
+    done = install_job(raw_name, notify_email, schedule_expr, audit_options)
+    if "failed" in done:
+        if done["error"] == "no_log_dir":
+            print(f"  ✖ {t('install_cron.no_log_dir', cmd=output.command(with_privilege('sudo bob -d')))}")
+        else:
+            print(f"  ✖ Cannot write {done['failed']}: {done['error']}")
         return 1
-
-    print(f"  ✔ {t('install_cron.script_written', path=str(script_path))}")
-
-    try:
-        cron_path = write_cron_job(slug, raw_name, notify_email, schedule_expr, script_path, now_str)
-    except OSError as exc:
-        print(f"  ✖ Cannot write {cron_path}: {exc}")
-        # v0.25.1: do not leave a script no cron entry will ever run.
-        try:
-            script_path.unlink()
-        except OSError:
-            pass
-        return 1
-
-    print(f"  ✔ {t('install_cron.cron_written', path=str(cron_path))}")
-
-    root_config_path = Path("/root/.config/bob/config.conf")
-    try:
-        from bob.config import UserConfig as _UC
-        root_cfg = _UC.load(path=root_config_path)
-        if not root_cfg.get("log_dir"):
-            root_cfg.set("log_dir", str(log_dir))
-    except OSError:
-        pass
+    print(f"  ✔ {t('install_cron.script_written', path=done['script'])}")
+    print(f"  ✔ {t('install_cron.cron_written', path=done['cron'])}")
 
     print()
     print(f"  ✔ {t('install_cron.done_schedule', name=raw_name, schedule=human)}")

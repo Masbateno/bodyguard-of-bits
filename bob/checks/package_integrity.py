@@ -142,8 +142,13 @@ def _parse_rpm(out: str) -> "list[str]":
     """Changed non-config regular files from ``rpm -Va`` output.
 
     Lines are ``<9-char mask> [type] <path>``. The optional single-letter type
-    marks config (c), doc (d), ghost (g), licence (l) or readme (r) — all
-    expected to differ. A ``5`` in the mask is a digest mismatch: the signal.
+    marks config (c), doc (d), ghost (g), licence (l) or readme (r). Config
+    files are expected to be edited and a ghost file is not shipped: both are
+    left out. v0.46.0 — a doc, licence or readme file is not expected to
+    change: until then it was left out unsaid, while debsums lists it
+    (measured on the real Leap 16.0, 4 December 2026: smartmontools' TODO
+    changed, ``S.5....T.  d`` from rpm -V, nothing from BOB). A ``5`` in the
+    mask is a digest mismatch: the signal.
     """
     changed = []
     for line in out.splitlines():
@@ -155,7 +160,7 @@ def _parse_rpm(out: str) -> "list[str]":
             ftype, path = parts[1], parts[-1]
         else:
             ftype, path = "", parts[-1]
-        if ftype in ("c", "d", "g", "l", "r"):
+        if ftype in ("c", "g"):
             continue
         if "5" in mask and path.startswith("/") and not _is_config_path(path):
             changed.append(path)

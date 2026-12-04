@@ -16,7 +16,7 @@ from bob.config import _EMAIL_RE  # M-1 (v0.5.5): single source of truth
 from ._install import _CronQuit, prompt_emails  # noqa: F401 — _CronQuit re-exported
 from bob._privilege import with_privilege
 
-from ._io import apply_cron_email, apply_cron_schedule, remove_cron_job
+from ._io import remove_job, set_email, set_schedule
 from ._parse import (
     _validate_custom_cron,
     build_schedule_expr,
@@ -140,7 +140,7 @@ def edit_cron_email(entry, t) -> None:
 
     new_email = ",".join(new_emails)
 
-    err, subst = apply_cron_email(entry, new_email)
+    err, subst = set_email(entry.key, new_email)    # v0.46.0: root finds the job itself
     if err:
         print(f"  ✖ Cannot update: {err}")
         return
@@ -253,7 +253,7 @@ def edit_cron_schedule(entry, config, t) -> None:
     if ans != "y":
         return
 
-    err = apply_cron_schedule(entry, schedule_expr)
+    err = set_schedule(entry.key, schedule_expr)    # v0.46.0: root finds the job itself
     if err:
         print(f"  ✖ Cannot update {entry.cron_path}: {err}")
         return
@@ -366,15 +366,7 @@ def _run_manage_cron_plain(config, t) -> int:
 
             if ans == "y":
                 for entry in to_delete:
-                    try:
-                        remove_cron_job(entry)   # v0.26.0: a crontab block too
-                    except OSError:
-                        pass
-                    if entry.script_path.exists():
-                        try:
-                            entry.script_path.unlink()
-                        except OSError:
-                            pass
+                    remove_job(entry.key)    # v0.46.0: the job and its script, by root
                 if len(to_delete) == 1:
                     print(f"  ✔ {t('manage_cron.deleted', name=to_delete[0].name)}")
                 else:

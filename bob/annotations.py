@@ -541,3 +541,74 @@ def purge_many(report: Path, numbers: "list[int]", reason: str) -> Journal:
     finally:
         os.close(fd)
         os.close(dfd)
+
+
+# v0.46.0 (B-055 step 4, bloc C — decided with the user, 3 December 2026: root
+# checks the perimeter itself). What --manage-logs asks root for: a report's
+# notes, each action behind the perimeter the screen asked before — whose notes
+# they are read here, from the journal, and the report accepted only in a
+# folder BOB lists (the caller's configuration, read here, or the team's).
+# None: abandoned or refused, said and written by the perimeter.
+
+def _report_folders() -> "set[str]":
+    """The folders --manage-logs lists, read here: the caller's (its
+    configuration) and the team's."""
+    from bob import shared_reports
+    from bob.config import UserConfig
+    from bob.manage_logs import _declared_dirs
+    folders = {os.path.realpath(d) for d in _declared_dirs(UserConfig.load())}
+    folders.add(os.path.realpath(shared_reports.DIR))
+    return folders
+
+
+def _checked_report(report) -> Path:
+    path = Path(report)
+    if not path.is_absolute() or ".." in path.parts or not path.name.startswith("bob_"):
+        raise ValueError(f"not a report: {report!r}")
+    if os.path.realpath(path.parent) not in _report_folders():
+        raise ValueError(f"not in a folder of reports: {report!r}")
+    return path
+
+
+def _mine(notes) -> bool:
+    from bob import team
+    me = team._actor()
+    return me is not None and all(n.created.who.get("login") == me for n in notes)
+
+
+def _gate(attribute: str, action: str, t, ask, say) -> bool:
+    from bob import team
+    return team.gate(attribute, action, t, ask=ask, say=say)
+
+
+def add_asked(report, text: str, t, *, ask=None, say=None) -> "Journal | None":
+    report = _checked_report(report)
+    if not _gate("note", "note_add", t, ask, say):
+        return None
+    return add(report, text)
+
+
+def edit_asked(report, number: int, text: str, t, *, ask=None, say=None) -> "Journal | None":
+    report = _checked_report(report)
+    current = _active(load(report), number)
+    if not _gate("note" if _mine([current]) else "note-autres", "note_edit", t, ask, say):
+        return None
+    return edit(report, number, text)
+
+
+def withdraw_asked(report, numbers: "list[int]", t, *, ask=None, say=None) -> "Journal | None":
+    report = _checked_report(report)
+    journal = load(report)
+    chosen = [_active(journal, n) for n in numbers]
+    if not _gate("note" if _mine(chosen) else "note-autres", "note_withdraw", t, ask, say):
+        return None
+    return withdraw_many(report, numbers)
+
+
+def purge_asked(report, numbers: "list[int]", reason: str, t, *, ask=None, say=None) -> "Journal | None":
+    report = _checked_report(report)
+    if not clean_text(reason):
+        raise NoteError("no_reason")
+    if not _gate("note-autres", "note_purge", t, ask, say):
+        return None
+    return purge_many(report, numbers, reason)

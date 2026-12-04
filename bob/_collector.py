@@ -50,13 +50,124 @@ class Op:
     *kwargs* the names it accepts, each with the check its value must pass;
     *sites* the (module, name) places the child's proxy replaces it in;
     *adapt* turns the sent values into the call (the services registry is
-    loaded by root itself, its sets sent as lists)."""
+    loaded by root itself, its sets sent as lists); *dialog* — v0.46.0 (B-055
+    step 4) — an operation of a screen, see :func:`_dialog_call`; *scope* —
+    v0.46.0 — the one split that serves it, for an operation whose perimeter
+    root asked before that split (None: every split)."""
 
-    def __init__(self, module, target, kwargs=None, sites=(), adapt=None):
+    def __init__(self, module, target, kwargs=None, sites=(), adapt=None, dialog=False, scope=None):
         self.module, self.target = module, target
         self.kwargs = kwargs or {}
         self.sites = tuple(sites)
         self.adapt = adapt
+        self.dialog = dialog
+        self.scope = scope
+
+
+#: v0.46.0 (B-055 step 4) — the scopes root has opened: "cron" once the
+#: perimeter of the scheduled audits (config) was asked by root — before the
+#: split of --install-cron / --manage-cron, or when a screen opens the jobs
+#: from the switcher (:func:`open_scope`). Kept by root across the fork.
+_SCOPES: "set[str]" = set()
+
+#: What each scope asks before it opens: the perimeter's attribute and action.
+_SCOPE_GATES = {"cron": ("config", "manage_cron")}
+
+
+def mark_open(scope: str) -> None:
+    """Root asked this scope's perimeter itself (the entry point did)."""
+    _SCOPES.add(scope)
+
+
+def open_scope(scope: str, t, *, ask=None, say=None) -> bool:
+    """A screen opens the operations of *scope*: root asks its perimeter once
+    (v0.46.0 — found writing bloc C: the switcher, F2-F6, opened the jobs
+    without the config perimeter --manage-cron asks; since 0.44.0)."""
+    if scope in _SCOPES:
+        return True
+    from bob import team
+    attribute, action = _SCOPE_GATES[scope]
+    if not team.gate(attribute, action, t, ask=ask, say=say):
+        return False
+    _SCOPES.add(scope)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# v0.46.0 (B-055 step 4, designed with the user, 3 December 2026) — screens
+# ---------------------------------------------------------------------------
+# A screen's operation talks: it says lines and may ask a question. Neither a
+# function nor a terminal crosses to root. The child sends its language, the
+# answers already given, and whether a person can be asked; root runs the
+# operation with its own ``t``, a ``say`` that collects, and an ``ask`` that
+# replays those answers and stops at the first one it lacks (``_Question``).
+# The child asks the person and sends the request again. An operation asks
+# before it writes (tested): replayed, it writes once.
+
+#: What root supplies itself — a value sent under one of these names is refused.
+_ROOT_SUPPLIED = ("t", "ask", "say", "record", "decl")
+
+#: The errors that travel back as themselves (key and values), so the screen
+#: says what it said when it ran as root.
+_KNOWN_ERRORS = {"bob.team.TeamError", "bob.notepads.NotepadError",
+                 "bob.fix_journal.FixJournalError",
+                 # v0.46.0 (B-055 step 4, blocs C and D)
+                 "bob.annotations.NoteError", "bob.config_files.ConfigError",
+                 "bob.sysinfo.RedirectedOutOfHome"}
+
+
+class _Question(Exception):
+    def __init__(self, text: str, said: "list[str]") -> None:
+        super().__init__(text)
+        self.text, self.said = text, said
+
+
+def _answers(v) -> bool:
+    return isinstance(v, list) and len(v) <= 8 and all(type(x) is bool for x in v)
+
+
+def _lang(v) -> bool:
+    from bob.i18n import SUPPORTED_LANGS
+    return v in SUPPORTED_LANGS
+
+
+def _dialog_call(real, kwargs: dict):
+    """Root's side of a screen's operation: ``{"said": lines, "value": v}``,
+    or ``_Question`` raised at the first question without an answer. Root
+    supplies ``t`` (in the child's language), ``say``, ``ask``, ``record`` (to
+    the team journal, the author read by root) and ``decl`` (the declaration
+    root reads itself) — never the child."""
+    import inspect
+    from bob import i18n
+    kwargs = dict(kwargs)
+    answers = list(kwargs.pop("answers", []))
+    lang = kwargs.pop("lang", i18n.DEFAULT_LANG)
+    terminal = kwargs.pop("terminal", True)
+    params = inspect.signature(real).parameters
+    said: "list[str]" = []
+
+    def say(text: str = "") -> None:
+        said.append(str(text))
+
+    def ask(question: str) -> bool:
+        if answers:
+            return answers.pop(0)
+        raise _Question(str(question), list(said))
+
+    before = i18n.current_lang()
+    i18n.init(lang)
+    try:
+        supplied = {"t": i18n.t, "say": say, "ask": ask if terminal else None}
+        if "record" in params:
+            from bob import team
+            supplied["record"] = lambda kind, **data: team._record(i18n.t, kind, say=say, **data)
+        if "decl" in params:
+            from bob import team
+            supplied["decl"] = team.load()
+        value = real(**{k: v for k, v in supplied.items() if k in params}, **kwargs)
+    finally:
+        i18n.init(before)
+    return {"said": said, "value": value}
 
 
 def _is_str_list(v) -> bool:
@@ -204,7 +315,7 @@ _WRITES: "dict[str, Op]" = {
                                      sites=(("bob.fix_journal", "check_writable"),)),
     "fix_journal.start": Op("bob.fix_journal", "start", {
         "finding": _text(256), "message": _text(4000), "command": _text(4000),
-        "how": _one_of("shell", "native"), "action": _action_or_none},
+        "how": _one_of("shell", "native"), "action": _action_or_none, "unasked": _bool},
         sites=(("bob.fix_journal", "start"),)),
     "fix_journal.finish": Op("bob.fix_journal", "finish", {
         "entry_id": _text(32), "status": _one_of("ok", "failed", "timeout", "unconfirmed"),
@@ -214,6 +325,240 @@ _WRITES: "dict[str, Op]" = {
                              sites=(("bob.fixes", "_apply_native"),)),
 }
 _FUNCTIONS.update(_WRITES)
+
+
+def _team_args(v) -> bool:
+    """``bob --team`` words: a few, each short (an address is the longest)."""
+    return isinstance(v, list) and 1 <= len(v) <= 8 and all(isinstance(x, str) and 0 < len(x) <= 254 for x in v)
+
+
+def _journal_name(v) -> bool:
+    return v in ("team", "cron", "admin")
+
+
+def _journal_file(v) -> bool:
+    """The journal of fixes or one of BOB's journals, by its path (the size said)."""
+    from bob import fix_journal as FJ
+    from bob import journals as J
+    return isinstance(v, str) and v in {str(FJ.path()), *(str(J.path(n)) for n in J.CHANNELS)}
+
+
+def _rights(v) -> bool:
+    return type(v) is int and 0 <= v <= 6
+
+
+def _rights_map(v) -> bool:
+    """A notepad's new rights, account by account: as many as a team has."""
+    return isinstance(v, dict) and 1 <= len(v) <= 64 \
+        and all(isinstance(k, str) and 0 < len(k) <= 64 and _rights(r) for k, r in v.items())
+
+
+def _group_argv(v) -> bool:
+    """v0.46.0 (B-060) — a group command as BOB proposes it, plain names."""
+    from bob.team import GroupCommand
+    return GroupCommand.from_argv(v) is not None
+
+
+def _exit_code(v) -> bool:
+    return type(v) is int and -255 <= v <= 255
+
+
+#: v0.46.0 (B-055 step 4, bloc A — designed with the user, 3 December 2026) —
+#: the team's screens. The child sends an intention (the words of ``--team``,
+#: a notepad's name and an account's rights); root loads the declaration
+#: itself, checks the perimeter and the author itself, and writes.
+_SCREENS: "dict[str, Op]" = {
+    # Writes, each a dialog: root may say lines and ask, the child asks the person.
+    "team.command": Op("bob.team", "command", {"args": _team_args},
+                       sites=(("bob.team", "command"),), dialog=True),
+    # v0.46.0 (B-060) — a group command the screen ran through the person's
+    # own sudo or doas: root writes it to the team journal, the effect read by
+    # root itself. Root runs nothing here.
+    "team.group_ran": Op("bob.team", "group_ran", {"command": _group_argv, "code": _exit_code},
+                         sites=(("bob.team", "group_ran"),), dialog=True),
+    "journals.set_categories": Op("bob.journals", "set_categories",
+                                  {"cats": lambda v: isinstance(v, list) and len(v) <= 16
+                                   and all(isinstance(x, str) and len(x) <= 32 for x in v), "on": _bool},
+                                  sites=(("bob.journals", "set_categories"),), dialog=True),
+    "journals.set_max_size": Op("bob.journals", "set_max_size", {"text": _text(32)},
+                                sites=(("bob.journals", "set_max_size"),), dialog=True),
+    "journals.delete_archives": Op("bob.journals", "delete_archives",
+                                   {"which": _text(32), "count_text": _text(16)},
+                                   sites=(("bob.journals", "delete_archives"),), dialog=True),
+    # A notepad's rights only behind the perimeter, checked here (never the
+    # bare setup, set_rights or repair: the screen's own check is the child's).
+    "notepads.setup_asked": Op("bob.notepads", "setup_asked", sites=(("bob.notepads", "setup_asked"),),
+                               dialog=True),
+    "notepads.set_rights_asked": Op("bob.notepads", "set_rights_asked",
+                                    {"name": _text(64), "changes": _rights_map},
+                                    sites=(("bob.notepads", "set_rights_asked"),), dialog=True),
+    "notepads.repair_asked": Op("bob.notepads", "repair_asked", {"name": _text(64)},
+                                sites=(("bob.notepads", "repair_asked"),), dialog=True),
+    "notepads.edit_begin": Op("bob.notepads", "edit_begin", {"name": _text(64)},
+                              sites=(("bob.notepads", "edit_begin"),)),
+    "notepads.edit_done": Op("bob.notepads", "edit_done", {"name": _text(64)},
+                             sites=(("bob.notepads", "edit_done"),), dialog=True),
+    # Reads of root's files: the masters' addresses (0600), the journals (0640).
+    "team.load": Op("bob.team", "load", sites=(("bob.team", "load"),)),
+    "journals.load": Op("bob.journals", "load", {"name": _journal_name}, sites=(("bob.journals", "load"),)),
+    "journals.state_rows": Op("bob.journals", "state_rows", sites=(("bob.journals", "state_rows"),), dialog=True),
+    "journals.journal_lines": Op("bob.journals", "journal_lines", {"name": _journal_name},
+                                 sites=(("bob.journals", "journal_lines"),), dialog=True),
+    "fix_journal.archive_names": Op("bob.fix_journal", "archive_names",
+                                    {"name": lambda v: v is None or isinstance(v, str) and len(v) <= 64},
+                                    sites=(("bob.fix_journal", "archive_names"),)),
+}
+
+
+def _slug(v) -> bool:
+    import re
+    return isinstance(v, str) and re.fullmatch(r"[a-z0-9-]{1,128}", v) is not None
+
+
+#: v0.46.0 (B-055 step 4, bloc B) — the scheduled audits. The child sends a
+#: name, a schedule, addresses and the audit's options, or a job's key; root
+#: reads the installed jobs and the log folder itself, builds the paths and
+#: the script, and checks each value again (bob/cron/_io.py).
+_CRON_SITES = ("bob.cron._io", "bob.cron", "bob.cron._install", "bob.cron._manage", "bob.tui.cron")
+
+
+def _sites(name: str, *modules: str) -> "tuple[tuple[str, str], ...]":
+    return tuple((m, name) for m in modules)
+
+
+_SCREENS.update({
+    "cron.list_installed": Op("bob.cron._parse", "list_installed_crons",
+                              sites=_sites("list_installed_crons", "bob.cron._parse", *_CRON_SITES[1:])),
+    "cron.job_location": Op("bob.cron._io", "cron_job_location", {"slug": _slug},
+                            sites=_sites("cron_job_location", "bob.cron._io", "bob.cron", "bob.cron._install",
+                                         "bob.tui.cron")),
+    "cron.install_job": Op("bob.cron._io", "install_job",
+                           {"raw_name": _text(128), "notify_email": _text(1024), "schedule_expr": _text(128),
+                            "audit_options": _text(256)},
+                           sites=_sites("install_job", "bob.cron._io", "bob.cron", "bob.cron._install",
+                                        "bob.tui.cron")),
+    "cron.set_schedule": Op("bob.cron._io", "set_schedule", {"key": _text(512), "schedule_expr": _text(128)},
+                            sites=_sites("set_schedule", "bob.cron._io", "bob.cron", "bob.cron._manage",
+                                         "bob.tui.cron")),
+    "cron.set_email": Op("bob.cron._io", "set_email", {"key": _text(512), "new_email": _text(1024)},
+                         sites=_sites("set_email", "bob.cron._io", "bob.cron", "bob.cron._manage", "bob.tui.cron")),
+    "cron.remove_job": Op("bob.cron._io", "remove_job", {"key": _text(512)},
+                          sites=_sites("remove_job", "bob.cron._io", "bob.cron", "bob.cron._manage", "bob.tui.cron")),
+    # Which bob a job runs, and whether it exists: root's answer, as in 0.45.1 —
+    # the PATH and argv of the script root writes. Measured on a real Mint
+    # (4 December 2026): /usr/local/bin/bob, a link into an account's
+    # ~/.local/bin, cannot be reached by the caller; Python 3.12 raised
+    # PermissionError from Path.exists() and --manage-cron fell back to its
+    # plain menu once the job was written (3.14 says False: a false warning).
+    # No scope: the team's mail timer asks it too.
+    "cron.resolve_audit_binary": Op("bob.cron._io", "resolve_audit_binary",
+                                    sites=_sites("resolve_audit_binary", "bob.cron._io", "bob.cron",
+                                                 "bob.cron._install", "bob.tui.cron")),
+    "team_mail.scheduled": Op("bob.team_mail", "scheduled", sites=(("bob.team_mail", "scheduled"),)),
+    # Traces of what the child does as itself (its address book, a test mail).
+    "journals.record_address": Op("bob.journals", "record_address",
+                                  {"event": _one_of("address_added", "address_removed"), "address": _text(254)},
+                                  sites=(("bob.journals", "record_address"),)),
+    "mail_probe.trace": Op("bob.mail_probe", "trace", {"purpose": _one_of("cron", "masters"), "value": _text(254)},
+                           sites=(("bob.mail_probe", "trace"),)),
+})
+# The jobs are written without a perimeter of their own: root asked it
+# (config) before the split of --install-cron / --manage-cron, and serves
+# them to that split only.
+for _op in ("cron.list_installed", "cron.job_location", "cron.install_job", "cron.set_schedule",
+            "cron.set_email", "cron.remove_job"):
+    _SCREENS[_op].scope = "cron"
+_SCREENS["collector.open_scope"] = Op("bob._collector", "open_scope", {"scope": _one_of(*_SCOPE_GATES)},
+                                      sites=(("bob._collector", "open_scope"),), dialog=True)
+
+
+def _note_number(v) -> bool:
+    return type(v) is int and 0 < v < 1 << 20
+
+
+def _note_numbers(v) -> bool:
+    return isinstance(v, list) and 0 < len(v) <= 256 and all(_note_number(n) for n in v)
+
+
+#: v0.46.0 (B-055 step 4, bloc C) — --manage-logs. What the child does as
+#: itself (its reports, its configuration) needs no root; what root writes —
+#: a report's notes, a note on the journal of fixes, the traces — is asked,
+#: checked, and decided here.
+_SCREENS.update({
+    "annotations.add_asked": Op("bob.annotations", "add_asked", {"report": _text(4096), "text": _text(8000)},
+                                sites=(("bob.annotations", "add_asked"),), dialog=True),
+    "annotations.edit_asked": Op("bob.annotations", "edit_asked",
+                                 {"report": _text(4096), "number": _note_number, "text": _text(8000)},
+                                 sites=(("bob.annotations", "edit_asked"),), dialog=True),
+    "annotations.withdraw_asked": Op("bob.annotations", "withdraw_asked",
+                                     {"report": _text(4096), "numbers": _note_numbers},
+                                     sites=(("bob.annotations", "withdraw_asked"),), dialog=True),
+    "annotations.purge_asked": Op("bob.annotations", "purge_asked",
+                                  {"report": _text(4096), "numbers": _note_numbers, "reason": _text(8000)},
+                                  sites=(("bob.annotations", "purge_asked"),), dialog=True),
+    "fix_witness.load_verified": Op("bob.fix_witness", "load_verified",
+                                    sites=(("bob.fix_witness", "load_verified"),)),
+    "fix_journal.add_note": Op("bob.fix_journal", "add_note", {"entry_id": _text(32), "text": _text(8000)},
+                               sites=(("bob.fix_journal", "add_note"),)),
+    "journals.record_report_deleted": Op("bob.journals", "record_report_deleted", {"path": _text(4096)},
+                                         sites=(("bob.journals", "record_report_deleted"),)),
+    "manage_logs.trace_ceiling": Op("bob.manage_logs", "trace_ceiling", {"text": _text(32)},
+                                    sites=(("bob.manage_logs", "trace_ceiling"),)),
+    # v0.46.0 (bloc D, found preparing it) — /var/log/bob is root's (0750,
+    # group adm): whether a journal is there, and its size, read by root.
+    "journals.any_present": Op("bob.journals", "any_present", sites=(("bob.journals", "any_present"),)),
+    "journals.file_size_text": Op("bob.journals", "file_size_text", {"file": _journal_file},
+                                  sites=(("bob.journals", "file_size_text"),), dialog=True),
+})
+
+
+def _tool(v) -> bool:
+    from bob.config_files import TOOLS
+    return v in TOOLS
+
+
+def _copies_number(v) -> bool:
+    return type(v) is int and 0 <= v <= 99
+
+
+def _token(v) -> bool:
+    return isinstance(v, str) and len(v) == 32 and all(c in "0123456789abcdef" for c in v)
+
+
+def _edited_text(v) -> bool:
+    """An edited file, base64: up to a little past what BOB reads (root says too big)."""
+    return v is None or (isinstance(v, str) and len(v) <= 3 << 19)
+
+
+def _reload_argv(v) -> bool:
+    return isinstance(v, list) and 0 < len(v) <= 8 and all(isinstance(x, str) and len(x) <= 64 for x in v)
+
+
+def _cf(target, kwargs=None, dialog=False):
+    return Op("bob.config_files", target, kwargs, sites=(("bob.config_files", target),), dialog=dialog)
+
+
+# v0.46.0 (B-055 step 4, bloc D) — --manage-config: root reads the files of
+# its own list and writes from an intention (bob/config_files.py, end).
+_SCREENS.update({
+    "config_files.files": _cf("files", {"tool": _tool}),
+    "config_files.root_text": _cf("root_text", {"tool": _tool, "path": _text(4096)}),
+    "config_files.root_copies": _cf("root_copies", {"tool": _tool, "path": _text(4096)}),
+    "config_files.root_copy_text": _cf("root_copy_text", {"tool": _tool, "path": _text(4096), "name": _text(512)}),
+    "config_files.root_compare": _cf("root_compare", {"tool": _tool, "path": _text(4096), "name": _text(512)}),
+    "config_files.edit_begin": _cf("edit_begin", {"tool": _tool, "path": _text(4096)}, dialog=True),
+    "config_files.edit_done": _cf("edit_done", {"token": _token, "text": _edited_text}, dialog=True),
+    "config_files.restore_asked": _cf("restore_asked", {"tool": _tool, "path": _text(4096), "name": _text(512)},
+                                      dialog=True),
+    "config_files.reload_written": _cf("reload_written", {"tool": _tool, "command": _reload_argv}, dialog=True),
+    "config_files.trace_own": _cf("trace_own", {
+        "op": _one_of("edit", "restore"), "tool": _tool, "path": _text(4096), "before": _text(64),
+        "after": _text(64), "copy": _text(512), "removed": _is_str_list, "restored": _text(512)}, dialog=True),
+    "config_files.set_copies": _cf("set_copies", {"value": _copies_number}, dialog=True),
+    "config_files.set_path": _cf("set_path", {"tool": _tool, "path": _text(4096)}, dialog=True),
+    "config_files.add_file": _cf("add_file", {"tool": _tool, "path": _text(4096), "remove": _bool}, dialog=True),
+})
+_FUNCTIONS.update(_SCREENS)
 
 #: The optional arguments a class's ``from_system`` may receive — never a path.
 _FROM_SYSTEM_KWARGS = {
@@ -310,15 +655,39 @@ def answer(op: str, kwargs: dict) -> tuple:
     spec = registry().get(op)
     if spec is None:
         return ("err", "Refused", f"not a collection: {op!r}")
+    if spec.scope is not None and spec.scope not in _SCOPES:
+        # Found writing bloc C (3 December 2026): served to every split, the
+        # cron jobs were open to the child of an audit, whose perimeter is not
+        # the one --install-cron asks (config).
+        return ("err", "Refused", f"{op}: not served to this split")
+    control = {}
+    if spec.dialog:
+        # A screen's operation: its three control values, each required and
+        # checked; whatever root supplies itself is never taken from the child.
+        for name, check in (("answers", _answers), ("lang", _lang), ("terminal", _bool)):
+            if name not in kwargs or not check(kwargs[name]):
+                return ("err", "Refused", f"{op}: argument {name!r} refused")
+            control[name] = kwargs[name]
     for name, value in kwargs.items():
+        if name in control:
+            continue
         check = spec.kwargs.get(name)
-        if check is None or not check(value):
+        if name in _ROOT_SUPPLIED or check is None or not check(value):
             return ("err", "Refused", f"{op}: argument {name!r} refused")
     try:
         real = _resolve(spec.module, spec.target)
+        if spec.dialog:
+            return ("ok", _dialog_call(real, kwargs))
         call = spec.adapt(real) if spec.adapt else real
         return ("ok", call(**kwargs))
+    except _Question as question:
+        return ("ask", question.text, question.said)
     except Exception as exc:  # noqa: BLE001 — carried to the child, raised there
+        name = f"{type(exc).__module__}.{type(exc).__qualname__}"
+        if name in _KNOWN_ERRORS and isinstance(getattr(exc, "key", None), str):
+            return ("raise", name, exc.key, dict(getattr(exc, "vars", {}) or {}))
+        if name in _KNOWN_ERRORS and isinstance(exc, OSError):     # a refusal without a key
+            return ("raise", name, str(exc)[:500], {})
         return ("err", type(exc).__name__, str(exc)[:500])
 
 
@@ -345,12 +714,64 @@ class _Client:
     def __init__(self, rfile, wfile) -> None:
         self.rfile, self.wfile = rfile, wfile
 
-    def call(self, op: str, kwargs: dict):
+    def _exchange(self, op: str, kwargs: dict) -> tuple:
         _send_request(self.wfile, op, kwargs)
-        reply = _read_reply(self.rfile)
-        if reply[0] == "ok":
-            return reply[1]
-        raise CollectionFailed(reply[1], reply[2])
+        return _read_reply(self.rfile)
+
+    def call(self, op: str, kwargs: dict):
+        return _value(self._exchange(op, kwargs))
+
+    def dialog(self, op: str, kwargs: dict, ask, say):
+        """v0.46.0 (B-055 step 4) — a screen's operation: root's lines said
+        here, its questions asked here (*ask*, else on the terminal, else
+        none: then root acts as it did without a terminal), the request sent
+        again with the answers until root has done it."""
+        from bob import i18n
+        terminal = ask is not None or _interactive()
+        ask = ask or _terminal_ask
+        say = say or _stderr_say
+        answers: "list[bool]" = []
+        shown = 0
+        while True:
+            reply = self._exchange(op, {**kwargs, "answers": list(answers),
+                                        "lang": i18n.current_lang(), "terminal": terminal})
+            if reply[0] == "ask":
+                for line in reply[2][shown:]:
+                    say(line)
+                shown = len(reply[2])
+                answers.append(bool(ask(reply[1])))
+                continue
+            done = _value(reply)
+            for line in done["said"][shown:]:
+                say(line)
+            return done["value"]
+
+
+def _value(reply: tuple):
+    if reply[0] == "ok":
+        return reply[1]
+    if reply[0] == "raise" and reply[1] in _KNOWN_ERRORS:
+        module, _, name = reply[1].rpartition(".")
+        raise getattr(importlib.import_module(module), name)(reply[2], **reply[3])
+    raise CollectionFailed(reply[1], reply[2])
+
+
+def _interactive() -> bool:
+    try:
+        return sys.stdin.isatty()
+    except (ValueError, OSError):
+        return False
+
+
+def _stderr_say(text: str = "") -> None:
+    print(text, file=sys.stderr)
+
+
+def _terminal_ask(question: str) -> bool:
+    """On stderr, as ``team.gate`` asked: a ``--json`` output stays clean."""
+    from bob._tty import safe_input
+    print("  " + question + " [y/N] ", end="", file=sys.stderr, flush=True)
+    return safe_input().strip().lower() in ("y", "yes", "o", "oui")
 
 
 def _proxy(client: _Client, op: str, spec: Op):
@@ -362,6 +783,13 @@ def _proxy(client: _Client, op: str, spec: Op):
         sig = None
 
     def proxy(*args, **kwargs):
+        if spec.dialog:
+            bound = sig.bind(*args, **kwargs)
+            # A path travels as its text (measured in a container, 3 December
+            # 2026: --manage-logs passes a report as a Path, which JSON refused).
+            sent = {k: (os.fspath(v) if isinstance(v, os.PathLike) else v)
+                    for k, v in bound.arguments.items() if k not in _ROOT_SUPPLIED}
+            return client.dialog(op, sent, bound.arguments.get("ask"), bound.arguments.get("say"))
         if spec.adapt is not None:
             sent = _services_args(args, kwargs)
         elif sig is not None:
@@ -375,7 +803,8 @@ def _proxy(client: _Client, op: str, spec: Op):
         else:
             sent = dict(kwargs)
         # bytes (a command's stderr) travel as text: JSON carries no bytes.
-        sent = {k: (v.decode("utf-8", "replace") if isinstance(v, bytes) else v) for k, v in sent.items()}
+        sent = {k: (v.decode("utf-8", "replace") if isinstance(v, bytes) else
+                    os.fspath(v) if isinstance(v, os.PathLike) else v) for k, v in sent.items()}
         return client.call(op, sent)
     return proxy
 
@@ -473,6 +902,12 @@ def _restore_stdin(saved: "int | None") -> None:
 
 
 _IN_CHILD = False
+
+
+def privileged() -> bool:
+    """v0.46.0 (B-055 step 4) — whether this process may ask for root's
+    operations: root itself, or the child of a split (they go to the parent)."""
+    return os.geteuid() == 0 or _IN_CHILD
 
 
 def in_child() -> bool:

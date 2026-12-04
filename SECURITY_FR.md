@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.45.x         | ✅ courante         |
+| 0.46.x         | ✅ courante         |
+| 0.45.x         | ❌ fin de vie       |
 | 0.44.x         | ❌ fin de vie       |
 | 0.43.x         | ❌ fin de vie       |
 | 0.42.x         | ❌ fin de vie       |
@@ -176,17 +177,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.45.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.46.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.46.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.47.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.44.x est en fin de vie le jour où 0.45.0 sort**, selon la politique
+**v0.45.x est en fin de vie le jour où 0.46.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.44.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.45.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.45.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.46.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks
@@ -297,7 +298,7 @@ BOB **n'est pas** :
 
 BOB pose trois hypothèses sur son environnement d'exécution :
 
-  1. **L'utilisateur invocant est de confiance — moins depuis la 0.45.0.** `sudo bob` démarre en root et, quand un compte se trouve derrière sudo ou doas, se dédouble : root n'exécute plus l'audit — il garde la collecte, par nom, dans une liste fermée, et quelques opérations vérifiées que l'enfant lui demande (le journal des correctifs, le journal d'équipe, la lecture des règles sudo ou doas d'un membre, un correctif sysctl pour un compte dont les règles donnent tout) ; l'audit, le score, les rapports, l'historique et le réseau tournent sous ce compte (`bob/_collector.py`). Les commandes de `--fix --apply` passent par le sudo de la personne — ses règles sudoers décident, sudo journalise — et un correctif sysctl que BOB fait lui-même n'est fait que pour un compte dont les règles sudo donnent tout ; les greffons tournent sous le compte appelant (0.44.0). Accorder `sudo bob` seul (une règle sudoers qui nomme BOB) ne donne donc plus d'audit en root ni de moyen de lancer des commandes en root. **Pas encore** (B-055 étape 4) : les écrans et commandes qui écrivent les fichiers root de BOB — `--manage-logs`, `--install-cron` / `--manage-cron`, `--manage-team`, `--manage-config` (son éditeur tourne sous le compte appelant), `--team`, `--journals` — tournent encore en root ; avec une équipe déclarée, un membre dont les règles sudo ou doas n'accordent pas toutes les commandes est refusé hors de son périmètre (BOB ne juge pas si une commande qui lui est permise donne root quand même), et sans équipe rien ne l'y limite. Un utilisateur avec accès sudo complet a déjà le contrôle complet du système ; BOB n'est pas un pare-feu de privilèges contre lui.
+  1. **L'utilisateur invocant est de confiance — moins depuis la 0.45.0.** `sudo bob` démarre en root et, quand un compte se trouve derrière sudo ou doas, se dédouble : root n'exécute plus l'audit — il garde la collecte, par nom, dans une liste fermée, et quelques opérations vérifiées que l'enfant lui demande (le journal des correctifs, le journal d'équipe, la lecture des règles sudo ou doas d'un membre, un correctif sysctl pour un compte dont les règles donnent tout) ; l'audit, le score, les rapports, l'historique et le réseau tournent sous ce compte (`bob/_collector.py`). Les commandes de `--fix --apply` passent par le sudo de la personne — ses règles sudoers décident, sudo journalise — et un correctif sysctl que BOB fait lui-même n'est fait que pour un compte dont les règles sudo donnent tout ; les greffons tournent sous le compte appelant (0.44.0). Accorder `sudo bob` seul (une règle sudoers qui nomme BOB) ne donne donc plus d'audit en root ni de moyen de lancer des commandes en root. **Depuis la 0.46.0, les écrans se dédoublent aussi** (B-055 étape 4) : `--team`, `--manage-team`, `--journals`, `--team-journal`, `--install-cron` / `--manage-cron`, `--manage-logs`, `--manage-config` et `--bob-tui` tournent sous le compte appelant, et root leur sert des opérations de la même liste fermée. L'enfant envoie une intention — une commande d'équipe, le nom, l'horaire et les adresses d'une tâche, une note, le nom d'une copie — jamais un contenu que root écrirait tel quel ; root retrouve lui-même ce sur quoi il agit (une tâche par sa clé, un fichier dans sa propre liste, une copie par son nom), demande lui-même le périmètre de l'équipe et lit lui-même qui agit. Une seule exception, voulue : le texte d'un fichier système édité depuis `--manage-config` monte jusqu'à root, qui ne l'accepte que pour une édition commencée chez lui, le vérifie comme avant (`bash -n`, `sshd -t`, `testparm -s`, apt), vérifie que le fichier n'a pas changé entre-temps (une modification faite dans l'instant entre cette lecture et le remplacement n'est pas vue), en garde une copie, puis l'installe. Tournent encore en root : `--install-completion`, `--log-max-size` et `--reset-baseline`, et `--fix-journal`, qui ne fait que lire. Avec une équipe déclarée, un membre dont les règles sudo ou doas n'accordent pas toutes les commandes est refusé hors de son périmètre (BOB ne juge pas si une commande qui lui est permise donne root quand même), et sans équipe rien ne l'y limite. Un utilisateur avec accès sudo complet a déjà le contrôle complet du système ; BOB n'est pas un pare-feu de privilèges contre lui.
   2. **La disposition du système de fichiers local est saine.** BOB lit `/etc/`, `/proc/`, `/var/log/`, `~/.ssh/`, etc. Si ces chemins ont été falsifiés par un attaquant qui a déjà root, les constats de BOB peuvent être trompeurs. BOB fait partie de la chaîne d'outils d'audit post-compromission, pas de détection pré-compromission.
   3. **Le gestionnaire de paquets de l'hôte est intact.** Les checks comme `apt-cache policy`, `fwupdmgr get-updates`, `systemctl is-active` reposent sur des binaires système légitimes. Un gestionnaire de paquets compromis qui ment trompera BOB.
 
@@ -342,6 +343,15 @@ montré, avec ce que le journal système avait enregistré. Il rend la
 falsification visible, il ne l'empêche pas — root peut réécrire le journal et
 un journal système non scellé. Ce qu'il montre, la démonstration mesurée sur un
 vrai hôte, et ses limites : [DOCUMENTS/FIX_JOURNAL_FR.md](DOCUMENTS/FIX_JOURNAL_FR.md).
+
+Depuis la **v0.46.0**, `--fix --apply -y` dit avant sa première commande ce
+qu'il abandonne : personne ne relit chaque commande avant qu'elle parte, et un
+correctif inadapté à l'hôte s'applique sans être vu. Il ne pose aucune
+question, donc un script qui passe `-y` continue de tourner ; il nomme ce que
+`-y` ne contourne pas — les commandes que `--fix --apply` ne lance jamais, le
+sudo ou le doas du compte appelant, le périmètre de l'équipe, le journal — et
+chaque commande qu'il lance est inscrite au journal comme lancée *sans
+confirmation (-y)*.
 
 ### Plugin checks (`~/.config/bob/checks.d/*.py`)
 

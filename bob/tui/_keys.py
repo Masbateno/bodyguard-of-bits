@@ -119,6 +119,56 @@ CONFIG_EDIT = "config_edit"
 COPIES = "copies"
 RESTORE = "restore"
 PATH = "path"
+#: v0.46.0 (B-060, decided with the user, 4 December 2026) — x runs the
+#: commands a screen shows (the team's group): their exact words first, then
+#: a confirmation.
+RUN = "run"
+
+
+#: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
+#: while a wizard runs without root and the menu can be relaunched with it:
+#: ``(wizard, tool)``, None otherwise. r is then announced and accepted on
+#: each of its screens that announces h and leaves r free.
+_ROOT_OFFER: "tuple[str, str] | None" = None
+
+
+class RelaunchAsRoot(Exception):
+    """Raised by :func:`resolve` when r is pressed in a wizard offered a
+    relaunch with root (:data:`_ROOT_OFFER`); its ``run`` relaunches."""
+
+
+def _root_offered(actions: "tuple[str, ...]") -> bool:
+    """Whether r relaunches with root on a screen declaring *actions*: a
+    wizard's screen (it announces h — not a confirmation, not a typed line)
+    where r means nothing else."""
+    return (_ROOT_OFFER is not None and HELP in actions and ROOT not in actions
+            and not any(ord("r") in _literal(a) for a in actions))
+
+
+def with_root(actions: "tuple[str, ...]") -> "tuple[str, ...]":
+    """*actions* with r before h when it is offered (:func:`_root_offered`)."""
+    if not _root_offered(actions):
+        return actions
+    i = actions.index(HELP)
+    return actions[:i] + (ROOT,) + actions[i:]
+
+
+def root_pressed(ch: int, actions: "tuple[str, ...]") -> None:
+    """Raise :class:`RelaunchAsRoot` when *ch* is r and r is offered on a
+    screen declaring *actions* — :func:`resolve` calls it, and so must a
+    screen reading its keys by hand under a banner drawn from *actions*
+    (bob/tui/cron.py's choice screen, which --manage-team and
+    --manage-config borrow: measured on the real Mint, 4 December 2026, r
+    announced there and taken by nothing)."""
+    if _root_offered(actions) and ch in _LITERAL[ROOT]:
+        raise RelaunchAsRoot()
+
+
+def root_hint(t) -> str:
+    """What a refusal for want of root adds when r is offered: how to get it."""
+    if _ROOT_OFFER is None:
+        return ""
+    return " — " + t("switch.r_hint", tool=_ROOT_OFFER[1])
 
 
 class SwitchScreen(Exception):
@@ -239,6 +289,7 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     COPIES: (ord("c"), ord("C")),
     RESTORE: (ord("r"), ord("R")),
     PATH: (ord("p"), ord("P")),
+    RUN: (ord("x"), ord("X")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -265,6 +316,7 @@ _GLYPH = {
     COPIES: "c",
     RESTORE: "r",
     PATH: "p",
+    RUN: "x",
 }
 
 
@@ -366,6 +418,7 @@ def resolve(curses, ch: int, actions: "tuple[str, ...]") -> "str | None":
             raise SwitchScreen(target)
     if HOME in actions and ch == 27:
         raise SwitchScreen("hub")
+    root_pressed(ch, actions)               # v0.46.0 — r, when the menu offers it
     for action in actions:
         if ch in _literal(action) or ch in _special(curses, action):
             return action
@@ -377,7 +430,7 @@ def accepted(curses, actions: "tuple[str, ...]") -> "set[int]":
     ones it may answer to (v0.39.0, CONVENTIONS.md "keys"). ↑↓ ride on MOVE,
     PgUp/PgDn on PAGE, ←/→ on PEER."""
     keys: "set[int]" = set()
-    for action in actions:
+    for action in with_root(actions):
         keys.update(_literal(action))
         keys.update(_special(curses, action))
         if action == SCREENS:
@@ -447,6 +500,7 @@ def footer_layout(t, actions: "tuple[str, ...]", width: int = 78
     and the chrome paints the caps in their own colour so a key cannot run
     into its neighbour's label.
     """
+    actions = with_root(actions)            # v0.46.0 — r, when the menu offers it
     nav = [_glyph(a) for a in actions if a in NAVIGATION]
     # (text, its caps as spans relative to the part's start). The navigation
     # cluster gives each of its keys a cap of its own, tight on the glyph: its

@@ -21,8 +21,8 @@ from bob import _names
 from bob._privilege import with_privilege
 from bob.tui import _keys
 
-#: The landing screen: four choices; q exits, l switches language.
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.HELP) + _keys.LANDING_EXIT
+#: The landing screen: five choices (v0.46.0: the team's group); q exits, l switches language.
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(5), _keys.HELP) + _keys.LANDING_EXIT
 #: v0.45.0 (B-045, B-049) — the masters and their mail: Enter changes the row
 #: under the cursor (your address, when, the summary's time), n names a
 #: master, d removes the one under the cursor, t hands your role over.
@@ -47,10 +47,18 @@ _NOTEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 #: A list of boxes (a member's attributes, what is recorded): Space ticks, Enter applies.
 _CHECK_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.SUBMIT, _keys.HELP) + _keys.NESTED_EXIT
 
+#: v0.46.0 (B-060) — the group's commands before they run: read (scrolled),
+#: then x asks to run them.
+_RUN_KEYS = _keys.NAVIGATION + (_keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.46.0 (B-060) — off in the test suite (tests/conftest.py): whether sudo
+#: or doas is on the machine running it must not change the screens a test sees.
+OFFER_RUN = True
+
 _TEAM_ICON = "\U0001f465"
 _RECORD_ICON = "⚙"
 _NOTEPAD_ICON = "\U0001f4d3"
 _MAIL_ICON = "✉"
+_GROUP_ICON = "⚑"
 
 
 class _Context:
@@ -79,8 +87,13 @@ def _command(stdscr, curses, t, args: "list[str]") -> str:
     try:
         lines = team.command(args, t, ask=ctx.ask, say=ctx.say)
     except team.TeamError as exc:
-        return _chrome.refused(t(f"team.err.{exc.key}", **exc.vars))
+        return _chrome.refused(_team_err(t, exc))
     return ctx.status(lines, t("team_wizard.cancelled"))
+
+
+def _team_err(t, exc) -> str:
+    """A refusal of the team code; for want of root, how to get it (r)."""
+    return t(f"team.err.{exc.key}", **exc.vars) + (_keys.root_hint(t) if exc.key == "needs_root" else "")
 
 
 def _input(stdscr, t, prompt: str) -> "str | None":
@@ -112,9 +125,11 @@ def _home_rows(t) -> "list[tuple[str, str]]":
     # v0.45.0 (B-045, B-049) — the masters and their mail, fourth.
     masters = (t("team_tui.home_masters", masters=", ".join(team.masters(decl)),
                  when=t(f"team.mail_when.{team.mail_when(decl)}")) if decl else t("team_tui.home_masters_none"))
+    # v0.46.0 (B-066) — the team's group, fifth: its name, changed by a master.
     return [(f"1  {_TEAM_ICON} {first}", kind), (f"2  {_RECORD_ICON} {recorded}", "body"),
             (f"3  {_NOTEPAD_ICON} {t('team_tui.home_notepads')}", "body"),
-            (f"4  {_MAIL_ICON} {masters}", "body")]
+            (f"4  {_MAIL_ICON} {masters}", "body"),
+            (f"5  {_GROUP_ICON} {t('team_tui.home_group', group=team.group_name(decl))}", "body")]
 
 
 def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 0) -> str:
@@ -136,7 +151,7 @@ def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 
         if act == _keys.LANG:
             _keys.toggle_language(config)
         elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
-            cursor = _fl._move(curses, act, ch, cursor, [0, 1, 2, 3], 4)
+            cursor = _fl._move(curses, act, ch, cursor, [0, 1, 2, 3, 4], 5)
         elif act == _keys.SELECT or (act and act.startswith("pick:")):
             choice = cursor if act == _keys.SELECT else ch - ord("1")
             return _CHOICES[choice]
@@ -311,7 +326,7 @@ def _team(stdscr, curses, t, has_color) -> None:
         try:
             decl = team.load()
         except team.TeamError as exc:
-            decl, status = None, _chrome.refused(t(f"team.err.{exc.key}", **exc.vars))
+            decl, status = None, _chrome.refused(_team_err(t, exc))
         if decl is None:
             body = [("  " + t("team_tui.no_team"), "body"), ("", "body"),
                     ("  " + t("team_wizard.opt.init"), "ok")]
@@ -336,6 +351,10 @@ def _team(stdscr, curses, t, has_color) -> None:
         # group is an account's own (v0.45.1, B-061: a warning no length of
         # the list may push off the screen).
         gap = team.group_gap(decl)
+        # v0.46.0 (B-060) — x runs the commands said below, where they can run.
+        runnable, prefix = _runnable(team.group_commands(decl, gap))
+        if runnable:
+            keys = _with_run(keys)
         said: "list[tuple[str, str]]" = []
         for ln in team.group_lines(decl, t, gap):
             if ln.startswith("    "):
@@ -343,7 +362,7 @@ def _team(stdscr, curses, t, has_color) -> None:
                 continue
             # v0.45.1 (B-061) — seen on the real Mint's screen: cut at its
             # edge, the warning lost what not to do. Wrapped; commands whole.
-            kind = "ok" if ln == t("team.group.ok", group=team.GROUP) else "warn"
+            kind = "ok" if ln == t("team.group.ok", group=team.group_name(decl)) else "warn"
             said += _fl._wrap([("  " + ln, kind)], w)
         body = said + [("", "body")] if gap.get("personal") else []
         body += [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
@@ -402,6 +421,8 @@ def _team(stdscr, curses, t, has_color) -> None:
             if picked:
                 anchor = picked[0]
                 status = _member(stdscr, curses, t, has_color, picked)
+        elif act == _keys.RUN and runnable:
+            status = _run_group(stdscr, curses, t, has_color, runnable, prefix)
         elif act == _keys.DELETE and members:
             if marked:
                 status = _remove(stdscr, curses, t, sorted(marked))
@@ -441,7 +462,7 @@ def _recorded(stdscr, curses, t, has_color) -> str:
                 if cats:
                     lines += J.set_categories(cats, on, t, ask=ctx.ask, say=ctx.say)
         except team.TeamError as exc:
-            return _chrome.refused(t(f"team.err.{exc.key}", **exc.vars))
+            return _chrome.refused(_team_err(t, exc))
         return ctx.status(lines, t("team_wizard.cancelled"))
 
     items = [(c, f"{c:<10} {t(f'team_tui.category.{c}')} → {J.path(J.CATEGORIES[c])}") for c in J.CATEGORIES]
@@ -452,7 +473,156 @@ def _recorded(stdscr, curses, t, has_color) -> str:
     return ""
 
 
-_CHOICES = ("team", "recorded", "notepads", "masters")
+_CHOICES = ("team", "recorded", "notepads", "masters", "group")
+#: v0.46.0 (B-066) — what the change of the group did, on a screen of its own.
+_RESULT_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
+
+
+def _group(stdscr, curses, t, has_color) -> str:
+    """v0.46.0 (B-066) — the team's group under another name: typed on the
+    context row (Esc: nothing done), carried out by ``--team group`` — a
+    master's, checked by root. What it did, or why not, on a screen of its
+    own, wrapped, commands whole, until Esc: on the status line it was cut at
+    the edge (measured on the real Mint, 4 December 2026)."""
+    from bob import team
+    from bob.tui import fixlog as _fl
+    name = _input(stdscr, t, t("team_tui.group_prompt", group=team.group_name()))
+    if not name or not name.strip():
+        return ""
+    ctx = _Context(stdscr, curses, t)
+    to_run: "list" = []
+    try:
+        lines = team.command(["group", name.strip()], t, ask=ctx.ask, say=ctx.say)
+    except team.TeamError as exc:
+        # The command that creates the group on a line of its own, whole: the
+        # refusal's text ends on it, and a wrapped line would cut it in two.
+        cmd = exc.vars.get("cmd")
+        text = t(f"team.err.{exc.key}", **{**exc.vars, "cmd": ""}).rstrip() if cmd else _team_err(t, exc)
+        said = [("  ✖ " + text, "alert")]
+        commands = [("      " + cmd, "verbatim")] if cmd else []
+        if exc.key == "group_absent":
+            to_run = [team.GroupCommand("create", name.strip())]      # v0.46.0 (B-060) — x creates it
+    else:
+        said = [("  ✔ " + lines[0], "ok")] + [("  " + ln, "body") for ln in lines[1:] if not ln.startswith("    ")]
+        commands = [("  " + ln, "verbatim") for ln in lines[1:] if ln.startswith("    ")]
+        decl = _loaded()
+        to_run = team.group_commands(decl) if decl is not None else []
+    said += [("  " + m.strip(" ⚠"), "warn") for m in ctx.said if m.strip()]
+    _h, w = stdscr.getmaxyx()
+    body = [("", "body")] + _fl._wrap(said, w) + commands
+    title = "  bob --manage-team    " + t("team_tui.group_title")
+    runnable, prefix = _runnable(to_run)
+    keys = _with_run(_RESULT_KEYS) if runnable else _RESULT_KEYS
+    act = _fl._read(stdscr, curses, t, title, body, keys, has_color, topic="team_home")
+    if act == _keys.RUN and runnable:
+        return _run_group(stdscr, curses, t, has_color, runnable, prefix)
+    return ""
+
+
+def _loaded():
+    """The declaration, or None when it cannot be read."""
+    from bob import team
+    try:
+        return team.load()
+    except team.TeamError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# v0.46.0 (B-060) — the group's commands, run from the screen
+# ---------------------------------------------------------------------------
+
+def _with_run(keys: "tuple[str, ...]") -> "tuple[str, ...]":
+    """x among a screen's keys, before h."""
+    i = keys.index(_keys.HELP)
+    return keys[:i] + (_keys.RUN,) + keys[i:]
+
+
+def _runnable(commands) -> "tuple[list, list[str]]":
+    """The commands of *commands* this session can run, and the words run
+    before each (sudo or doas; none as root): ``([], [])`` when none can."""
+    from bob import team
+    prefix = team.run_prefix() if OFFER_RUN and commands else None
+    if prefix is None:
+        return [], []
+    return [c for c in commands if c.runnable()], prefix
+
+
+def _run_group(stdscr, curses, t, has_color, commands, prefix: "list[str]") -> str:
+    """v0.46.0 (B-060, decided with the user, 4 December 2026) — the group's
+    commands run from the screen. Their exact words first, on a page of their
+    own; x then y for all of them, and y again for each one that takes an
+    account out (it cuts that account's access). Each runs on the terminal,
+    BOB's screen suspended, through the person's own sudo or doas — it asks
+    the password its rules require, BOB reads none — one after the other,
+    the first that fails stopping the rest. Then the group is read again (a
+    code 0 proves nothing) and each command written to the team journal by
+    root (``sudo bob``), or said not written."""
+    from bob import team
+    from bob import team_journal as TJ
+    from bob.tui import _chrome, switch
+    from bob.tui import fixlog as _fl
+    _h, w = stdscr.getmaxyx()
+    title = "  bob --manage-team    " + t("team_tui.run_title")
+    how = t("team_tui.run_how", tool=prefix[0]) if prefix else t("team_tui.run_how_root")
+    body = [("", "body")] + _fl._wrap([("  " + how, "info")], w) + [("", "body")]
+    for c in commands:
+        body.append(("    " + " ".join(prefix + c.argv()), "verbatim"))
+        if c.cuts_access():
+            body += _fl._wrap([("      " + t("team_tui.run_cuts", account=c.account, group=c.group), "warn")], w)
+    if _fl._read(stdscr, curses, t, title, body, _RUN_KEYS, has_color, topic="team") != _keys.RUN:
+        return ""
+    if not _chrome.ask_confirm(stdscr, curses, t, t("team_tui.run_confirm", count=len(commands))):
+        return _chrome.info(t("team_wizard.cancelled"))
+    chosen = [c for c in commands if not c.cuts_access()
+              or _chrome.ask_confirm(stdscr, curses, t, t("team_tui.run_confirm_cut",
+                                                           account=c.account, group=c.group))]
+    ctx = _Context(stdscr, curses, t)
+    ran: "list[tuple]" = []
+    for c in chosen:
+        code, last = switch._as_root(stdscr, prefix + c.argv())
+        done = team.group_effect(c)
+        try:
+            team.group_ran(c.argv(), code, t=t, say=ctx.say)
+        except (team.TeamError, OSError, ValueError) as exc:
+            ctx.say("  " + t("team.not_recorded", path=str(TJ.path()), reason=str(exc) or type(exc).__name__))
+        ran.append((c, code, last, done))
+        if code != 0 or not done:
+            break
+    items: "list[tuple[str, str]]" = []
+    for c, code, last, done in ran:
+        shown = " ".join(prefix + c.argv())
+        if code == 0 and done:
+            items.append(("  ✔ " + t("team_tui.run_done", command=shown), "ok"))
+        elif code == 0:
+            items.append(("  ✖ " + t("team_tui.run_not_seen", command=shown, group=c.group), "alert"))
+        else:
+            items.append(("  ✖ " + t("team_tui.run_failed", command=shown, code=code), "alert"))
+            if last:
+                items.append(("      " + last, "body"))
+    not_run = [c for c in commands if c not in [r[0] for r in ran]]
+    if not_run:
+        items.append(("  " + t("team_tui.run_not_run"), "warn"))
+        items += [("    " + " ".join(prefix + c.argv()), "verbatim") for c in not_run]
+    if any(c.verb == "add" and code == 0 and done for c, code, _last, done in ran):
+        items.append(("  " + t("team_tui.run_next_login"), "info"))
+    decl = _loaded()
+    team_group = team.group_name(decl) if decl is not None else None
+    for c, _code, _last, done in ran:
+        if c.verb == "create" and done and c.group != team_group:
+            items.append(("  " + t("team_tui.run_created", group=c.group), "info"))
+    if decl is not None and any(c.group == team_group for c in commands):
+        items += [("", "body"), ("  " + t("team_tui.run_now"), "body")]
+        ok = t("team.group.ok", group=team_group)
+        items += [("  " + ln, "verbatim") if ln.startswith("    ") else ("  " + ln, "ok" if ln == ok else "warn")
+                  for ln in team.group_lines(decl, t)]
+    # Said once: a refusal to write the journal came once per command (real Mint).
+    items += [("  " + m.strip(" ⚠"), "warn") for m in dict.fromkeys(ctx.said) if m.strip()]
+    result: "list[tuple[str, str]]" = [("", "body")]
+    for text, kind in items:
+        result += [(text, kind)] if kind == "verbatim" else _fl._wrap([(text, kind)], w)
+    _fl._read(stdscr, curses, t, title, result, _RESULT_KEYS, has_color, topic="team")
+    return ""
 
 
 def _last_mail(t) -> "list[tuple[str, str]]":
@@ -566,7 +736,7 @@ def _masters(stdscr, curses, t, has_color) -> str:
         try:
             decl = team.load()
         except team.TeamError as exc:
-            return _chrome.refused(t(f"team.err.{exc.key}", **exc.vars))
+            return _chrome.refused(_team_err(t, exc))
         if decl is None:
             return _chrome.info(t("team_tui.home_masters_none"))
         masters = team.masters(decl)
@@ -641,7 +811,7 @@ def _masters(stdscr, curses, t, has_color) -> str:
                     status = _command(stdscr, curses, t, ["handover", account])
 
 
-def run(stdscr, config, t) -> int:
+def _run(stdscr, config, t, status: str = "") -> int:
     """The landing screen and its two choices, until q."""
     import curses
     from bob import manage_logs as ml
@@ -650,7 +820,6 @@ def run(stdscr, config, t) -> int:
     except curses.error:
         pass
     has_color = ml._init_colors_ml()
-    status = ""
     last = 0
     while True:
         choice = _home(stdscr, curses, t, config, has_color, status, cursor=last)
@@ -667,3 +836,22 @@ def run(stdscr, config, t) -> int:
             status = _notepads.run(stdscr, curses, t, has_color)
         elif choice == "masters":
             status = _masters(stdscr, curses, t, has_color)
+        elif choice == "group":
+            status = _group(stdscr, curses, t, has_color)
+
+
+def run(stdscr, config, t) -> int:
+    """The landing screen and its choices, until q. v0.46.0 (user,
+    4 December 2026) — run without root, r relaunches the whole menu with it
+    on this wizard (bob/tui/switch.py, root_offer); once that menu is left,
+    this one ends too."""
+    from bob.tui import switch as _switch
+    status = ""
+    with _switch.root_offer("team") as command:
+        while True:
+            try:
+                return _run(stdscr, config, t, status)
+            except _keys.RelaunchAsRoot:
+                ended, status = _switch.relaunched(stdscr, command, t)
+                if ended:
+                    return 0

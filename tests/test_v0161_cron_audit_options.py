@@ -311,16 +311,21 @@ class TestCursesWizardCarriesTheOptions:
         """The whole point: the curses flow must not fall back to the bare line."""
         import ast
 
+        # v0.46.0 (B-055 step 4): the curses flow sends its choices to root
+        # (install_job), which builds the script with them.
         tree = ast.parse(self._source())
         calls = [n for n in ast.walk(tree)
-                 if isinstance(n, ast.Call)
-                 and getattr(n.func, "id", "") == "build_script_content"]
-        assert calls, "curses flow no longer builds a script"
+                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "install_job"]
+        assert calls, "curses flow no longer asks root for the job"
         for call in calls:
-            assert len(call.args) == 3, (
-                "curses build_script_content call dropped the audit options — "
+            assert len(call.args) == 4 and getattr(call.args[3], "id", "") == "audit_options", (
+                "curses install_job call dropped the audit options — "
                 "the scheduled audit would silently revert to root's profile"
             )
+        io = ast.parse(Path("bob/cron/_io.py").read_text(encoding="utf-8"))
+        fn = next(n for n in ast.walk(io) if isinstance(n, ast.FunctionDef) and n.name == "install_job")
+        built = [n for n in ast.walk(fn) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "build_script_content"]
+        assert built and all(len(c.args) == 3 for c in built)
 
 
 class TestSavedProfileIsPreselected:

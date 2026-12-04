@@ -561,6 +561,7 @@
     "dir_reports": "{count} report(s)",
     "size_label_mb": "MB",
     "dir_unreadable": "unreadable",
+    "dir_unreadable_by": "unreadable by {user}: these screens run as that account, which cannot reach this folder",
     "dir_size_unknown": "size unknown",
     "dir_created": "created {date}",
     "dir_created_unknown": "creation date unknown",
@@ -753,7 +754,7 @@
       "ceiling": "threshold",
       "screens": "screens",
       "home": "BOB menu",
-      "root": "relaunch as root",
+      "root": "relaunch with root",
       "notepad_edit": "edit",
       "perms": "permissions",
       "help": "help",
@@ -762,7 +763,8 @@
       "config_edit": "edit",
       "copies": "copies",
       "restore": "restore",
-      "path": "path"
+      "path": "path",
+      "run": "run"
     },
     "mode_notes": "[NOTES]"
   },
@@ -897,7 +899,12 @@
     "applied": "Applied",
     "manual": "manual — apply the command manually",
     "skipped_unsafe_shell": "unsafe shell syntax in command",
-    "auto_mode_banner": "AUTO-FIX MODE — {count} fix(es) will be applied automatically",
+    "auto_mode_banner": "-y: {count} fix(es) will be applied without asking you, one after the other.",
+    "yes_lost": "What is lost: no one reads each command before it runs.",
+    "yes_risk": "The risk: a fix unsuited to this host is applied unseen. BOB knows this risk and avoids it by asking before each command.",
+    "yes_avoid": "To avoid it: --fix --apply without -y (each command asked), or --fix alone to see everything first.",
+    "yes_not_bypassed": "-y does not get round: the commands --fix --apply never runs, your own sudo or doas, the team's perimeter, the journal of fixes.",
+    "yes_not_bypassed_direct": "-y does not get round: the commands --fix --apply never runs, the team's perimeter, the journal of fixes.",
     "auto_summary_title": "AUTO-FIX SUMMARY",
     "count_manual_only": "{count} finding(s) — none automatically fixable",
     "diagnostic_items_title": "Not automatic — BOB can only show you where to look:",
@@ -913,7 +920,7 @@
     "journal_finish_failed": "the outcome could not be written to the journal ({reason}): the entry will read \"no outcome recorded\"",
     "journal_written": "{count} command(s) recorded in {path} — read it with bob --manage-logs",
     "native_refused": "Refused: {account} may not run anything as root (its {tool} rules), so BOB does not change the kernel for it",
-    "sudo_once": "sudo asks for your password once, for the commands below:",
+    "sudo_once": "sudo asks once for the password its rules require — yours, or root's on some systems such as openSUSE — for the commands below:",
     "doas_each": "doas may ask for your password for each command below — whether it asks again depends on its rules; a command past its time limit cannot be stopped by BOB (doas runs it as root in its place)."
   },
   "risk_context": {
@@ -1338,7 +1345,7 @@
       "min_level": "Only show findings at or above: warn | alert (run context stays)",
       "fix": "Preview available fixes (dry run — nothing is executed)",
       "apply": "Execute fixes interactively (requires --fix)",
-      "yes": "Apply every fix unasked, list them at the end (needs --fix --apply)",
+      "yes": "Apply every fix unasked: no one reads it first (needs --fix --apply)",
       "webhook": "POST audit result as JSON to URL after audit",
       "webhook_format": "Webhook format: auto (default), generic, or slack",
       "test_email": "Send a real test message through the cron transport and exit",
@@ -4998,6 +5005,7 @@
     "day_row": "{day} — {count} command(s): {applied} applied, {failed} failed, {other} other",
     "day_tampered": "[✖ falsified]",
     "day_unproven": "[⚠ not demonstrated]",
+    "unasked_tag": "without confirmation (-y)",
     "weekday": {
       "0": "Monday",
       "1": "Tuesday",
@@ -5081,6 +5089,7 @@
     "detail": {
       "when": "Launched: {date}",
       "who": "By: {who}",
+      "unasked": "Launched without confirmation (-y): no one answered y to this command",
       "finding": "Finding: {finding} — {message}",
       "command": "Command:",
       "native": "Carried out by BOB's own code: {action}",
@@ -5134,7 +5143,8 @@
       "team_mail": "changing the masters' mail",
       "config_files": "changing what bob --manage-config keeps",
       "config_edit": "editing a configuration file",
-      "config_restore": "restoring a configuration file"
+      "config_restore": "restoring a configuration file",
+      "team_group": "change of the team's group"
     },
     "outside": "{action}: outside the perimeter declared for {account} — it does not include \"{attribute}\". If carried out, it is written to the team journal as outside the declared perimeter (master: {master}).",
     "confirm": "Carry it out anyway? [y/N]",
@@ -5163,12 +5173,13 @@
       "mail": "{account} is mailed at {address}.",
       "mail_off": "{account} is no longer mailed.",
       "mail_when": "Mails to the masters: {when}.",
-      "mail_at": "Daily summary at {at}."
+      "mail_at": "Daily summary at {at}.",
+      "group": "The team's group is now {group} (was {old}). The journals follow at their next write; {old} is left as it is."
     },
     "err": {
       "unreadable": "The team declaration ({path}) cannot be read ({reason}): perimeters not checked.",
       "needs_root": "Changing the team declaration needs root: sudo bob --team …",
-      "usage": "Usage: bob --team | --team init | --team grant ACCOUNT ATTR[,ATTR] | --team revoke ACCOUNT ATTR[,ATTR] | --team remove ACCOUNT | --team handover ACCOUNT | --team master add|remove ACCOUNT | --team mail ADDRESS|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team mail-summary",
+      "usage": "Usage: bob --team | --team init | --team grant ACCOUNT ATTR[,ATTR] | --team revoke ACCOUNT ATTR[,ATTR] | --team remove ACCOUNT | --team handover ACCOUNT | --team master add|remove ACCOUNT | --team mail ADDRESS|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NAME | --team mail-summary",
       "exists": "A team declaration already exists ({path}).",
       "init_no_login": "No login session to name the master (the login uid is unset): run it from your own session, with sudo.",
       "no_declaration": "No team declaration ({path}): sudo bob --team init first.",
@@ -5191,7 +5202,13 @@
       "bad_address": "Not an email address: {address}",
       "bad_when": "Not a choice: {value} — {known}",
       "bad_time": "Not a time: {value} — HH:MM, 00:00 to 23:59",
-      "no_login": "No login session: BOB cannot tell which master you are (the login uid is unset) — run it from your own session, with sudo."
+      "no_login": "No login session: BOB cannot tell which master you are (the login uid is unset) — run it from your own session, with sudo.",
+      "bad_group": "Not a group name: {group} — lowercase letters, digits, _ and -, 32 at most, not starting with a digit or -",
+      "group_absent": "The group {group} does not exist: create it, then name it again (the reports are given to it at once). To create it: {cmd}",
+      "group_personal": "The group {group} is the primary group of {owners}: an account's own group, not one for the team (a member would reach what that account shares with its group)",
+      "group_system": "The group {group} is a system group (gid {gid}, outside {lo}–{hi}, GID_MIN–GID_MAX of /etc/login.defs): BOB would propose adding every member to it",
+      "group_attribute": "{group} is also the name of a perimeter attribute: in the declaration, team-group: {group} could be a member named team-group declared before 0.46.0 — take another name",
+      "group_same": "The team's group is already {group}"
     },
     "journal": {
       "attempt_confirmed": "outside the declared perimeter, confirmed — {action} ({attribute})",
@@ -5210,7 +5227,13 @@
       "mail_not_sent": "mail NOT sent — {what} to {to}: {reason}",
       "mail_missed": "summary not sent at its time — {day}: {reason}",
       "mail_value_set": "address set",
-      "mail_value_off": "address withdrawn"
+      "mail_value_off": "address withdrawn",
+      "group_run": "{command} — run, as the screen reports it: code {code}; read by root: {effect}",
+      "group_effect": {
+        "done": "the group reads as asked",
+        "not_done": "the group does not read as asked",
+        "unknown": "not read again"
+      }
     },
     "group": {
       "absent": "The team's group {group} does not exist: the shared reports and journals need it. To create it:",
@@ -5232,7 +5255,10 @@
     "mail_root_only": "The masters' addresses are in {path}, readable by root alone: not shown here.",
     "mail_unreadable": "The masters' addresses could not be read ({path}: {reason}): no master is mailed.",
     "mail_foreign_owner": "{path} belongs to {owner}, not to root: its addresses are not used (they would redirect the masters' mail), no master is mailed.",
-    "mail_altered": "The masters' addresses ({path}) are not the ones BOB last wrote: changed outside BOB. They are still used; the change is written to the team journal."
+    "mail_altered": "The masters' addresses ({path}) are not the ones BOB last wrote: changed outside BOB. They are still used; the change is written to the team journal.",
+    "group_moved": "Given to {group}: {count} report(s) of the shared folder that were {old}'s.",
+    "group_left": "Left as they were, {count} entry(ies) of the old group that are not a regular file with one link (never followed): {names}",
+    "group_not_moved": "The shared reports could not be given to the new group: {reason}"
   },
   "journals": {
     "not_recorded": "Could not be written to the journal ({path}): {reason}",
@@ -5406,7 +5432,23 @@
     "mail_pick_added": "{address} added to your address book",
     "mail_pick_not_added": "{address} not added to your address book: {reason}",
     "mail_test_none": "{account} has no address: no test message to send.",
-    "mail_test_no_address_row": "This row is \"no address\": put the cursor on an address to test it."
+    "mail_test_no_address_row": "This row is \"no address\": put the cursor on an address to test it.",
+    "home_group": "The team's group: {group} — it reads the shared reports and journals",
+    "group_prompt": "New name for the team's group (now {group})",
+    "group_title": "The team's group",
+    "run_title": "The team's group: its commands",
+    "run_how": "x runs them one after the other through {tool}, on the terminal: it asks the password its rules require — BOB reads none. The first that fails stops the rest; the group is then read again.",
+    "run_how_root": "x runs them one after the other, as root: no account is behind this session. The first that fails stops the rest; the group is then read again.",
+    "run_cuts": "takes {account} out of {group}: it loses access to the shared reports and journals — asked apart",
+    "run_confirm": "Run the commands above ({count})?",
+    "run_confirm_cut": "Take {account} out of {group}? It loses access to the shared reports and journals.",
+    "run_done": "{command} — done: the group reads as asked",
+    "run_not_seen": "{command} — code 0, but the group {group} does not read as asked",
+    "run_failed": "{command} — ended with code {code}",
+    "run_not_run": "Not run:",
+    "run_next_login": "An account added takes the group at its next login: a session already open keeps its groups.",
+    "run_created": "The group {group} exists now: the fifth choice gives it to the team.",
+    "run_now": "The group, read again:"
   },
   "switch": {
     "title": "BOB's wizards",
@@ -5417,11 +5459,15 @@
     "explain": "What the findings mean (--explain)",
     "needs_root": "This screen needs root: open it with {cmd}",
     "plain": "BOB's wizards need a terminal; each opens with its command:",
-    "relaunch": "r relaunches the whole menu as root, on this screen, with:",
+    "relaunch": "r relaunches the whole menu through {tool}, on this screen, with:",
     "relaunch_ended": "The command ended with code {code}: still without root.",
     "relaunch_older": "The bob root runs is an older BOB (--bob-tui=SCREEN came in 0.45.0).",
     "relaunch_older_then": "sudo bob --version says which; update it, or open this screen with:",
-    "config": "Configuration files (--manage-config)"
+    "config": "Configuration files (--manage-config)",
+    "r_hint": "r relaunches the menu through {tool}",
+    "confirm_relaunch": "Relaunch with root: {command}?",
+    "paused": "BOB paused — {command}: {tool} asks here for the password its rules require, if one is needed.",
+    "paused_root": "BOB paused — running: {command}"
   },
   "notepads": {
     "team": "the team's notepad",
@@ -5472,27 +5518,27 @@
     "sync_failed": "The team's notepad could not follow the team: {reason}"
   },
   "shared_reports": {
-    "not_in_group": "Not in the team's group bob: this report stays in your own folder, not in {path}",
+    "not_in_group": "Not in the team's group {group}: this report stays in your own folder, not in {path}",
     "not_made": "The team's reports folder {path} could not be made: {error}",
-    "closed": "{path} belonged to the group bob, which is an account's own, not the team's: taken back from that group, its content kept. Until now, that account could reach it."
+    "closed": "{path} belonged to the group {group}, which is an account's own, not the team's: taken back from that group, its content kept. Until now, that account could reach it."
   },
   "screen_help": {
     "title": "help — {screen}",
     "hub": {
       "title": "BOB's wizards",
-      "body": "The five wizards, one menu, in this order (F2 to F6):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n\nFrom a wizard's first screen, F2 to F6 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu as root."
+      "body": "The five wizards, one menu, in this order (F2 to F6):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n\nFrom a wizard's first screen, F2 to F6 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas."
     },
     "needs_root": {
       "title": "This wizard needs root",
-      "body": "This wizard reads or writes files only root may: the reports' folders, BOB's journals (/var/log/bob), the scheduled audits (/etc/cron.d).\n\nr relaunches the whole menu as root with the command shown. sudo (or doas) asks for your password, never BOB; leaving that menu ends this one too. Esc comes back without root."
+      "body": "This wizard reads or writes files only root may: the reports' folders, BOB's journals (/var/log/bob), the scheduled audits (/etc/cron.d).\n\nr relaunches the whole menu with the command shown: the menu runs as you, and root does for it only what only root may. sudo (or doas) asks for the password its rules require — yours, or root's on some systems such as openSUSE — never BOB; leaving that menu ends this one too. Esc comes back without root."
     },
     "team_home": {
       "title": "The team",
-      "body": "--manage-team: who may do what with BOB on this machine, if several people use it.\n- The team: its master, its members and their attributes (their declared perimeter).\n- What is recorded: which actions BOB writes to its journals.\n- Notepads: one shared by the team, one per member.\n- The masters and their mail: who leads the team, and the mails they get about it.\n\nA team is optional: without one, BOB works for whoever runs it, with no perimeter. Changes need sudo and are written to the team journal."
+      "body": "--manage-team: who may do what with BOB on this machine, if several people use it.\n- The team: its master, its members and their attributes (their declared perimeter).\n- What is recorded: which actions BOB writes to its journals.\n- Notepads: one shared by the team, one per member.\n- The masters and their mail: who leads the team, and the mails they get about it.\n- The team's group: the Linux group that reads the shared reports and journals — bob unless a master names another.\n\nA team is optional: without one, BOB works for whoever runs it, with no perimeter. Changes need sudo and are written to the team journal."
     },
     "team": {
       "title": "The team's members",
-      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; mark some with Space, then d removes them. An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the Linux group bob against this declaration, with the commands to make them agree — said, never run."
+      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; mark some with Space, then d removes them. An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas, then asks — once more for each one that takes an account out."
     },
     "member": {
       "title": "A member's attributes",
@@ -5768,7 +5814,10 @@
       "copy_altered": "The copy {name} is not the text BOB kept (its digest differs): not restored.",
       "read_only_pub": "{path} is a public key: BOB shows it and does not edit it (it goes with its private key — ssh-keygen makes both).",
       "read_only_private": "{path} is a private key: BOB never opens it.",
-      "private_key": "{path} is a private key: BOB never opens it — its owner, mode and the audit's findings say what BOB knows of it."
+      "private_key": "{path} is a private key: BOB never opens it — its owner, mode and the audit's findings say what BOB knows of it.",
+      "not_listed": "{path} is not among the files BOB lists for {tool}: nothing done.",
+      "no_copy": "No copy named {name} is kept for {path}.",
+      "reload_changed": "The reload root would run now is not the one shown ({command}): nothing run."
     },
     "done": {
       "copies_off": "No more copies are kept of the files edited.",

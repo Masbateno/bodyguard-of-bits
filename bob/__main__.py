@@ -188,6 +188,25 @@ def _team_gate(attribute: str, action: str) -> bool:
     return team.gate(attribute, action, i18n.t)
 
 
+def _screen_split(scope: "str | None" = None) -> "int | None":
+    """v0.46.0 (B-055 step 4, bloc A — designed with the user, 3 December
+    2026) — a team screen splits as the audit does: root serves a closed list
+    of operations (bob/_collector.py) and returns the child's exit code here;
+    the child, the account behind sudo or doas, goes on with the screen (None).
+    Not root, or no account behind root (a root login, cron): None, as before.
+    *scope*: its perimeter was asked by root, above (bob/_collector.py)."""
+    from bob import _collector
+    if scope is not None:
+        _collector.mark_open(scope)
+    if os.geteuid() != 0:
+        return None
+    from bob._sandbox import _invoker_identity
+    identity = _invoker_identity()
+    if identity is None:
+        return None
+    return _collector.split(identity)
+
+
 def require_root() -> None:
     if os.geteuid() != 0:
         from bob._privilege import with_privilege
@@ -259,6 +278,9 @@ def _run(argv=None) -> int:
     if config.team:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         from bob import team
         return team.run(config.team_args, i18n.t)
 
@@ -280,30 +302,48 @@ def _run(argv=None) -> int:
     if config.manage_config:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        # v0.46.0 (B-055 step 4, bloc D) — the screen runs as the account
+        # behind sudo or doas; root reads its files and writes from an intention.
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         return _manage_config(config)
 
     # v0.43.0 (B-045) — the team, step by step.
     if config.manage_team:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         return _manage_team(config)
 
     # v0.44.0 (asked by the user, 27 November 2026) — the menu of every wizard.
     if config.bob_tui:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        # v0.46.0 (B-055 step 4) — every screen it opens runs split: the menu too.
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         return _bob_tui(config)
 
     # v0.43.0 (B-045) — what is recorded, and the journals in text.
     if config.journals:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         from bob import journals
         return journals.run(config.journals_args, i18n.t)
 
     if config.team_journal:
         i18n.init(lang=config.lang)
         output.init(no_color=config.no_color)
+        _code = _screen_split()
+        if _code is not None:
+            return _code
         from bob import team
         lines, code = team.journal_lines(i18n.t)
         from bob import _names
@@ -705,9 +745,22 @@ def _run(argv=None) -> int:
     if config.install_cron or config.manage_cron:
         if not _team_gate("config", "install_cron" if config.install_cron else "manage_cron"):
             return EXIT_OK
+        # v0.46.0 (B-055 step 4, bloc B) — the perimeter asked by root, above;
+        # then the screens run as the account behind sudo or doas; root serves
+        # the jobs to this split only.
+        _code = _screen_split("cron")
+        if _code is not None:
+            return _code
     elif not config.manage_logs:
         if not _team_gate("audit", "audit"):
             return EXIT_OK
+    else:
+        # v0.46.0 (B-055 step 4, bloc C) — --manage-logs asks the perimeter
+        # per action, root deciding what root writes; the screen runs as the
+        # account behind sudo or doas.
+        _code = _screen_split()
+        if _code is not None:
+            return _code
 
     _machine_mode = config.json_mode or config.csv_mode or config.markdown_mode or config.html_mode
     # diff/breakdown suppress all audit output (bare print() calls bypass quiet=True)
@@ -746,8 +799,10 @@ def _run(argv=None) -> int:
             # v0.45.0 (B-055 step 3) — the team's reports folder, made by root
             # before the audit runs as the caller (who could not make it).
             try:
+                from bob import team as _team
                 for folder in shared_reports.close_personal():
-                    print(f"  ⚠ {t('shared_reports.closed', path=folder)}", file=sys.stderr)
+                    print(f"  ⚠ {t('shared_reports.closed', path=folder, group=_team.group_name())}",
+                          file=sys.stderr)
                 shared_reports.ensure()
             except OSError as exc:
                 print(f"  ⚠ {t('shared_reports.not_made', path=shared_reports.DIR, error=exc)}",

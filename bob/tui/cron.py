@@ -16,7 +16,7 @@ from bob import _names
 from bob.tui import _chrome, _keys
 from bob.tui._palette import marked_attr
 from bob._privilege import with_privilege
-from datetime import datetime
+from datetime import datetime  # noqa: F401 — kept: tests/test_cron.py pins it at module level
 from enum import IntEnum
 from typing import NamedTuple
 
@@ -35,23 +35,23 @@ class _Schedule(IntEnum):
 
 from bob.cron import (
     _EMAIL_RE,
-    SCRIPT_DIR,
     list_installed_crons,
     cron_to_human,
     build_schedule_expr,
-    build_script_content,
     resolve_audit_binary,
     make_slug,
     suggest_name,
     _validate_custom_cron,
     describe_reporting,
     # File-patching helpers — single source of truth, see v0.4.8 cleanup pass
-    # that merged the duplicated implementations.
-    apply_cron_schedule,
-    apply_cron_email,
+    # that merged the duplicated implementations. v0.46.0 (B-055 step 4, bloc
+    # B): what the screen asks root for — a new job, a job's schedule or
+    # addresses, its removal, by the job's key (bob/cron/_io.py).
     cron_job_location,
-    remove_cron_job,
-    write_cron_job,
+    install_job,
+    remove_job,
+    set_email,
+    set_schedule,
 )
 
 
@@ -324,7 +324,7 @@ def _init_colors_cron() -> None:
 
 def _apply_cron_schedule(entry, schedule_expr: str) -> str:
     """Thin wrapper kept for the existing curses call site (line ~601)."""
-    return apply_cron_schedule(entry, schedule_expr)
+    return set_schedule(entry.key, schedule_expr)  # v0.46.0: root finds the job itself
 
 
 def _apply_cron_email_str(entry, new_email: str) -> str:
@@ -333,7 +333,7 @@ def _apply_cron_email_str(entry, new_email: str) -> str:
     Drops the substitution count returned by the underlying helper —
     the curses TUI displays a generic "updated" toast regardless.
     """
-    err, _ = apply_cron_email(entry, new_email)
+    err, _ = set_email(entry.key, new_email)       # v0.46.0: root finds the job itself
     return err
 
 
@@ -885,6 +885,7 @@ def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str
             from bob.tui import _help
             _help.show(stdscr, _curses, t, has_color, 'cron_choice')
             continue
+        _keys.root_pressed(ch_i, _menu_keys(len(options)))    # v0.46.0 — r, when the menu offers it
         if ch_i == 27:
             return None
         if ch_i in (_curses.KEY_UP, ord("k")):
@@ -911,9 +912,6 @@ def _run_install_cron_curses(stdscr, user_config, config, t) -> int:
     and this wizard makes one job per call. Esc on the first step and a
     success both return to the list."""
     import curses as _curses
-    from pathlib import Path as _Path
-
-    from bob._atomic import atomic_write as _atomic_write
 
     try:
         _init_colors_cron()
@@ -927,7 +925,6 @@ def _run_install_cron_curses(stdscr, user_config, config, t) -> int:
         _curses_status_flash(stdscr, t,
                              f"✖ {t('install_cron.no_log_dir', cmd=with_privilege('sudo bob -d'))}")
         return 1
-    log_dir = _Path(log_dir_str)
 
     # State machine constants
     # v0.16.1: STEP_PROFILE/LANG/NETWORK pin what the scheduled audit runs.
@@ -1061,40 +1058,17 @@ def _run_install_cron_curses(stdscr, user_config, config, t) -> int:
             break   # exit inner loop → write files
 
     # ── Write files ──────────────────────────────────────────────────────
-    cron_path, _exists = cron_job_location(slug)
-    script_path = SCRIPT_DIR / f"bob-{slug}"
-
-    script_content = build_script_content(notify_email, log_dir, audit_options)
-
-    # I-1 (v0.6.1): atomic_write on creation paths. v0.5.7 #I-3 closed
-    # the mutation path (apply_cron_schedule) but the curses install
-    # kept raw os.open(O_TRUNC). Same fix as bob/cron/_install.py.
-    try:
-        _atomic_write(script_path, script_content, mode=0o755)
-    except OSError as exc:
-        _curses_status_flash(stdscr, t, f"✖ {t('cron_ui.cannot_write', path=script_path, error=exc)}")
-        return 1
-
-    now_str = datetime.now().strftime("%Y-%m-%d")
+    # v0.46.0 (B-055 step 4, bloc B) — the script, the cron line and root's
+    # log folder are written by root from this intention (bob/cron/_io.py).
     human = cron_to_human(schedule_expr, lang=config.lang)
-    try:
-        cron_path = write_cron_job(slug, raw_name, notify_email, schedule_expr, script_path, now_str)
-    except OSError as exc:
-        _curses_status_flash(stdscr, t, f"✖ {t('cron_ui.cannot_write', path=cron_path, error=exc)}")
-        try:
-            script_path.unlink()   # v0.25.1: no orphan script
-        except OSError:
-            pass
+    done = install_job(raw_name, notify_email, schedule_expr, audit_options)
+    if "failed" in done:
+        if done["error"] == "no_log_dir":
+            _curses_status_flash(stdscr, t,
+                                 f"✖ {t('install_cron.no_log_dir', cmd=with_privilege('sudo bob -d'))}")
+        else:
+            _curses_status_flash(stdscr, t, f"✖ {t('cron_ui.cannot_write', path=done['failed'], error=done['error'])}")
         return 1
-
-    root_config_path = _Path("/root/.config/bob/config.conf")
-    try:
-        from bob.config import UserConfig as _UC
-        root_cfg = _UC.load(path=root_config_path)
-        if not root_cfg.get("log_dir"):
-            root_cfg.set("log_dir", str(log_dir))
-    except OSError:
-        pass
 
     _done = f"✔ {t('install_cron.done_schedule', name=raw_name, schedule=human)}"
     _bin, _bin_exists = resolve_audit_binary()
@@ -1385,15 +1359,7 @@ def _run_manage_cron_curses(stdscr, config, t, start_create: bool = False) -> in
         if confirm_delete:
             if ch in (ord("y"), ord("Y")):
                 for entry in pending_delete:
-                    try:
-                        remove_cron_job(entry)   # v0.26.0: a crontab block too
-                    except OSError:
-                        pass
-                    if entry.script_path.exists():
-                        try:
-                            entry.script_path.unlink()
-                        except OSError:
-                            pass
+                    remove_job(entry.key)    # v0.46.0: the job and its script, by root
                 if len(pending_delete) == 1:
                     status = f"✔ {t('manage_cron.deleted', name=pending_delete[0].name)}"
                 else:

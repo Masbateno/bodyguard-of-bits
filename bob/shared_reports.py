@@ -65,6 +65,51 @@ def close_personal() -> "list[Path]":
     return closed
 
 
+def regroup(old_gid: int, new_gid: int) -> "tuple[int, list[str]]":
+    """Root, at a change of the team's group (v0.46.0, B-066, decided with
+    the user on 4 December 2026): the reports in the folder that carry
+    *old_gid*, given to *new_gid*. The folder is 2770: a member may leave a
+    link or a hard link to another file there, so each name is opened
+    without following a link, and only a regular file with one link is
+    changed; any other entry of the old group is left and named. Returns
+    ``(changed, left)``."""
+    if os.geteuid() != _ROOT_UID:
+        return 0, []
+    try:
+        dfd = os.open(DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return 0, []
+    changed, left = 0, []
+    try:
+        if os.fstat(dfd).st_uid != _ROOT_UID:
+            return 0, []                        # not root's: not BOB's to repair
+        for name in sorted(os.listdir(dfd)):
+            shown = "".join(c if c.isprintable() else "?" for c in name)
+            try:
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dfd)
+            except OSError:
+                try:
+                    if os.stat(name, dir_fd=dfd, follow_symlinks=False).st_gid == old_gid:
+                        left.append(shown)      # a link: never followed
+                except OSError:
+                    pass
+                continue
+            try:
+                st = os.fstat(fd)
+                if st.st_gid != old_gid:
+                    continue
+                if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+                    left.append(shown)
+                    continue
+                os.fchown(fd, -1, new_gid)
+                changed += 1
+            finally:
+                os.close(fd)
+    finally:
+        os.close(dfd)
+    return changed, left
+
+
 def ensure() -> "Path | None":
     """Root, before the audit splits: the folder made, or brought back to
     root:bob 2770; None without a team (nothing is made)."""

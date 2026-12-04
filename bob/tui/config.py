@@ -58,7 +58,7 @@ def _home_rows(t) -> "list[tuple[str, str]]":
     return rows
 
 
-def run(stdscr, config, t) -> int:
+def _run(stdscr, config, t, status: str = "") -> int:
     """The landing screen, until q."""
     import curses
     from bob import config_files as C
@@ -69,7 +69,7 @@ def run(stdscr, config, t) -> int:
     except curses.error:
         pass
     has_color = ml._init_colors_ml()
-    cursor, status = 0, ""
+    cursor = 0
     while True:
         body = _home_rows(t)
         _fl._draw(stdscr, curses, t, _title(t), body, _HOME_KEYS, has_color, 0, cursor, status)
@@ -90,6 +90,23 @@ def run(stdscr, config, t) -> int:
             status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
             status = _copies_setting(stdscr, t)
+
+
+def run(stdscr, config, t) -> int:
+    """The landing screen, until q. v0.46.0 (user, 4 December 2026) — run
+    without root, r relaunches the whole menu with it on this wizard
+    (bob/tui/switch.py, root_offer); once that menu is left, this one ends
+    too."""
+    from bob.tui import switch as _switch
+    status = ""
+    with _switch.root_offer("config") as command:
+        while True:
+            try:
+                return _run(stdscr, config, t, status)
+            except _keys.RelaunchAsRoot:
+                ended, status = _switch.relaunched(stdscr, command, t)
+                if ended:
+                    return 0
 
 
 def _copies_setting(stdscr, t) -> str:
@@ -206,7 +223,8 @@ def _do(call, t) -> str:
     try:
         done = call()
     except C.ConfigError as exc:
-        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars)
+                               + (_keys.root_hint(t) if exc.key == "needs_root" else ""))
     return _chrome.done(done) if done else ""
 
 

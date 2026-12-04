@@ -509,6 +509,20 @@ def test_without_root_edit_and_permissions_say_the_command(screen, monkeypatch):
     assert all("sudo bob --manage-team" in f for f in scr.frames[1:3])
 
 
+def test_in_the_child_of_a_split_the_screen_edits_without_root(screen, monkeypatch):
+    """v0.46.0 (B-055 step 4): the account behind sudo runs the screen; its
+    root operations go to the parent — the screen no longer refuses."""
+    from bob import _collector
+    monkeypatch.setattr(screen.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(_collector, "_IN_CHILD", True)
+    edited = []
+    monkeypatch.setattr(N, "edit", lambda name, t, record, run_editor=None: edited.append(name) or "edited")
+    monkeypatch.setattr(screen, "_suspended", lambda stdscr, curses, job: job())   # the editor is the fake above
+    scr = _Screen([ord("e"), 27])
+    screen.run(scr, _Curses, i18n.t, False)
+    assert edited and not any("sudo bob --manage-team" in f for f in scr.frames[1:])
+
+
 def test_permissions_space_walks_the_rights_and_enter_applies_them(screen, monkeypatch):
     applied = []
     monkeypatch.setattr(team, "_actor", lambda: "alice")

@@ -131,6 +131,8 @@ class Entry:
     how: str
     witness: str
     action: "dict | None" = None
+    #: v0.46.0 (B-065) — launched by ``--fix --apply -y``, without confirmation.
+    unasked: bool = False
     status: str = STARTED
     rc: "int | None" = None
     error: str = ""
@@ -292,7 +294,8 @@ def parse(raw: str, start: "str | None" = None) -> Journal:
                 finding=str(event.get("finding", "")), message=str(event.get("message", "")),
                 command=str(event.get("command", "")), how=str(event.get("how", "")),
                 witness=str(event.get("witness", "")), lines=[event["id"]],
-                action=event.get("action") if isinstance(event.get("action"), dict) else None)
+                action=event.get("action") if isinstance(event.get("action"), dict) else None,
+                unasked=event.get("unasked") is True)
             if entry.id not in entries:
                 order.append(entry.id)
             entries[entry.id] = entry
@@ -845,11 +848,13 @@ def check_writable(name: "str | None" = None) -> None:
 
 
 def start(*, finding: str, message: str, command: str, how: str,
-          action: "dict | None" = None) -> str:
+          action: "dict | None" = None, unasked: bool = False) -> str:
     """A command about to run: its entry, written before it starts. Returns
     the entry's id, for :func:`finish`. *how* is ``shell`` (the command ran as
     written) or ``native`` (BOB's own code carried out *action*, the command
-    being its written form — see bob/_sysctl_apply.py)."""
+    being its written form — see bob/_sysctl_apply.py). v0.46.0 (B-065) —
+    *unasked*: launched by ``--fix --apply -y``, nobody having confirmed it;
+    written only when true, so an entry of an earlier version reads the same."""
     event = {
         "kind": "run", "id": secrets.token_hex(6),
         "finding": finding, "message": message[:MAX_TEXT],
@@ -857,6 +862,8 @@ def start(*, finding: str, message: str, command: str, how: str,
     }
     if action:
         event["action"] = action
+    if unasked:
+        event["unasked"] = True
     return _append(event)["id"]
 
 

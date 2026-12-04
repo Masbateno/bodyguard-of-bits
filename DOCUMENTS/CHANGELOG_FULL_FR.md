@@ -6,6 +6,314 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.46.0] — 04-12-2026
+
+**Mineure — les écrans tournent sous le compte appelant ; root n'écrit que ce qu'il vérifie.**
+
+Ce qui change pour quel hôte :
+
+- **Les écrans de BOB sont lancés par `sudo` ou `doas`** (`--team`, `--manage-team`,
+  `--journals`, `--team-journal`, `--install-cron`, `--manage-cron`,
+  `--manage-logs`, `--manage-config`, `--bob-tui`) : ils tournent sous le compte
+  qui est derrière sudo ou doas, et root n'écrit que ce qu'il vérifie (section 1).
+  Ce que vous voyez reste le même, à quelques points près (section 3).
+- **Une équipe est déclarée** : trois trous de versions antérieures sont fermés
+  (section 2).
+- **Les rapports sont plafonnés** (`--log-max-size`) et les audits lancés par sudo
+  ou doas : un rapport supprimé par le plafond est de nouveau inscrit au journal
+  (section 2).
+- **`--fix --apply -y` est utilisé** (un script, une tâche cron) : il dit ce
+  qu'il abandonne avant la première commande, et le journal des correctifs
+  inscrit chaque commande comme lancée sans confirmation (section 4).
+- **`bob` est le groupe d'un compte** (la 0.45.1 le disait, et ne partageait
+  rien) : un maître peut désormais donner un autre nom au groupe de l'équipe
+  (section 5).
+- **Le groupe de l'équipe diffère de la déclaration** : `--manage-team` lance
+  les commandes qui comblent l'écart, après confirmation (section 6).
+- **Aucun compte derrière root** (connexion root, tâche cron) : rien ne se
+  dédouble, comme avant.
+
+### 1. Les écrans se dédoublent comme l'audit
+
+La 0.45.0 a dédoublé `sudo bob` : root gardait la collecte et quelques écritures
+vérifiées, et l'audit tournait sous le compte derrière sudo ou doas. Les écrans
+et les commandes qui écrivent les fichiers root de BOB tournaient encore en
+root. En 0.46.0, ils se dédoublent de la même façon.
+
+- **Ce qui traverse.** L'écran envoie à root une intention, jamais un contenu que
+  root écrirait tel quel : une commande d'équipe ; le nom, l'horaire, les
+  adresses et les options d'audit d'une tâche programmée ; une tâche installée,
+  par sa clé ; une note sur un rapport ; une copie d'un fichier de configuration,
+  par son nom. Root retrouve lui-même ce sur quoi il agit (la tâche, le fichier
+  dans sa propre liste, la copie), construit lui-même les chemins, les scripts et
+  le dossier des rapports, demande lui-même le périmètre de l'équipe, et lit qui
+  agit dans l'uid de connexion du noyau, comme avant — un hôte sans PAM, comme
+  Alpine, n'en pose aucun, et l'action est alors inscrite non attribuée.
+- **La seule exception.** Le texte d'un fichier système édité depuis
+  `--manage-config` monte jusqu'à root. Root ne l'accepte que pour une édition
+  commencée chez lui, une fois ; le vérifie comme avant (`bash -n`, `sshd -t`,
+  `testparm -s`, apt) ; vérifie que le fichier n'a pas changé entre-temps (une modification faite
+  dans l'instant entre cette lecture et le remplacement n'est pas vue, comme
+  avant) ; en
+  garde une copie ; puis l'installe. L'éditeur tourne sous le compte appelant,
+  comme déjà en 0.45.1.
+- **Les questions.** La question d'un écran (le périmètre de l'équipe, une
+  confirmation) est posée par root et soumise à la personne par l'écran ; sans
+  écran, sur stderr. Les réponses sont rejouées à root, qui n'écrit rien avant la
+  dernière.
+- **Ce que la personne fait en son nom**, l'écran le fait sous son compte : ses
+  rapports, son carnet d'adresses, son propre `~/.bashrc`, un courriel d'essai.
+  Le périmètre en est demandé par l'écran : le contourner ne donne rien que le
+  compte ne puisse déjà faire. Root écrit la trace dans son journal après l'avoir
+  vérifiée (un fichier de sa propre liste, des empreintes, le nom d'une copie,
+  une adresse).
+- **Un rechargement** (`systemctl reload` du service SSH après une modification
+  de `sshd_config`) n'est lancé par root qu'après une écriture de ce fichier dans
+  la même session, une fois, avec la commande de root ; si elle diffère de celle
+  montrée, il est refusé et c'est dit.
+- **Les tâches programmées**, qui n'ont pas de périmètre propre, ne sont servies
+  qu'une fois leur périmètre `config` demandé par root : un membre autorisé
+  seulement à auditer ne peut pas faire écrire une tâche à root en pilotant
+  l'enfant de son propre audit.
+- **Tournent encore en root** : `--install-completion`, `--log-max-size` et
+  `--reset-baseline` ; `--fix-journal`, qui ne fait que lire.
+- **Mesuré** sur une vraie Alpine 3.24 (doas), une vraie Linux Mint 22.3 (sudo,
+  Python 3.12) et une vraie Fedora 44 Server (sudo, SELinux en mode enforcing),
+  avec un compte jetable d'aucun groupe d'administration, chaque écran piloté
+  depuis un vrai terminal : modification de `/etc/bash.bashrc` (`/etc/bashrc`,
+  `/etc/bash/bashrc`) et de `~/.bashrc` dans vi, ajout et retrait d'une note,
+  suppression d'un rapport, création d'un audit programmé, passage d'un écran à
+  l'autre par F3 et F4. Pendant chaque écran, la 0.45.1 faisait tourner un seul
+  processus root ; la 0.46.0, un parent root et un enfant sous l'uid du compte.
+  Fichiers, propriétaires, modes, copies, événements de journal et écrans étaient
+  les mêmes qu'en 0.45.1 (le nombre d'événements affiché augmente d'un passage à
+  l'autre). Sur la Fedora, les contextes SELinux étaient les mêmes aussi
+  (`etc_t` gardé sur `/etc/bashrc` après l'écriture de root, copies en
+  `var_lib_t`, journaux en `var_log_t`, notes et `~/.bashrc` en `user_home_t`,
+  fichier cron en `system_cron_spool_t`, script en `bin_t`), sans aucun refus
+  journalisé.
+- **Trouvé sur la vraie Mint, corrigé avant la publication** : une fois un audit
+  programmé écrit, l'écran retombait sur son menu texte. L'écran vérifiait
+  lui-même si `/usr/local/bin/bob` existe ; là, c'est un lien vers un dossier
+  personnel où le compte ne peut pas entrer, et Python 3.12 lève une erreur
+  (3.14, mesuré sur la Fedora, répond qu'il n'existe pas). Root répond désormais,
+  comme en 0.45.1, à partir du même chemin et du même `PATH` que le script qu'il
+  écrit.
+
+### 2. Défauts de versions antérieures, corrigés
+
+- **Le menu ouvrait les audits programmés sans leur périmètre** (de la 0.44.0 à
+  la 0.45.1). F2–F6 et `--bob-tui` ouvraient `--manage-cron` et l'assistant de
+  nouvelle tâche sans demander le périmètre `config` que demande
+  `sudo bob --manage-cron`. Root le demande désormais, une fois, la première fois.
+- **La réparation d'un bloc-notes n'était pas soumise au périmètre** (0.45.0,
+  0.45.1). Elle rend leurs droits aux lecteurs qu'un `chmod` a coupés. Elle est
+  désormais derrière le même périmètre que les droits (`equipe`), non demandé au
+  propriétaire du bloc-notes ni au maître.
+- **Un rapport supprimé par le plafond pendant un audit perdait sa ligne de
+  journal** (0.45.0, 0.45.1). Avec des rapports plafonnés et un audit lancé par
+  sudo ou doas, l'enfant de l'audit supprimait le rapport le plus ancien sans
+  pouvoir en écrire la trace : « Could not be written to the journal
+  (admin.journal): only root writes it ». Mesuré en conteneur avec les sources de
+  la 0.45.1. Root l'écrit désormais, une fois le fichier disparu.
+- **Un fichier de documentation modifié n'était pas dit sur les hôtes rpm**
+  (depuis la 0.23.0). `rpm -Va` marque les fichiers de documentation, de
+  licence et readme ; BOB les écartait avec les fichiers de configuration, sans
+  le dire, alors que `debsums` les liste. Mesuré sur une vraie openSUSE Leap
+  16.0 : un `TODO` de smartmontools modifié, vu par `rpm -V`, n'apparaissait
+  nulle part. Un tel fichier est désormais listé comme les autres (INFO, sans
+  point) ; les fichiers de configuration et ghost restent écartés.
+- **« sudo demande votre mot de passe »** (avant `--fix --apply`, et sur
+  l'écran qui relance avec root) n'est pas vrai partout : le sudo d'openSUSE
+  demande à un compte hors de `wheel` le mot de passe de root (mesuré sur Leap
+  16.0). Les deux textes disent désormais que sudo demande le mot de passe que
+  ses règles exigent — le vôtre, ou celui de root sur certains systèmes comme
+  openSUSE.
+
+### 3. Ce que vous voyez changer
+
+- **Droits d'un bloc-notes** : le périmètre est demandé une fois, quand `Entrée`
+  les applique (avant : à l'ouverture de l'écran des droits).
+- **`--manage-logs`** : un dossier suivi que le compte n'atteint pas est dit
+  *illisible pour* ce compte, jamais sauté ni dit absent ; avant, root le listait.
+- **Le `r` du menu**, sur l'écran qui dit qu'un assistant demande root : la
+  phrase nomme l'outil que lance la commande (« par sudo », « par doas ») au lieu
+  de « en root », la touche dit « relancer avec root », et l'aide dit que le menu
+  relancé tourne sous votre compte, root ne faisant pour lui que ce que seul root
+  peut faire.
+- **`r` dans `--manage-team` et `--manage-config`** (signalé : dans
+  `--manage-team` ouvert sans sudo, l'adresse d'un maître était refusée —
+  « demande root : sudo bob --team … » — et aucune touche ne proposait root).
+  Ouvert sans root sur un hôte qui a sudo ou doas, chaque assistant annonce
+  `r relancer avec root` sur chacun de ses écrans qui annonce `h` et où `r` ne
+  veut rien dire d'autre (dans `--manage-config`, `r` restaure toujours une
+  copie), et un refus faute de root finit par « r relance le menu par sudo ».
+  La commande du menu, ouverte sur cet assistant (`sudo bob --bob-tui=team`,
+  `=config`) ; quitter ce menu ferme celui-ci, une commande qui se termine
+  autrement est dite sur la ligne d'état. Pas proposé à root, ni sur une
+  confirmation, ni pendant la saisie d'une ligne. Mesuré sur une vraie Linux
+  Mint depuis un compte dont sudo demande le mot de passe : sudo le demande
+  sur le terminal, le menu relancé s'ouvre sur l'assistant, un seul `q` ferme
+  les deux ; une relance qui échoue est dite et l'assistant reste.
+- **`r` demande d'abord** (B-060), sur l'écran du menu comme dans les deux
+  assistants : la commande écrite en entier dans la question, `y` la lance,
+  toute autre touche non. Jusque-là, `r` la lançait aussitôt, et les assistants
+  ne l'avaient même pas montrée. Mesuré sur la vraie Mint : la question avec
+  la commande, `n` ne lance rien.
+- **`--manage-config`** : trois refus peuvent être dits — un fichier que root ne
+  liste pas, une copie que root ne garde pas, une commande de rechargement qui a
+  changé.
+- Quarante-sept clés de locale ajoutées (`config_files.err.not_listed`,
+  `no_copy`, `reload_changed`, `manage_logs.dir_unreadable_by` ; pour la
+  section 4 `fixes.yes_lost`, `yes_risk`, `yes_avoid`, `yes_not_bypassed`,
+  `yes_not_bypassed_direct`, `fixlog.detail.unasked`, `fixlog.unasked_tag` ;
+  pour la section 5 `team.err.bad_group`, `group_absent`, `group_personal`,
+  `group_system`, `group_attribute`, `group_same`, `team.done.group`, `team.group_moved`,
+  `group_left`, `group_not_moved`, `team.action.team_group`,
+  `team_tui.home_group`, `group_prompt`, `group_title` ; pour `r`
+  `switch.r_hint` ; pour la section 6 `tui.keys.run`, `switch.confirm_relaunch`,
+  `team_tui.run_title`, `run_how`, `run_how_root`, `run_cuts`, `run_confirm`,
+  `run_confirm_cut`, `run_done`, `run_not_seen`, `run_failed`, `run_not_run`,
+  `run_next_login`, `run_created`, `run_now`, `switch.paused`, `paused_root`,
+  `team.journal.group_run`, `team.journal.group_effect.done`, `not_done`,
+  `unknown`), aucune retirée, douze reformulées (`fixes.auto_mode_banner`, `help.opt.yes`, `fixes.sudo_once`,
+  `screen_help.needs_root.body`, `team.err.usage`,
+  `shared_reports.not_in_group`, `shared_reports.closed`,
+  `screen_help.team_home.body`, `screen_help.team.body` ; pour le `r` du menu
+  `screen_help.hub.body`, `switch.relaunch`, `tui.keys.root`).
+
+### 4. `--fix --apply -y` dit ce qu'il abandonne
+
+Jusqu'ici, `-y` affichait une ligne, « MODE AUTO-FIX — N correction(s) seront
+appliquées automatiquement », et rien dans le journal des correctifs ne
+distinguait une commande que personne n'a confirmée d'une commande à laquelle
+on a répondu `y`.
+
+- **Avant la première commande**, à la place de cette ligne : ce qui est perdu
+  (personne ne relit chaque commande avant qu'elle parte), le risque (un
+  correctif inadapté à l'hôte s'applique sans être vu — le risque que BOB évite
+  en demandant avant chaque commande), comment l'éviter (`--fix --apply` sans
+  `-y`, ou `--fix` seul pour tout voir d'abord), et ce que `-y` ne contourne
+  pas : les commandes que `--fix --apply` ne lance jamais, le sudo ou le doas
+  du compte appelant, le périmètre de l'équipe, le journal des correctifs. Sans
+  compte derrière root (connexion root, tâche cron), les commandes partent
+  directement et la phrase ne nomme ni sudo ni doas.
+- **Rien n'est demandé** : un script qui passe `-y` continue de tourner. Sans
+  correctif à appliquer, rien n'est dit, comme avant.
+- **Dans le journal des correctifs**, chaque commande lancée par `-y` porte la
+  mention *sans confirmation (-y)*, dans la liste d'une journée, dans le détail
+  d'une entrée et dans `bob --fix-journal`. La mention fait partie de la ligne,
+  donc de sa chaîne et de l'empreinte que son témoin porte dans le journal
+  système ; avec `sudo bob` dédoublé, root ne
+  l'accepte que comme un booléen. Une entrée d'une version antérieure se lit
+  comme avant ; un journal écrit par la 0.46.0 et lu par la 0.45.1 montre les
+  mêmes entrées et le même verdict, sans la mention (mesuré).
+- `bob --help` dit « Applique tout sans demander, sans relecture (requiert
+  --fix --apply) ».
+
+### 5. Le groupe de l'équipe sous un autre nom
+
+La 0.45.1 a cessé de prendre le groupe d'un compte pour celui de l'équipe : sur
+un hôte où un compte `bob` a son groupe `bob`, l'équipe n'avait ni rapports ni
+journaux partagés, et le groupe ne pouvait pas porter un autre nom.
+
+- **`sudo bob --team group NOM`**, ou le cinquième choix de `--manage-team`. La
+  déclaration le garde sous la forme d'une ligne `team-group:` dans
+  `/etc/bob/team.conf` ; sans elle, le groupe est `bob`, comme avant. L'affaire
+  d'un maître seul, inscrite au journal d'équipe (ancien et nouveau nom, en
+  rouge comme un changement des maîtres).
+- **Root refuse** un nom qui n'est pas un nom de groupe ; un groupe qui
+  n'existe pas — la commande qui le crée est dite, jamais lancée, et le groupe
+  doit exister parce que les rapports lui sont rendus aussitôt ; le groupe
+  principal d'un compte (la règle de la 0.45.1) ; et un groupe système, un gid
+  hors de `GID_MIN`–`GID_MAX` de `/etc/login.defs` (1000–60000 sans lui),
+  puisque BOB propose d'ajouter chaque membre au groupe de l'équipe ; et le nom
+  d'un attribut de périmètre (`note`, `audit`…), puisque `team-group: note`
+  pourrait être un membre nommé `team-group` déclaré avant la 0.46.0. Un groupe
+  `bob` qui sert déjà une équipe continue de la servir quel que soit son gid :
+  le refus s'applique au choix d'un nom.
+- **Aussitôt**, le dossier des rapports est rendu au nouveau groupe (et rouvert
+  si la 0.45.1 l'avait fermé), ainsi que les rapports qui portaient l'ancien.
+  Le dossier est en `2770`, donc un membre peut y laisser un lien : chaque
+  entrée est ouverte sans suivre de lien, seul un fichier ordinaire à un seul
+  lien est changé, et tout le reste de l'ancien groupe est nommé — un nom qui
+  pourrait piloter un terminal est montré inoffensif. Les journaux suivent à
+  leur prochaine écriture : d'ici là, l'ancien groupe les lit encore. L'ancien groupe est laissé à l'administrateur.
+- **Dans `--manage-team`**, ce que le changement a fait — ou pourquoi il a été
+  refusé, avec la commande qui crée le groupe sur une ligne à elle — s'affiche
+  sur une page à lui jusqu'à Échap : sur la ligne d'état, il était coupé au
+  bord du terminal.
+- **Mesuré sur une vraie Linux Mint** (sudo), l'état de la 0.45.0 reproduit (le
+  dossier et trois rapports au groupe `bob` d'un compte, plus un lien planté
+  vers un fichier de root, un lien dur, une FIFO et un nom portant une séquence
+  d'échappement) : chaque refus dit ; le changement a rendu le dossier et les
+  trois rapports au nouveau groupe, laissé les quatre autres entrées telles
+  quelles en les nommant, la séquence montrée inoffensive ; le fichier de root
+  intact ; le journal d'équipe a pris le nouveau groupe à sa prochaine
+  écriture, toujours en ajout seul. De même par `--manage-team` sous un compte
+  derrière sudo, les écrans tournant sous ce compte.
+- Un compte ne peut plus être déclaré sous le nom `team-group`. Une 0.45.x qui
+  lit une déclaration portant cette ligne la prend pour un membre nommé
+  `team-group` et dit qu'elle ne la comprend pas. Une déclaration qui porte un
+  tel membre avec un seul attribut (`team-group: note`) n'est pas lue comme
+  nommant le groupe : la ligne est dite non lue.
+
+### 6. Le groupe de l'équipe : ses commandes lancées depuis l'écran
+
+Décidé avec l'user : toute commande que BOB propose peut être lancée depuis BOB,
+toujours après une confirmation ; une exception est écrite avec sa raison. Pour
+la 0.46.0, les écrans seulement (la ligne de commande reste du texte, lu aussi
+par des scripts et cron) et les commandes du groupe de l'équipe ; les lectures
+et `apt update` viendront ensuite.
+
+- **`x`** sur l'écran de l'équipe de `--manage-team`, et sur la page qui dit ce
+  qu'a fait un changement de groupe (là, après un refus pour un groupe qui
+  n'existe pas, elle crée ce groupe), quand la déclaration et le groupe
+  diffèrent et que l'hôte a sudo ou doas (ou que root n'a aucun compte
+  derrière lui).
+- **D'abord, les commandes telles qu'elles partiront**, sur une page à elles —
+  par votre sudo ou doas, qui demande le mot de passe que ses règles exigent ;
+  BOB n'en lit aucun —, puis `y` pour toutes, et `y` encore pour chacune qui
+  retire un compte : elle coupe l'accès de ce compte aux rapports et journaux
+  partagés. Les mots montrés sont les mots lancés : les deux viennent d'une
+  même liste d'arguments, jamais d'un texte ; aucun shell.
+- **Elles partent l'une après l'autre** dans le terminal, l'écran de BOB
+  suspendu — une ligne d'abord : « BOB en pause — <commande> : sudo demande ici
+  le mot de passe que ses règles exigent, s'il en faut un » (le mot de passe
+  reste à sudo : BOB n'en lit aucun). La première qui échoue, ou dont le groupe
+  ne montre pas l'effet, arrête les suivantes. Le groupe est ensuite relu (un code 0 ne prouve rien)
+  et montré tel qu'il est, avec la note qu'un compte ajouté le prend à sa
+  prochaine connexion.
+- **Inscrites au journal d'équipe** sous `sudo bob` : la commande et son code
+  tels que l'écran les rapporte (la ligne le dit : root ne lance rien pour cela
+  et ne voit rien partir), et si le groupe se lit comme demandé, relu par root
+  lui-même ; qui agit, lu par root. Root écrit seulement, et refuse tout ce qui
+  n'est pas l'une de ces commandes avec des noms simples. L'empreinte de la
+  déclaration n'est pas écrite avec, pour qu'une déclaration modifiée hors de
+  BOB reste signalée. Lancé sans root, l'écran dit que les commandes n'y sont
+  pas inscrites.
+- **Non lancées** : la création d'un compte (`useradd`) — son mot de passe n'est
+  pas décidé — et les commandes de la ligne de commande (`--team` les dit
+  toujours).
+- **Mesuré sur une vraie Linux Mint** avec un compte dont sudo demande un mot de
+  passe. Sans root : `x` a montré les quatre commandes, sudo a demandé une fois
+  dans le terminal, les quatre faites et le groupe relu ; « pas inscrit au
+  journal d'équipe (seul root l'écrit) » dit une fois. Sous `sudo bob` : le sudo
+  de l'écran redemande (il tourne dans le terminal que sudo ouvre pour l'écran,
+  où le premier mot de passe ne compte pas) ; un retrait refusé est listé « non
+  lancé », puis lancé une fois confirmé ; le journal d'équipe a pris chaque
+  commande avec son code et la lecture du groupe par root, en ajout seul, chaîne
+  intacte. De même dans tmux : l'écran revient propre.
+- **Mesuré sur une vraie Alpine 3.24** (busybox, doas, sans `groupadd`) : `x`
+  a montré `doas addgroup bob` et `doas addgroup COMPTE bob`, la ligne « BOB en
+  pause » est venue avant l'invite de doas, doas a demandé une fois (`persist`),
+  les quatre faites et le groupe relu ; sous `doas bob`, `doas delgroup COMPTE
+  bob` demandé à part, doas a redemandé, fait, et le journal d'équipe l'a pris.
+
+Formule de score inchangée ; aucune clé de constat ajoutée ni retirée ; schéma
+JSON et colonnes CSV inchangés ; codes de sortie inchangés.
+**Tests** 26696 → **27775**, mutations 2778 → **2969**, toutes tuées.
+
 ## [0.45.1] — 30-11-2026
 
 **Patch — les journaux s'écrivent de nouveau quand l'équipe a son groupe ; le

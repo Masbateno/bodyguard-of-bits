@@ -158,7 +158,9 @@ class TestTheCompanions:
         assert [p.name for p in tmp_path.glob("bob_*.log")] == ["bob_20261117_150000.log"]
         assert [p.name for p in C._reports_of(tmp_path)] == ["bob_20261117_150000.log"]
         src = inspect.getsource(ml)
-        assert src.count('glob("bob_*.log")') >= 4 and 'e.name.endswith(".log")' in src
+        # v0.46.0 — the four report lists go through _reports_in, which holds the one glob.
+        assert 'glob("bob_*.log")' in inspect.getsource(ml._reports_in)
+        assert src.count("_reports_in(") >= 5 and 'e.name.endswith(".log")' in src
 
 
 class TestTheView:
@@ -310,6 +312,8 @@ class TestTheNotesActions:
         answers = list(inputs)
         monkeypatch.setattr(ml, "_context_input", lambda *a, **k: answers.pop(0))
         monkeypatch.setattr(ml, "_context_confirm", lambda *a, **k: confirm)
+        # v0.46.0 — root accepts a report only in a folder BOB lists
+        monkeypatch.setattr(A, "_report_folders", lambda: {str(path.parent.resolve())})
         return ml._notes_action(None, path, _t, action)
 
     def test_add_edit_withdraw_purge(self, tmp_path, monkeypatch):

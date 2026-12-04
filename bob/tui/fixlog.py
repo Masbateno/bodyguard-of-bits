@@ -36,8 +36,10 @@ def _is_root() -> bool:
     """Whether this account writes the journal, a note included: the account
     the journal belongs to — root (fix_journal._JOURNAL_UID), and in a test or
     the demonstration the account running it."""
+    from bob import _collector
     from bob import fix_journal as FJ
-    return os.geteuid() == FJ._JOURNAL_UID
+    # v0.46.0 — the child of a split asks root for the note (B-055 step 4)
+    return os.geteuid() == FJ._JOURNAL_UID or _collector._IN_CHILD
 
 
 def _attrs(curses, has_color: bool) -> dict:
@@ -228,10 +230,8 @@ def _read(stdscr, curses, t, title, body, keys, has_color, status: str = "", top
 
 
 def _load():
-    from bob import fix_journal as FJ
     from bob import fix_witness as W
-    journal = FJ.load()
-    return journal, W.verify(journal)
+    return W.load_verified()
 
 
 def run(stdscr, curses, t, has_color: bool) -> None:

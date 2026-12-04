@@ -158,6 +158,13 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     monkeypatch.setattr(config_files, "COPIES_DIR", _host_dir(_host_dirs_root, "team") / "config-copies")
     monkeypatch.setattr(config_files, "_SETTINGS_UID", os.geteuid())
     monkeypatch.setattr(team, "_CONF_UID", os.geteuid())
+    # v0.46.0 — nor whether the machine has sudo or doas: r relaunching a
+    # wizard with root is offered only where a test asks for it.
+    from bob.tui import switch
+    monkeypatch.setattr(switch, "OFFER_ROOT", False)
+    # v0.46.0 (B-060) — and x, which runs the team group's commands, likewise.
+    from bob.tui import team as team_screen
+    monkeypatch.setattr(team_screen, "OFFER_RUN", False)
     # The same for what is recorded (bob/journals.py): the host's settings
     # would switch journals off under the suite.
     from bob import journals

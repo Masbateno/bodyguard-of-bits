@@ -54,9 +54,11 @@ def _english():
 
 
 @pytest.fixture
-def report(tmp_path):
+def report(tmp_path, monkeypatch):
     r = tmp_path / "bob_20261119_100000.log"
     r.write_text("report\n", encoding="utf-8")
+    # v0.46.0 (B-055 step 4, bloc C) — root notes only a report of a folder it lists.
+    monkeypatch.setattr(A, "_report_folders", lambda: {str(tmp_path.resolve())})
     return r
 
 
@@ -415,7 +417,8 @@ class TestTheJobListByNumbers:
                 for n in ("alpha", "beta", "gamma")]
         removed = []
         monkeypatch.setattr(cron, "list_installed_crons", lambda: [j for j in jobs if j.name not in removed])
-        monkeypatch.setattr(cron, "remove_cron_job", lambda e: removed.append(e.name))
+        # v0.46.0 (B-055 step 4) — the screen asks root by the job's key.
+        monkeypatch.setattr(cron, "remove_job", lambda key: removed.append(next(j.name for j in jobs if j.key == key)))
         monkeypatch.setitem(sys.modules, "curses", _EditCurses)
         self.screen = _KeyScreen(keys)
         cron._run_manage_cron_curses(self.screen, SimpleNamespace(lang="en"), _t)

@@ -839,6 +839,8 @@ def _flat(path: Path) -> str:
 def copies(f: File) -> "list[Copy]":
     """The copies kept of *f*, newest first (the caller's own file's read
     under that account: root does not read the caller's home)."""
+    if not f.own and _in_child():
+        return root_copies(f.tool, str(f.path))
     if f.own and _root():
         import json
         code, raw = _caller_child(lambda: json.dumps([c.__dict__ | {"path": str(c.path)}
@@ -903,6 +905,8 @@ def read_text(f: File) -> str:
     key never."""
     if f.kind == "private":
         raise ConfigError("private_key", path=str(f.path))
+    if not f.own and _in_child():
+        return root_text(f.tool, str(f.path))
     if f.own and _root():
         code, raw = _caller_child(lambda: _read(f.path))
         if code != 0:
@@ -916,6 +920,8 @@ def read_text(f: File) -> str:
 
 def copy_text(f: File, c: Copy) -> str:
     """A copy's text — the caller's own copies read under that account."""
+    if not f.own and _in_child():
+        return root_copy_text(f.tool, str(f.path), c.name)
     if f.own and _root():
         code, raw = _caller_child(lambda: _read(c.path))
         if code != 0:
@@ -929,6 +935,8 @@ def copy_text(f: File, c: Copy) -> str:
 
 def compare(f: File, c: Copy) -> "list[str]":
     """The copy against the file as it is now (a unified diff)."""
+    if not f.own and _in_child():
+        return root_compare(f.tool, str(f.path), c.name)
     if f.own and _root():
         import json
         code, raw = _caller_child(lambda: json.dumps(_compare(f, c)).encode())
@@ -1024,6 +1032,21 @@ def _caller_child(job):
     return notepads._as_caller(job)
 
 
+def _edit_privately(name: str, text: bytes, command: "list[str]", run_editor) -> bytes:
+    """*text* edited in a private folder of the account running this, under
+    *name*; the new text, or ``\0editor`` / ``\0too_big``."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="bob-config-") as private:
+        copy = os.path.join(private, name)
+        with open(copy, "wb") as fh:
+            fh.write(text)
+        if run_editor(command + [copy]) != 0:
+            return b"\0editor"
+        with open(copy, "rb") as fh:
+            new = fh.read(_MAX + 1)
+    return b"\0too_big" if len(new) > _MAX else new
+
+
 def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None, say=None) -> Outcome:
     """Edit *f* through the editor; *start* the text to edit instead of the
     file's (a refused text edited again)."""
@@ -1036,6 +1059,8 @@ def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None,
     run_editor = run_editor or (lambda cmd: os.spawnvp(os.P_WAIT, cmd[0], cmd))
     if f.own:
         return _edit_own(f, t, command, run_editor, start, say)
+    if _in_child():
+        return _edit_split(f, t, command, run_editor, start, ask, say)
     if not _root():
         raise ConfigError("needs_root")
     if not safe_path(str(f.path)):
@@ -1048,20 +1073,7 @@ def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None,
     except OSError as exc:
         raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
     text = original if start is None else start
-
-    def job():
-        import tempfile
-        with tempfile.TemporaryDirectory(prefix="bob-config-") as private:
-            copy = os.path.join(private, f.path.name)
-            with open(copy, "wb") as fh:
-                fh.write(text)
-            if run_editor(command + [copy]) != 0:
-                return b"\0editor"
-            with open(copy, "rb") as fh:
-                new = fh.read(_MAX + 1)
-        return b"\0too_big" if len(new) > _MAX else new
-
-    code, new = _caller_child(job)
+    code, new = _caller_child(lambda: _edit_privately(f.path.name, text, command, run_editor))
     if code != 0 or new in (b"\0editor", b"\0too_big"):
         return Outcome("editor", [new.decode("utf-8", "replace").strip("\0") if code == 0 else
                                   new.decode("utf-8", "replace")])
@@ -1155,11 +1167,7 @@ def _edit_own(f: File, t, command, run_editor, start, say) -> Outcome:
     out = Outcome(res["kind"], res.get("lines", []), res.get("before", ""), res.get("after", ""),
                   res.get("copy", ""), res.get("text", "").encode())
     if out.kind == "written":
-        _record("edit", f, out, say)
-        for name in res.get("removed", []):
-            from bob import journals
-            journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
-                            copy=name, say=say)
+        _traced("edit", f, out, res.get("removed", []), say)
     return out
 
 
@@ -1171,6 +1179,8 @@ def restore(f: File, c: Copy, t, *, ask=None, say=None) -> Outcome:
         raise ConfigError("read_only_" + f.kind, path=str(f.path))
     if f.own:
         return _restore_own(f, c, say)
+    if _in_child():
+        return restore_asked(f.tool, str(f.path), c.name, t, ask=ask, say=say)
     if not _root():
         raise ConfigError("needs_root")
     if not safe_path(str(f.path)):
@@ -1224,11 +1234,7 @@ def _restore_own(f: File, c: Copy, say) -> Outcome:
         raise ConfigError("copy_altered", name=c.name)
     out = Outcome(res["kind"], res.get("lines", []), res.get("before", ""), res.get("after", ""), res.get("copy", ""))
     if out.kind == "written":
-        _record("restore", f, out, say, restored=c.name)
-        from bob import journals
-        for name in res.get("removed", []):
-            journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
-                            copy=name, say=say)
+        _traced("restore", f, out, res.get("removed", []), say, restored=c.name)
     return out
 
 
@@ -1267,6 +1273,8 @@ def reload_command(tool: str) -> "tuple[list[str] | None, str]":
 
 
 def run_reload(tool: str, command: "list[str]", say=None) -> "tuple[int, str]":
+    if _in_child():
+        return reload_written(tool, list(command), say=say)
     code, said = _run(command)
     from bob import journals
     journals.record("fichiers", "config_file", op="reload", tool=tool, value=" ".join(command),
@@ -1317,3 +1325,191 @@ def marks(tool: str, text: str, found: "list") -> "dict[int, list]":
         if hits:
             out[n] = hits
     return out
+
+
+# ---------------------------------------------------------------------------
+# v0.46.0 (B-055 step 4, bloc D) — under ``sudo bob``, the screen runs as the
+# account behind sudo or doas; root's side
+# ---------------------------------------------------------------------------
+# Designed with the user (3 December 2026). Root reads the files of its own
+# list (:func:`files`), never the caller's own (theirs to read and write), and
+# writes only from an intention: an edit it began itself (the text that comes
+# back is the one exception decided: root takes it only for that edit, once,
+# then checks it as in 0.45.1 — the tool's verdict, the file unchanged since
+# root read it, the copy, the install, the journal), a copy found by its name
+# among root's, a reload after a file of the tool was written in this session,
+# root's own command. Its perimeter is asked by root.
+
+#: The edits root began: token → (the file, the text root read, its state).
+_PENDING: "dict[str, tuple[File, bytes, os.stat_result]]" = {}
+_PENDING_MAX = 8
+#: The tools a file was written for in this session (a reload follows one).
+_WRITTEN: "set[str]" = set()
+#: A copy's name as :func:`_keep_copy` makes it.
+_COPY_NAME = re.compile(r"\d{8}T\d{12}-(?:edit|restore)-[^/\x00-\x1f\x7f]{1,240}")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def _in_child() -> bool:
+    from bob import _collector
+    return _collector.in_child()
+
+
+def _listed(tool: str, path: str) -> File:
+    """*path* as root lists it for *tool*, never one of the caller's own."""
+    f = next((g for g in files(tool) if str(g.path) == path and not g.own), None) if tool in TOOLS else None
+    if f is None:
+        raise ConfigError("not_listed", path=path, tool=tool)
+    return f
+
+
+def _copy_named(f: File, name: str) -> Copy:
+    c = next((c for c in copies(f) if c.name == name), None)
+    if c is None:
+        raise ConfigError("no_copy", name=name, path=str(f.path))
+    return c
+
+
+def root_text(tool: str, path: str) -> str:
+    """Served: the text of a file root lists (a private key never)."""
+    return read_text(_listed(tool, path))
+
+
+def root_copies(tool: str, path: str) -> "list[Copy]":
+    return copies(_listed(tool, path))
+
+
+def root_copy_text(tool: str, path: str, name: str) -> str:
+    f = _listed(tool, path)
+    return copy_text(f, _copy_named(f, name))
+
+
+def root_compare(tool: str, path: str, name: str) -> "list[str]":
+    f = _listed(tool, path)
+    return compare(f, _copy_named(f, name))
+
+
+def edit_begin(tool: str, path: str, t, *, ask=None, say=None) -> "dict | None":
+    """Served (a dialog): root begins the edit of a file it lists — what
+    :func:`edit` checks before the editor (a key, root, a safe path, the
+    perimeter) — keeps the text it read and the file's state, and gives the
+    text and a token. None: the perimeter said no."""
+    import base64
+    import secrets
+    from bob import team
+    f = _listed(tool, path)
+    if f.kind in ("pub", "private"):
+        raise ConfigError("read_only_" + f.kind, path=path)
+    if not _root():
+        raise ConfigError("needs_root")
+    if not safe_path(path):
+        raise ConfigError("unsafe_path", path=path)
+    if not team.gate(ATTRIBUTES[tool], "config_edit", t, ask=ask, say=say):
+        return None
+    try:
+        before_stat = os.stat(f.path)
+        original = _read(f.path)
+    except OSError as exc:
+        raise ConfigError("unreadable", path=path, reason=exc.strerror or str(exc)) from None
+    while len(_PENDING) >= _PENDING_MAX:
+        _PENDING.pop(next(iter(_PENDING)))
+    token = secrets.token_hex(16)
+    _PENDING[token] = (f, original, before_stat)
+    return {"token": token, "text": base64.b64encode(original).decode("ascii")}
+
+
+def edit_done(token: str, text: "str | None", t, *, say=None) -> "Outcome | None":
+    """Served (a dialog): the text of an edit root began, base64 — taken once,
+    for that edit only, then checked and written as :func:`edit` does. *text*
+    None: the editor failed, the edit is dropped."""
+    import base64
+    import binascii
+    begun = _PENDING.pop(token, None)
+    if begun is None:
+        raise ValueError("no edit begun under this token")
+    if text is None:
+        return None
+    try:
+        new = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("not base64") from None
+    if len(new) > _MAX:
+        return Outcome("editor", ["too_big"])
+    f, original, before_stat = begun
+    out = _apply(f, original, before_stat, new, "edit", t, say)
+    if out.kind == "written":
+        _WRITTEN.add(f.tool)
+    return out
+
+
+def _edit_split(f: File, t, command, run_editor, start, ask, say) -> Outcome:
+    """The split's child: root begins the edit and takes the text back; the
+    editor runs here, under the account, as it ran in 0.45.1's child."""
+    import base64
+    begun = edit_begin(f.tool, str(f.path), t, ask=ask, say=say)
+    if begun is None:
+        return Outcome("refused_team")
+    original = base64.b64decode(begun["text"])
+    new = _edit_privately(f.path.name, original if start is None else start, command, run_editor)
+    if new in (b"\0editor", b"\0too_big"):
+        edit_done(begun["token"], None, t, say=say)
+        return Outcome("editor", [new.decode("utf-8", "replace").strip("\0")])
+    return edit_done(begun["token"], base64.b64encode(new).decode("ascii"), t, say=say)
+
+
+def restore_asked(tool: str, path: str, name: str, t, *, ask=None, say=None) -> Outcome:
+    """Served (a dialog): a file root lists given back the copy root finds by
+    its name — :func:`restore`'s checks and perimeter."""
+    f = _listed(tool, path)
+    out = restore(f, _copy_named(f, name), t, ask=ask, say=say)
+    if out.kind == "written":
+        _WRITTEN.add(tool)
+    return out
+
+
+def reload_written(tool: str, command: "list[str]", *, say=None) -> "tuple[int, str]":
+    """Served (a dialog): the reload of a tool a file was written for in this
+    session — root's own command, run only when it is the one the person was
+    shown and confirmed."""
+    if tool not in _WRITTEN:
+        raise ValueError(f"{tool}: nothing of it written in this session")
+    own, _note = reload_command(tool)
+    if own != list(command):
+        raise ConfigError("reload_changed", command=" ".join(own or []) or "—")
+    _WRITTEN.discard(tool)
+    return run_reload(tool, own, say=say)
+
+
+def _write_own_trace(op: str, f: File, out: Outcome, removed, say, restored: str = "") -> None:
+    _record(op, f, out, say, **({"restored": restored} if restored else {}))
+    from bob import journals
+    for name in removed:
+        journals.record("fichiers", "config_file", op="copy_removed", tool=f.tool, path=str(f.path),
+                        copy=name, say=say)
+
+
+def _traced(op: str, f: File, out: Outcome, removed, say, restored: str = "") -> None:
+    """The trace of an edit or a restore of the caller's own file — asked of
+    root by the child of a split (root's journal)."""
+    if _in_child():
+        trace_own(op, f.tool, str(f.path), out.before, out.after, out.copy, list(removed), restored, say=say)
+    else:
+        _write_own_trace(op, f, out, removed, say, restored)
+
+
+def trace_own(op: str, tool: str, path: str, before: str, after: str, copy: str = "",
+              removed: "list[str] | None" = None, restored: str = "", *, say=None) -> None:
+    """Served (a dialog): what the child did to one of the caller's own files,
+    written to root's journal — checked first: one of the caller's files as
+    root lists them, digests, copies' names as BOB makes them. Root cannot read
+    the file (the caller's): it writes what it was told, as for the address
+    book (decided alone, 3 December 2026)."""
+    removed = list(removed or [])
+    if op not in ("edit", "restore") or not all(_DIGEST.fullmatch(d) for d in (before, after)):
+        raise ValueError("not a trace of an edit or a restore")
+    if not all(_COPY_NAME.fullmatch(n) for n in [*removed, *(x for x in (copy, restored) if x)]):
+        raise ValueError("not a copy's name")
+    f = next((g for g in files(tool) if g.own and str(g.path) == path), None) if tool in TOOLS else None
+    if f is None:
+        raise ConfigError("not_listed", path=path, tool=tool)
+    _write_own_trace(op, f, Outcome("written", before=before, after=after, copy=copy), removed, say, restored)

@@ -33,6 +33,7 @@ résultat :
 | qui | le compte que nomme le **login uid** du noyau — il survit à `sudo` — et la déclaration `SUDO_USER`/`DOAS_USER` à côté, la même mesure que pour les notes d'un rapport. Dans la ligne brute, `by={"login":"bobop2","sudo":"bobop2","uid":0}` se lit : connecté comme `bobop2`, déclarant `bobop2` par `sudo`, et BOB lui-même tournant avec l'uid effectif 0 — l'`uid` est celui du processus, jamais celui de l'opérateur |
 | constat | le constat auquel la commande répondait (sa clé et son message) |
 | commande | la commande exacte ; pour un correctif que BOB exécute par son propre code (sysctl), l'action exécutée aussi |
+| confirmation | depuis la 0.46.0, *sans confirmation (-y)* pour une commande lancée par `--fix --apply -y`, à laquelle personne n'a répondu `y` ; sans cette mention, l'opérateur a répondu `y` — ou l'entrée a été écrite par une version antérieure, qui ne l'inscrivait pas |
 | résultat | appliquée · en échec · délai dépassé · lancée sans que son effet ait pu être confirmé — avec le code de sortie, la durée et la sortie d'erreur (bornée) |
 | notes | ajoutées après coup, datées, leur auteur enregistré ; jamais modifiées, jamais retirées |
 

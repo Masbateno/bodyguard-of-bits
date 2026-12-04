@@ -283,6 +283,27 @@ def record(category: str, kind: str, *, say=None, **data) -> None:
     _write(CATEGORIES[category], kind, say, category=category, **data)
 
 
+def record_address(event: str, address: str) -> None:
+    """v0.46.0 (B-055 step 4) — the address book's trace (``carnet``): the
+    book is the calling account's own file, written by it; the journal is
+    root's. Root writes the intention, the address checked, who acts read by
+    root (the login uid)."""
+    from bob.config import _EMAIL_RE
+    if event not in ("address_added", "address_removed") or not _EMAIL_RE.match(address or ""):
+        raise ValueError(f"not an address book event: {event!r} {address!r}")
+    record("carnet", event, address=address)
+
+
+def record_report_deleted(path: str) -> None:
+    """v0.46.0 (B-055 step 4) — a report deleted by the calling account (its
+    own, or the team's, which its group writes), written by root: only a
+    report's name, only once it is gone."""
+    name = os.path.basename(path or "")
+    if not os.path.isabs(path or "") or not name.startswith("bob_") or os.path.lexists(path):
+        raise ValueError(f"not a deleted report: {path!r}")
+    record("rapports", "report_deleted", path=path)
+
+
 def set_categories(cats: "list[str]", on: bool, t, *, ask=None, say=None) -> "list[str]":
     """``sudo bob --journals on|off CAT[,CAT]``: always written (decided)."""
     from bob import team
@@ -309,9 +330,20 @@ def size_text(name: str, t) -> str:
     return file_size_text(path(name), t)
 
 
+def any_present() -> bool:
+    """v0.46.0 — whether the journal of fixes or one of BOB's journals is
+    there: read by root under a split (/var/log/bob is 0750, group adm — the
+    account behind sudo may not see into it; Python 3.12 and 3.13 raise there)."""
+    try:
+        return FJ.path().exists() or any(path(n).exists() for n in CHANNELS)
+    except OSError:
+        return False
+
+
 def file_size_text(file: Path, t) -> str:
     """The same for any journal file — the journal of --fix --apply too."""
     from bob.manage_logs import _format_size
+    file = Path(file)       # v0.46.0: its text, when root is asked for it
     try:
         archives = FJ.archive_names(file.name, file.parent)
     except OSError:
@@ -383,7 +415,11 @@ _OP_TONE = {"init": "good", "grant": "good", "revoke": "bad", "remove": "bad",
             "unignore": "good", "ignore": "bad", "reset_baseline": "bad",
             "on": "good", "off": "bad",
             # v0.45.0 (B-049, decided with the user) — a change of the masters is always red.
-            "handover": "bad", "master_add": "bad", "master_remove": "bad"}
+            "handover": "bad", "master_add": "bad", "master_remove": "bad",
+            # v0.46.0 (B-066) — who reads the shared reports and journals changes: red too.
+            "group": "bad",
+            # v0.46.0 (B-060) — a group command run from the screen: who reads changes too.
+            "group_run": "bad"}
 _KIND_TONE = {"cron_created": "good", "address_added": "good",
               "cron_removed": "bad", "address_removed": "bad", "report_deleted": "bad",
               "journals_altered": "bad", "altered": "bad",
@@ -430,7 +466,7 @@ def event_text(event: Event, t) -> str:
         op = str(d.get("op", ""))
         return t("team.journal.team", op=_padded(op, _OP_TONE.get(op, "neutral"), _TEAM_OP_WIDTH),
                  account=_names.cell(str(d.get("account", "")), _ACCOUNT_WIDTH),
-                 attributes=", ".join(d.get("attributes") or []) or _team_value(op, d.get("value"), t))
+                 attributes=", ".join(d.get("attributes") or []) or _team_value(op, d.get("value"), t, d))
     if k == "mail":
         # v0.45.0 (B-045) — a mail to a master: sent (handed to sendmail), or not, and why.
         what = t(f"team_mail.what.{d.get('what', '')}")
@@ -518,9 +554,16 @@ _EVENT_KEYS = {
     "journals": "journals.ev.journals",
     "journals_altered": "journals.ev.journals_altered",
 }
-def _team_value(op: str, value, t) -> str:
+def _team_value(op: str, value, t, data=None) -> str:
     """What a team event changed, when no attribute: the address of a master
     is not written (v0.45.0, B-045), only whether one was set."""
+    if op == "group_run":
+        # v0.46.0 (B-060) — a group command run from the screen: its words, its
+        # code, and whether the group read as asked after it (root's measure).
+        d = data or {}
+        effect = d.get("effect") if d.get("effect") in ("done", "not_done") else "unknown"
+        return t("team.journal.group_run", command=str(value or "—"), code=str(d.get("rc", "—")),
+                 effect=t(f"team.journal.group_effect.{effect}"))
     if op == "mail":
         return {"set": t("team.journal.mail_value_set"), "off": t("team.journal.mail_value_off")}.get(
             str(value), "—")

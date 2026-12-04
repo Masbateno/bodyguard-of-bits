@@ -165,9 +165,20 @@ def test_the_refusal_announces_r_and_the_exact_command(host):
     scr = _Screen([27])
     assert switch.said(scr, i18n.t, "logs", "This screen needs root") is None
     frame = scr.frame()
-    assert "r relaunches the whole menu as root, on this screen, with:" in frame
+    assert "r relaunches the whole menu through sudo, on this screen, with:" in frame
     assert "    sudo bob --bob-tui=logs --english" in frame
-    assert "r relaunch as root" in frame and "Esc back" in frame
+    assert "r relaunch with root" in frame and "Esc back" in frame
+
+
+def test_the_sentence_names_the_tool_the_command_runs(host):
+    """v0.46.0 — the relaunched menu runs as the calling account (B-055 step 4):
+    the sentence names the tool shown below it, never "as root"."""
+    host(tools=("doas",))
+    scr = _Screen([27])
+    switch.said(scr, i18n.t, "logs", "This screen needs root")
+    frame = scr.frame()
+    assert "r relaunches the whole menu through doas, on this screen, with:" in frame
+    assert "    doas bob --bob-tui=logs --english" in frame and "as root" not in frame
 
 
 def test_without_sudo_or_doas_the_screen_stays_as_before(host):
@@ -186,7 +197,7 @@ def test_as_root_already_r_is_not_offered(host):
 
 def test_r_runs_the_command_shown_and_a_clean_end_ends_this_session(host):
     runner = _Runner(code=0)
-    scr = _Screen([ord("r")])
+    scr = _Screen([ord("r"), ord("y")])
     assert switch.said(scr, i18n.t, "logs", "why", runner=runner) == 0
     (command, kw, _sigint), = runner.seen
     assert command == switch.relaunch("logs") == ["sudo", "bob", "--bob-tui=logs", "--english"]
@@ -201,7 +212,7 @@ def test_r_runs_the_command_shown_and_a_clean_end_ends_this_session(host):
 def test_the_password_goes_to_sudo_alone(host):
     """Nothing is piped to the command's input: sudo reads the terminal."""
     runner = _Runner()
-    switch.said(_Screen([ord("r")]), i18n.t, "logs", "why", runner=runner)
+    switch.said(_Screen([ord("r"), ord("y")]), i18n.t, "logs", "why", runner=runner)
     kw = runner.seen[0][1]
     assert "stdin" not in kw and "input" not in kw
 
@@ -209,7 +220,7 @@ def test_the_password_goes_to_sudo_alone(host):
 def test_ctrl_c_goes_to_the_command_not_to_this_session(host):
     before = signal.getsignal(signal.SIGINT)
     runner = _Runner()
-    switch.said(_Screen([ord("r")]), i18n.t, "logs", "why", runner=runner)
+    switch.said(_Screen([ord("r"), ord("y")]), i18n.t, "logs", "why", runner=runner)
     command, kw, during = runner.seen[0]
     assert during == signal.SIG_IGN                    # this session ignores it meanwhile
     assert signal.getsignal(signal.SIGINT) == before   # and takes it back after
@@ -222,7 +233,7 @@ def test_ctrl_c_goes_to_the_command_not_to_this_session(host):
 
 def test_a_command_that_ends_otherwise_is_said_and_the_screen_stays(host):
     runner = _Runner(code=1, err=b"[sudo] something\nsudo: bob: command not found\n")
-    scr = _Screen([ord("r"), 27])
+    scr = _Screen([ord("r"), ord("y"), 27])
     assert switch.said(scr, i18n.t, "logs", "why", runner=runner) is None
     frame = scr.frames[-1]
     assert "The command ended with code 1: still without root." in frame
@@ -232,14 +243,14 @@ def test_a_command_that_ends_otherwise_is_said_and_the_screen_stays(host):
 def test_a_command_that_cannot_start_is_said_too(host):
     def missing(command, **kw):
         raise FileNotFoundError(2, "No such file or directory", command[0])
-    scr = _Screen([ord("r"), 27])
+    scr = _Screen([ord("r"), ord("y"), 27])
     assert switch.said(scr, i18n.t, "logs", "why", runner=missing) is None
     assert "code 127" in scr.frames[-1]
 
 
 def test_what_the_command_wrote_is_shown_without_its_escapes(host):
     runner = _Runner(code=1, err=b"\x1b]0;title\x07sudo: denied\n")
-    scr = _Screen([ord("r"), 27])
+    scr = _Screen([ord("r"), ord("y"), 27])
     switch.said(scr, i18n.t, "logs", "why", runner=runner)
     assert "\x1b" not in scr.frames[-1] and "sudo: denied" in scr.frames[-1]
 
@@ -249,9 +260,9 @@ def test_french(host):
     scr = _Screen([27])
     switch.said(scr, i18n.t, "cron", "Cet écran demande root")
     frame = scr.frame()
-    assert "r relance tout le menu en root, sur cet écran, avec :" in frame
+    assert "r relance tout le menu par sudo, sur cet écran, avec :" in frame
     assert "    sudo bob --bob-tui=cron --french" in frame
-    assert "r relancer en root" in frame
+    assert "r relancer avec root" in frame
 
 
 # --- the switcher --------------------------------------------------------------------
@@ -339,7 +350,7 @@ def test_an_older_bob_on_roots_path_is_explained(host):
     exits 3 on --bob-tui=logs. The screen says what that means and the
     command that still opens the wizard."""
     runner = _Runner(code=3, err=b"Error: Unknown option: '--bob-tui=logs'\n")
-    scr = _Screen([ord("r"), 27])
+    scr = _Screen([ord("r"), ord("y"), 27])
     switch.said(scr, i18n.t, "logs", "why", runner=runner)
     frame = scr.frames[-1]
     assert "The command ended with code 3" in frame and "Unknown option: '--bob-tui=logs'" in frame
@@ -348,7 +359,7 @@ def test_an_older_bob_on_roots_path_is_explained(host):
 
 def test_another_failure_is_not_called_an_older_bob(host):
     runner = _Runner(code=1, err=b"sudo: 3 incorrect password attempts\n")
-    scr = _Screen([ord("r"), 27])
+    scr = _Screen([ord("r"), ord("y"), 27])
     switch.said(scr, i18n.t, "logs", "why", runner=runner)
     assert "older BOB" not in scr.frames[-1]
 
@@ -357,7 +368,7 @@ def test_another_failure_is_not_called_an_older_bob(host):
 def test_the_older_bob_lines_fit_80_columns(host, lang):
     i18n.init(lang)
     runner = _Runner(code=3, err=b"Error: Unknown option: '--bob-tui=logs'\n")
-    scr = _Screen80([ord("r"), 27])
+    scr = _Screen80([ord("r"), ord("y"), 27])
     switch.said(scr, i18n.t, "logs", "why", runner=runner)
     rows = [r.rstrip() for r in scr.frames[-1].splitlines()]
     assert "    sudo bob --manage-logs" in rows

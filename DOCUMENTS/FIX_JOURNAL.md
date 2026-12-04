@@ -31,6 +31,7 @@ One entry per command `--fix --apply` **launches**, whatever came of it:
 | who | the account the kernel's **login uid** names — it survives `sudo` — and the `SUDO_USER`/`DOAS_USER` claim beside it, the same measure as the notes on a report. In the raw line, `by={"login":"bobop2","sudo":"bobop2","uid":0}` reads: logged in as `bobop2`, claiming `bobop2` through `sudo`, and BOB itself running with effective uid 0 — the `uid` is the process's, never the operator's |
 | finding | the finding the command answered (its key and its message) |
 | command | the exact command; for a fix BOB carries out in its own code (sysctl), the action it carried out too |
+| confirmation | since 0.46.0, *without confirmation (-y)* for a command `--fix --apply -y` launched, nobody having answered `y` to it; without that mark, the operator answered `y` — or the entry was written by an earlier version, which did not record it |
 | outcome | applied · failed · timed out · ran without its effect being confirmed — with the exit code, the duration and the error output (bounded) |
 | notes | added afterwards, dated, their author recorded; never edited, never withdrawn |
 

@@ -294,6 +294,28 @@ by that account). sudo asks for the password; BOB reads and passes nothing.
 Leaving that menu ends the first one too (one `q`); a command that ends
 otherwise is said on the same screen, with its code and the last line it wrote.
 No sudo nor doas on the host, or root already: the key is not offered.
+**`--manage-team` and `--manage-config` take `r` too** (v0.46.0, reported by
+the user on 4 December 2026: a master's address refused for want of root, and
+nothing offered `r`): opened without root, each announces `r relaunch with
+root` on every screen of its own that announces `h` and where `r` means nothing
+else (it restores a copy in `--manage-config`: there it keeps that meaning), and
+a refusal for want of root ends on "r relaunches the menu through sudo". The
+same command, opened on the same wizard (`sudo bob --bob-tui=team|config`),
+the same end: leaving that menu ends this one; a command that ends otherwise
+is said on the status line. Not on a confirmation, nor while a line is typed.
+Since B-060 (v0.46.0, decided with the user on 4 December 2026), `r` asks
+first, the command written in full in the question — on B-058's screen too:
+a command BOB proposes runs only after a confirmation.
+
+**The team's group: BOB runs its commands** (v0.46.0, B-060, decided by the
+user, 4 December 2026 — **a second exception to "accounts and sudoers said,
+never executed", decided knowingly and written here**). Where the gap between
+the declaration and the group is shown, `x` opens the commands as they will
+run, then asks once for all of them and once more for each one that takes an
+account out; they run through the person's own sudo or doas, never a right BOB
+gives; the group is read again after, and each command written to the team
+journal by root. Creating an account (`useradd`) stays said: its password is not
+decided (B-064).
 
 **The team's notepads: BOB sets their ACLs itself** (v0.45.0, B-052, decided by
 the user, 27 November 2026 — **an exception to "accounts and sudoers said, never
@@ -303,7 +325,7 @@ it will do (the `setfacl` equivalent), asks, sets it, reads it back, and writes
 it to the team journal. The kernel applies the rights; BOB never decides who
 reads what. Editing goes through sudo (the journal is root's) but the editor and
 the rewrite run as the calling account, never root. Accounts and sudoers stay
-said, never executed. *Guarded:* Esc raises the menu on landing
+said, never executed — but for the team's group (above, B-060). *Guarded:* Esc raises the menu on landing
 screens only, announced "Esc BOB menu"; the menu key by key; the cron list
 (which reads raw keys); the option, and its text fallback without a terminal.
 

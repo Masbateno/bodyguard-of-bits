@@ -54,13 +54,13 @@ class TestCronNameControlCharStrip:
     def test_install_strips_name_before_comment_write(self):
         """Static guard: the control-char strip on raw_name must precede the
         '# name: {raw_name}' write so a name can never inject a cron line."""
-        src = (_REPO / "bob" / "cron" / "_install.py").read_text(encoding="utf-8")
-        i_strip = src.index(r're.sub(r"[\x00-\x1f\x7f]+"')
-        # v0.26.0: the file is written by bob.cron._io.write_cron_job, which
-        # strips control characters again before the '# name:' line.
-        i_write = src.index("write_cron_job(slug, raw_name")
-        assert i_strip < i_write, "raw_name must be sanitised before the job is written"
+        # v0.46.0 (B-055 step 4): the screens send the name to root, whose
+        # install_job strips it before the job is written.
         io_src = (_REPO / "bob" / "cron" / "_io.py").read_text(encoding="utf-8")
+        j = io_src.index("def install_job(")
+        i_strip = io_src.index(r're.sub(r"[\x00-\x1f\x7f]+", " ", raw_name or "")', j)
+        i_write = io_src.index("write_cron_job(slug, raw_name", j)
+        assert i_strip < i_write, "raw_name must be sanitised before the job is written"
         w = io_src.index("def write_cron_job(")
         assert w < io_src.index(r're.sub(r"[\x00-\x1f\x7f]+", " ", raw_name)', w) < io_src.index('f"# name: {raw_name}"', w)
 

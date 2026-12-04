@@ -68,7 +68,7 @@ MAIL_WHEN = ("each", "first", "summary", "off")
 MAIL_WHEN_DEFAULT = "first"
 MAIL_AT_DEFAULT = "23:59"
 #: Words of the declaration that are not accounts.
-_RESERVED = ("master", "mail-when", "mail-at")
+_RESERVED = ("master", "mail-when", "mail-at", "team-group")
 _HEADER = ("# BOB team declaration — written by `bob --team`; change it through\n"
            "# `sudo bob --team grant|revoke|remove`, not by hand (a change by hand is\n"
            "# seen and written to the team journal).\n")
@@ -104,6 +104,8 @@ class Declaration:
     #: v0.45.0 (B-045) — "" for the defaults (MAIL_WHEN_DEFAULT, MAIL_AT_DEFAULT).
     mail_when: str = ""
     mail_at: str = ""
+    #: v0.46.0 (B-066) — the team's group, "" for GROUP (``team-group:``).
+    group: str = ""
     digest: str = ""
     #: Lines not understood (a declaration changed by hand), kept to be said.
     unread_lines: "list[str]" = field(default_factory=list)
@@ -151,6 +153,18 @@ def parse(text: str, mail_text: str = "") -> Declaration:
             else:
                 decl.unread_lines.append(raw)
             continue
+        if name == "team-group" and rest.strip() in ATTRIBUTES:
+            # v0.46.0 (external review) — a member named team-group with one
+            # attribute, declared before 0.46.0, is not read as the group.
+            decl.unread_lines.append(raw)
+            continue
+        if name == "team-group":
+            # v0.46.0 (B-066) — one line, a group's name.
+            if len(values) == 1 and not decl.group and valid_group_name(values[0]):
+                decl.group = "" if values[0] == GROUP else values[0]
+            else:
+                decl.unread_lines.append(raw)
+            continue
         unknown = [v for v in values if v not in ATTRIBUTES]
         if unknown:
             decl.unread_lines.append(raw)
@@ -194,6 +208,14 @@ def valid_address(text: str) -> bool:
     return bool(_EMAIL_RE.match(text)) and not any(c in text for c in " ,\r\n\t")
 
 
+def valid_group_name(text: str) -> bool:
+    """v0.46.0 (B-066) — a group name groupadd takes everywhere: lowercase
+    letters, digits, ``_`` and ``-``, not starting with a digit or ``-``, 32
+    at most."""
+    import re
+    return re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", text) is not None
+
+
 def valid_time(text: str) -> bool:
     """HH:MM, 00:00 to 23:59."""
     hh, sep, mm = text.partition(":")
@@ -207,6 +229,8 @@ def render(decl: Declaration) -> str:
         lines.append(f"mail-when: {decl.mail_when}\n")
     if decl.mail_at:
         lines.append(f"mail-at: {decl.mail_at}\n")
+    if decl.group:
+        lines.append(f"team-group: {decl.group}\n")
     width = max([len(a) for a in decl.members] + [6])
     for account in sorted(decl.members):
         attrs = ", ".join(a for a in ATTRIBUTES if a in decl.members[account])
@@ -299,6 +323,24 @@ def uid_range() -> "tuple[int, int]":
             if parts[0] == "UID_MIN":
                 lo = int(parts[1])
             elif parts[0] == "UID_MAX":
+                hi = int(parts[1])
+    return lo, hi
+
+
+def gid_range() -> "tuple[int, int]":
+    """v0.46.0 (B-066) — GID_MIN and GID_MAX of /etc/login.defs; the usual
+    1000–60000 otherwise (busybox's addgroup starts at 1000 too)."""
+    lo, hi = _DEFAULT_UID_RANGE
+    try:
+        text = _LOGIN_DEFS.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return lo, hi
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            if parts[0] == "GID_MIN":
+                lo = int(parts[1])
+            elif parts[0] == "GID_MAX":
                 hi = int(parts[1])
     return lo, hi
 
@@ -581,9 +623,22 @@ def create_account(name: str) -> str:
     return with_privilege(f"sudo useradd -m {name}")
 
 
-def find_group(_grp=None, _pwd=None):
-    """``(group, owners)``: the Linux group named GROUP, or None, and the
-    accounts whose primary group it is.
+def group_name(decl: "Declaration | None" = None) -> str:
+    """v0.46.0 (B-066) — the team's group's name: the declaration's
+    ``team-group`` line; GROUP without one, without a declaration, or with
+    one that cannot be read."""
+    if decl is None:
+        try:
+            decl = load()
+        except TeamError:
+            return GROUP
+    return (decl.group if decl is not None else "") or GROUP
+
+
+def find_group(_grp=None, _pwd=None, name: "str | None" = None):
+    """``(group, owners)``: the Linux group named *name* — the team's,
+    :func:`group_name`, when left out — or None, and the accounts whose
+    primary group it is.
 
     v0.45.1 (B-061) — every use of the group asks here: an account's primary
     group is its own, never the team's, declared or not. Where accounts get a
@@ -595,15 +650,16 @@ def find_group(_grp=None, _pwd=None):
     import grp as _real_grp
     import pwd as _real_pwd
     _pwd = _pwd or _real_pwd
+    name = name or group_name()
     try:
-        group = (_grp or _real_grp).getgrnam(GROUP)
+        group = (_grp or _real_grp).getgrnam(name)
     except KeyError:
         return None, []
     owners = {pw.pw_name for pw in _pwd.getpwall() if pw.pw_gid == group.gr_gid}
     try:
         # asked by name too: a directory service may not list its accounts
-        if _pwd.getpwnam(GROUP).pw_gid == group.gr_gid:
-            owners.add(GROUP)
+        if _pwd.getpwnam(name).pw_gid == group.gr_gid:
+            owners.add(name)
     except KeyError:
         pass
     return group, sorted(owners)
@@ -621,7 +677,7 @@ def group_gap(decl: Declaration, _grp=None, _pwd=None) -> dict:
     With ``personal`` — the accounts whose primary group it is — the group is
     theirs: ``added`` are the other declared accounts it holds."""
     declared = {*masters(decl), *decl.members} - {""}
-    group, owners = find_group(_grp, _pwd)
+    group, owners = find_group(_grp, _pwd, name=group_name(decl))
     if group is None:
         return {"exists": False, "missing": sorted(declared), "extra": []}
     supplementary = set(group.gr_mem)
@@ -632,31 +688,162 @@ def group_gap(decl: Declaration, _grp=None, _pwd=None) -> dict:
             "extra": sorted(supplementary - declared)}
 
 
-def group_lines(decl: Declaration, t, gap: "dict | None" = None) -> "list[str]":
-    """What is said of the gap, each command on its own line — said, proposed,
-    never run (decided with the user, 26 November 2026: accounts and groups
-    are the administrator's)."""
-    from bob._privilege import with_privilege
+# ---------------------------------------------------------------------------
+# v0.46.0 (B-060) — the group's commands as data, run from the screens
+# ---------------------------------------------------------------------------
+
+#: A name a group command carries: an account's or a group's as the shadow
+#: tools and busybox's take them — never one a tool could read as an option.
+_PLAIN_NAME = r"[A-Za-z_][A-Za-z0-9_.-]{0,31}\$?"
+
+#: Each verb: the shadow tool, its words, and busybox's where the host has
+#: only busybox's (B-062, measured on Alpine 3.24 and 3.22).
+_GROUP_FORMS = {
+    "create": ("groupadd", lambda g, a: ["groupadd", g], lambda g, a: ["addgroup", g]),
+    "add": ("usermod", lambda g, a: ["usermod", "-aG", g, a], lambda g, a: ["addgroup", a, g]),
+    "remove": ("gpasswd", lambda g, a: ["gpasswd", "-d", a, g], lambda g, a: ["delgroup", a, g]),
+}
+
+
+@dataclass(frozen=True)
+class GroupCommand:
+    """v0.46.0 (B-060, decided with the user, 4 December 2026) — one command
+    of the group's gap, as data: the line said and the words run both come
+    from :meth:`argv`, never from a text. ``create`` the group, ``add`` an
+    account to it, ``remove`` one from it."""
+
+    verb: str
+    group: str
+    account: str = ""
+
+    def argv(self) -> "list[str]":
+        """The words run, without sudo or doas: busybox's where the host has
+        only those (bob/_privilege.py)."""
+        from bob._privilege import busybox_only
+        tool, shadow, busybox = _GROUP_FORMS[self.verb]
+        return (busybox if tool in busybox_only() else shadow)(self.group, self.account)
+
+    def said(self) -> str:
+        """The line said under the gap: through the host's sudo or doas."""
+        from bob._privilege import privilege_prefix
+        return " ".join([privilege_prefix(), *self.argv()])
+
+    def cuts_access(self) -> bool:
+        """Taking an account out cuts its access to the shared reports and
+        journals: asked apart (``gpasswd -d`` is in fixes._LOCKOUT_COMMANDS)."""
+        return self.verb == "remove"
+
+    def runnable(self) -> bool:
+        """Its names are plain: none a tool could take for an option."""
+        import re
+        names = (self.group,) if self.verb == "create" else (self.group, self.account)
+        return all(re.fullmatch(_PLAIN_NAME, n) for n in names)
+
+    @classmethod
+    def from_argv(cls, argv) -> "GroupCommand | None":
+        """The command *argv* is — one of these forms, plain names — or None:
+        what root accepts to write to the team journal."""
+        if not isinstance(argv, list) or not all(isinstance(w, str) for w in argv):
+            return None
+        for verb, (_tool, *forms) in _GROUP_FORMS.items():
+            for form in forms:
+                pattern = form("\0group", "\0account")
+                if len(pattern) != len(argv):
+                    continue
+                if any(p != w for p, w in zip(pattern, argv, strict=True) if not p.startswith("\0")):
+                    continue
+                names = {p[1:]: w for p, w in zip(pattern, argv, strict=True) if p.startswith("\0")}
+                command = cls(verb, names["group"], names.get("account", ""))
+                if command.runnable():
+                    return command
+        return None
+
+
+def group_commands(decl: Declaration, gap: "dict | None" = None) -> "list[GroupCommand]":
+    """v0.46.0 (B-060) — the commands that close the gap, in the order they
+    are said: :func:`group_lines` says these, the screens run these."""
     gap = gap if gap is not None else group_gap(decl)
+    name = group_name(decl)
+    if gap.get("personal"):
+        return [GroupCommand("remove", name, a) for a in gap["added"]]
+    commands = [] if gap["exists"] else [GroupCommand("create", name)]
+    commands += [GroupCommand("add", name, a) for a in gap["missing"]]
+    return commands + [GroupCommand("remove", name, a) for a in gap["extra"]]
+
+
+def run_prefix() -> "list[str] | None":
+    """v0.46.0 (B-060) — the words before a group command this session runs:
+    none as root (no account behind it: a split's child is the account),
+    the person's own sudo or doas otherwise — it asks the password its rules
+    require, BOB reads none — and None when the host has neither."""
+    import shutil
+    from bob._privilege import privilege_prefix
+    if os.geteuid() == 0:
+        return []
+    prefix = privilege_prefix()
+    return [prefix] if shutil.which(prefix) else None
+
+
+def group_effect(command: GroupCommand) -> bool:
+    """Whether the group now reads as *command* asked (through NSS, as every
+    use of the group reads it): a code 0 proves nothing."""
+    import grp
+    try:
+        group = grp.getgrnam(command.group)
+    except KeyError:
+        return False
+    if command.verb == "create":
+        return True
+    if command.verb == "add":
+        return command.account in group.gr_mem
+    return command.account not in group.gr_mem
+
+
+def group_ran(command: "list[str]", code: int, *, t, say=None) -> bool:
+    """Served (a dialog), v0.46.0 (B-060) — a group command a screen ran
+    through the person's own sudo or doas, written to the team journal.
+    What root writes: the command, recognised as one BOB proposes, and its
+    exit code, as the screen sent them; whether the group now reads as asked,
+    measured by root itself; the account it concerns, as for every team
+    event (who acts, the journal writes itself). No digest:
+    the declaration did not change, and the journal's last digest is the one
+    a declaration altered outside BOB is told by. Returns that measure."""
+    cmd = GroupCommand.from_argv(list(command))
+    if cmd is None or type(code) is not int:
+        raise ValueError("not a group command BOB proposes")
+    done = group_effect(cmd)
+    _record(t, "team", say=say, op="group_run", account=cmd.account, attributes=[],
+            value=" ".join(cmd.argv()), rc=code, effect="done" if done else "not_done")
+    return done
+
+
+def group_lines(decl: Declaration, t, gap: "dict | None" = None) -> "list[str]":
+    """What is said of the gap, each command on its own line. v0.46.0
+    (B-060, decided with the user, 4 December 2026): the command line says
+    them; --manage-team runs them (x), after a confirmation. Each line is a
+    command of :func:`group_commands`, the very ones run."""
+    gap = gap if gap is not None else group_gap(decl)
+    name = group_name(decl)            # v0.46.0 (B-066)
+    said = {(c.verb, c.account): "    " + c.said() for c in group_commands(decl, gap)}
     lines: "list[str]" = []
     if gap.get("personal"):
         # v0.45.1 (B-061) — nothing is proposed that would open these accounts'
         # files; 0.45.0 proposed adding the members: the way back is said.
-        lines.append(t("team.group.personal", group=GROUP, owners=", ".join(gap["personal"])))
+        lines.append(t("team.group.personal", group=name, owners=", ".join(gap["personal"])))
         if gap["added"]:
-            lines.append(t("team.group.personal_added", group=GROUP, accounts=", ".join(gap["added"])))
-            lines += ["    " + with_privilege(f"sudo gpasswd -d {a} {GROUP}") for a in gap["added"]]
+            lines.append(t("team.group.personal_added", group=name, accounts=", ".join(gap["added"])))
+            lines += [said[("remove", a)] for a in gap["added"]]
         return lines
     if not gap["exists"]:
-        lines += [t("team.group.absent", group=GROUP), "    " + with_privilege(f"sudo groupadd {GROUP}")]
+        lines += [t("team.group.absent", group=name), said[("create", "")]]
     if gap["missing"]:
-        lines.append(t("team.group.missing", group=GROUP, accounts=", ".join(gap["missing"])))
-        lines += ["    " + with_privilege(f"sudo usermod -aG {GROUP} {a}") for a in gap["missing"]]
+        lines.append(t("team.group.missing", group=name, accounts=", ".join(gap["missing"])))
+        lines += [said[("add", a)] for a in gap["missing"]]
     if gap["extra"]:
-        lines.append(t("team.group.extra", group=GROUP, accounts=", ".join(gap["extra"])))
-        lines += ["    " + with_privilege(f"sudo gpasswd -d {a} {GROUP}") for a in gap["extra"]]
+        lines.append(t("team.group.extra", group=name, accounts=", ".join(gap["extra"])))
+        lines += [said[("remove", a)] for a in gap["extra"]]
     if not lines:
-        lines.append(t("team.group.ok", group=GROUP))
+        lines.append(t("team.group.ok", group=name))
     return lines
 
 
@@ -715,7 +902,7 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
     Returns what to print; raises TeamError when nothing was done."""
     op, rest = (args[0], args[1:]) if args else ("", [])
     if op not in ("init", "grant", "revoke", "remove", "handover", "master",
-                  "mail", "mail-when", "mail-at", "mail-summary"):
+                  "mail", "mail-when", "mail-at", "mail-summary", "group"):
         raise TeamError("usage")
     if os.geteuid() != _CONF_UID:
         raise TeamError("needs_root")
@@ -743,6 +930,8 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
         return _masters_command(decl, op, rest, t, say=say)
     if op in ("mail", "mail-when", "mail-at"):
         return _mail_command(decl, op, rest, t, say=say)
+    if op == "group":
+        return _group_command(decl, rest, t, say=say)
     if not rest:
         raise TeamError("usage")
     account = rest[0]
@@ -888,6 +1077,59 @@ def _mail_command(decl: Declaration, op: str, rest: "list[str]", t, *, say=None)
             "mail-when": t("team.done.mail_when", when=t(f"team.mail_when.{mail_when(decl)}")),
             "mail-at": t("team.done.mail_at", at=mail_at(decl))}[op]
     return [done] + team_mail.schedule(decl, t)
+
+
+def _group_command(decl: Declaration, rest: "list[str]", t, *, say=None) -> "list[str]":
+    """``--team group NAME`` (v0.46.0, B-066, decided with the user on
+    4 December 2026): the team's group under another name, for a host where
+    ``bob`` is taken — an account's own group (B-061). A master's alone,
+    written to the team journal. The group must exist (the reports are given
+    to it at once; the command that creates it is said), be no account's
+    primary group, and no system group — outside GID_MIN–GID_MAX of
+    /etc/login.defs — since BOB proposes adding every member to it. The
+    reports' folder and the reports that carry the old group follow now, the
+    journals at their next write; the old group is left to the
+    administrator."""
+    if len(rest) != 1:
+        raise TeamError("usage")
+    new = rest[0].strip()
+    if not valid_group_name(new):
+        raise TeamError("bad_group", group=new)
+    if new in ATTRIBUTES:
+        # v0.46.0 (external review) — "team-group: note" could be a member's
+        # line written before 0.46.0: a group never takes an attribute's name.
+        raise TeamError("group_attribute", group=new)
+    old = group_name(decl)
+    if new == old:
+        raise TeamError("group_same", group=new)
+    group, owners = find_group(name=new)
+    if group is None:
+        raise TeamError("group_absent", group=new, cmd=GroupCommand("create", new).said())
+    if owners:
+        raise TeamError("group_personal", group=new, owners=", ".join(owners))
+    lo, hi = gid_range()
+    if not lo <= group.gr_gid <= hi:
+        raise TeamError("group_system", group=new, gid=group.gr_gid, lo=lo, hi=hi)
+    actor = _as_master(decl, "team_group", t, say=say)
+    previous, _owners = find_group(name=old)        # the team's, or an account's own (B-061)
+    decl.group = "" if new == GROUP else new
+    new_digest = write(decl)
+    _record(t, "team", say=say, op="group", account=actor, attributes=[], value=f"{old} → {new}",
+            digest=new_digest, mail_digest=decl.mail_digest)
+    lines = [t("team.done.group", group=new, old=old)]
+    from bob import shared_reports
+    try:
+        shared_reports.ensure()
+        moved, left = (shared_reports.regroup(previous.gr_gid, group.gr_gid)
+                       if previous is not None and previous.gr_gid != group.gr_gid else (0, []))
+    except OSError as exc:
+        lines.append(t("team.group_not_moved", reason=exc.strerror or type(exc).__name__))
+    else:
+        if moved:
+            lines.append(t("team.group_moved", group=new, old=old, count=moved))
+        if left:
+            lines.append(t("team.group_left", count=len(left), names=", ".join(left)))
+    return lines + group_lines(decl, t)
 
 
 def _sync_notepad(decl: Declaration, t, say=None) -> "str | None":

@@ -517,7 +517,12 @@ qu'une réparation sait réparer. Touches : `Entrée` lit (sans root), `e` modif
 `p` règle qui peut lire ou écrire le bloc-notes d'un membre (Espace : aucun
 accès → lecture → lecture et écriture ; Entrée applique). L'édition et les
 droits passent par `sudo` — chacun est écrit au journal d'équipe, jamais le
-texte — et l'éditeur tourne sous votre compte, jamais en root. Rien ici n'est
+texte — et l'éditeur tourne sous votre compte, jamais en root. Depuis la
+v0.46.0, l'écran lui-même tourne sous votre compte, et root vérifie le périmètre
+de l'équipe là où il agit : la création des blocs-notes, les droits d'un membre
+— demandés une fois, quand `Entrée` les applique (avant : à l'ouverture de
+l'écran) — et une réparation, que la 0.45.1 ne vérifiait pas. Le propriétaire
+d'un bloc-notes et le maître ne sont pas interrogés. Rien ici n'est
 secret : root lit tous les blocs-notes.
 
 | Attribut | Couvre |
@@ -528,7 +533,7 @@ secret : root lit tous les blocs-notes.
 | `note-autres` | modifier ou retirer les notes d'un autre compte ; purger des notes |
 | `purge` | supprimer des rapports (`--manage-logs`), `--reset-baseline` |
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
-| `equipe` | `--team grant`, `revoke`, `remove`, ce qui est enregistré (`--journals`) |
+| `equipe` | `--team grant`, `revoke`, `remove`, ce qui est enregistré (`--journals`) ; la création des blocs-notes, les droits sur le bloc-notes d'un membre et sa réparation (pas demandé à son propriétaire) |
 | `archives` | supprimer les plus anciennes archives des journaux (0.45.0) |
 
 Le maître a tous les attributs. Lire (`--help`, `--explain`, `--history`,
@@ -540,7 +545,10 @@ Le compte que BOB nomme est celui que donne le login uid du noyau — la session
 qui a lancé `sudo`, pas root. Une connexion directe en root est un compte comme
 un autre : non déclaré, toutes ses actions sont hors périmètre. Sans session
 (cron, service), l'action n'est **pas attribuée** : faite, et inscrite comme
-telle.
+telle. Sur un hôte sans PAM — mesuré sur Alpine 3.24 —, le noyau ne pose jamais
+de login uid : toute action en root est non attribuée, même tapée dans une
+session, et `bob --team init` ne peut pas nommer de maître. BOB n'y a pas
+l'identité de la session ; rien n'est perdu du journal.
 
 ### Hors du périmètre déclaré
 
@@ -628,10 +636,30 @@ courriels. Le menu texte propose le même carnet.
 
 Un seul groupe Linux, `bob` : la déclaration est comparée à ses vrais membres,
 et l'écart est dit avec les commandes qui le comblent (`groupadd bob`, `usermod
--aG bob <compte>`, `gpasswd -d <compte> bob`) — dites, jamais lancées. Les
+-aG bob <compte>`, `gpasswd -d <compte> bob`) — dites par `--team`, lancées
+depuis `--manage-team` depuis la 0.46.0 (ci-dessous). Les
 périmètres restent dans `/etc/bob/team.conf`. Sur un hôte qui n'a que les outils
 de busybox (Alpine sans le paquet `shadow`), les commandes affichées sont celles
 de busybox : `addgroup bob`, `addgroup <compte> bob`, `delgroup <compte> bob`.
+
+**Lancées depuis l'écran (0.46.0)** : sur l'écran de l'équipe de
+`--manage-team`, et sur la page qui dit ce qu'a fait un changement de groupe,
+`x` montre les commandes telles qu'elles partiront — par votre propre sudo ou
+doas (il demande le mot de passe que ses règles exigent ; BOB n'en lit aucun),
+directement en root quand aucun compte n'est derrière la session — puis demande
+une fois pour toutes, et une fois de plus pour chacune qui retire un compte
+(elle coupe l'accès de ce compte aux rapports et journaux partagés). Elles
+partent l'une après l'autre dans le terminal — BOB en pause, une ligne d'abord
+qui nomme la commande et dit que sudo ou doas y demande un mot de passe s'il en
+faut un —, la première qui échoue arrêtant
+les suivantes ; le groupe est ensuite relu (un code 0 ne prouve rien), et un
+compte ajouté le prend à sa prochaine connexion. Sous `sudo bob`, chaque
+commande et son code, tels que l'écran les rapporte (root ne lance rien ici et
+ne voit rien partir), et si le groupe se lit comme demandé, relu par root
+lui-même, vont au journal d'équipe ; lancé sans root, l'écran dit qu'elles n'y sont pas
+inscrites (le journal est à root). La ligne de commande se contente toujours de
+les dire, et la création d'un compte reste dite (`useradd` : son mot de passe
+n'est pas décidé).
 
 **Le groupe d'un compte (0.45.1)** : si `bob` est le groupe principal d'un compte,
 quel que soit son nom et qu'il soit déclaré ou non, c'est le groupe de ce compte,
@@ -645,8 +673,8 @@ root avec la 0.45.1 reprend les deux dossiers à ce groupe, garde leur contenu e
 le dit : `/var/lib/bob/reports` passe à root seul (`0700`), et `/var/log/bob`
 revient à root:adm (au groupe de root s'il n'y a pas d'`adm`), que les membres
 d'`adm` lisent, comme sans équipe. BOB ne peut pas dire ce qui a été lu ou
-modifié avant. Un tel hôte n'a pas de rapports partagés, et le groupe de
-l'équipe ne peut pas encore porter un autre nom. Comme sans équipe, le premier
+modifié avant. Un tel hôte n'a pas de rapports partagés tant qu'un maître
+n'a pas donné un autre nom au groupe de l'équipe (0.46.0, ci-dessous). Comme sans équipe, le premier
 `-d` dans un terminal demande où les ranger, sauf si un dossier a déjà été
 choisi. Un compte qu'un service d'annuaire ne liste pas n'est vu que s'il se
 nomme `bob`.
@@ -660,6 +688,35 @@ Avec une équipe déclarée et le groupe présent :
 - les journaux (`/var/log/bob`) passent de root:adm à root:bob : les membres
   d'`adm` hors de `bob` ne les lisent plus. Un journal existant suit à sa
   prochaine écriture.
+
+**Un autre nom pour le groupe (0.46.0)** : là où `bob` est pris — le groupe d'un
+compte — un maître en nomme un autre, que la déclaration garde sous la forme
+d'une ligne `team-group:` :
+
+```bash
+sudo groupadd bobteam                   # ou x sur la page du refus (0.46.0)
+sudo bob --team group bobteam           # ou --manage-team, cinquième choix
+```
+
+À l'écran, ce que le changement a fait — ou pourquoi il a été refusé, avec la
+commande qui crée le groupe — s'affiche sur une page à lui, jusqu'à Esc.
+
+Root refuse un nom qui n'est pas un nom de groupe, un groupe qui n'existe pas
+(la commande qui le crée est dite), le groupe principal d'un compte, et un
+groupe système — un gid hors de `GID_MIN`–`GID_MAX` de `/etc/login.defs`
+(1000–60000 sans lui) — puisque BOB propose d'ajouter chaque membre au groupe
+de l'équipe. Le changement est l'affaire d'un maître seul et s'inscrit au
+journal d'équipe. Aussitôt, le dossier des rapports est rendu au nouveau groupe,
+ainsi que les rapports qui portaient l'ancien : chacun ouvert sans suivre de
+lien, et seulement un fichier ordinaire à un seul lien — un lien ou un lien dur
+qu'un membre y a laissé est nommé, jamais suivi. Les journaux suivent à leur
+prochaine écriture : d'ici là, l'ancien groupe les lit encore. L'ancien
+groupe est laissé à l'administrateur. Un groupe ne prend jamais le nom d'un
+attribut de périmètre (`note`, `audit`…) : `team-group: note` pourrait être un
+membre nommé `team-group` déclaré avant la 0.46.0, et une telle ligne est dite
+non lue. Un groupe
+`bob` qui sert déjà une équipe continue de la servir, quel que soit son gid :
+le refus des groupes système s'applique au choix d'un nom.
 
 ### Les journaux : ce qui a été fait, quel que soit l'auteur
 
@@ -789,7 +846,7 @@ Ce que le journal enregistre et comment une falsification se voit, avec une
 démonstration mesurée sur un vrai hôte : [FIX_JOURNAL_FR.md](FIX_JOURNAL_FR.md).
 La même chose en texte, avec le verdict en code de sortie : `bob --fix-journal`.
 
-Les rapports d'audit s'ouvrent sur un **sélecteur de dossiers** (`Échap` revient aux deux choix) : le répertoire de rapports courant et chaque répertoire antérieur que BOB suit encore, chacun avec ce qu'il contient. `Entrée` parcourt un dossier, `c` change (ou ajoute) le répertoire où vont les nouveaux rapports, `d` oublie un dossier suivi (ses fichiers sont conservés). Dans un dossier, la liste montre chaque rapport avec sa date, sa taille et son score, sous un graphique d'historique des scores.
+Les rapports d'audit s'ouvrent sur un **sélecteur de dossiers** (`Échap` revient aux deux choix) : le répertoire de rapports courant et chaque répertoire antérieur que BOB suit encore, chacun avec ce qu'il contient. `Entrée` parcourt un dossier, `c` change (ou ajoute) le répertoire où vont les nouveaux rapports, `d` oublie un dossier suivi (ses fichiers sont conservés). Un dossier suivi que le compte n'atteint pas est dit *illisible pour* ce compte (v0.46.0 : l'écran tourne sous le compte derrière sudo ou doas ; avant, root le listait), jamais sauté ni dit absent. Dans un dossier, la liste montre chaque rapport avec sa date, sa taille et son score, sous un graphique d'historique des scores.
 
 **Le socle commun** — depuis la v0.16.3, tous les écrans curses de BOB
 acceptent la même navigation, et un **bandeau orange** en bas d'écran énumère
@@ -837,9 +894,13 @@ plus haut. Sur une première page, `Échap` ouvre `bob --bob-tui`, le menu de to
 les assistants (v0.44.0) ; dans ce menu, `q` quitte BOB
 et `Échap` ne fait rien. Lancé sans root, le menu dit sur un écran à part que
 `--manage-logs` et `--manage-cron` le demandent ; là, `r` (v0.45.0) relance tout le
-menu en root sur cet assistant — `sudo bob --bob-tui=logs`, ou doas, écrit en
-entier sur cet écran ; sudo demande le mot de passe, BOB ne le voit jamais — et
-quitter ce menu ferme aussi le premier.
+menu par sudo sur cet assistant — `sudo bob --bob-tui=logs`, ou doas, écrit en
+entier sur cet écran ; sudo demande le mot de passe, BOB ne le voit jamais ;
+depuis la v0.46.0, ce menu tourne sous votre compte, root servant ce qu'il
+écrit — et quitter ce menu ferme aussi le premier. Depuis la v0.46.0,
+`--manage-team` et `--manage-config` ouverts sans root proposent le même `r` sur
+leurs propres écrans (pas là où `r` restaure une copie), ouvert sur eux-mêmes,
+et un changement refusé faute de root le dit.
 
 **`l` bascule la langue de l'interface**, sur les premières pages uniquement.
 Cette touche existe parce que ces assistants tournent sous `sudo`, qui
@@ -936,7 +997,9 @@ enregistrées avec leur décalage par rapport à UTC et affichées dans l'heure
 locale de celui qui lit.
 
 **Qui peut l'écrire.** Les notes s'écrivent avec BOB lancé en root
-(`sudo bob --manage-logs`) : le journal appartient à root, en `0640`, dans le
+(`sudo bob --manage-logs` ; depuis la v0.46.0, l'écran tourne sous votre compte
+et demande chaque note à root, qui vérifie que le rapport est un rapport BOB
+d'un dossier déclaré et lit lui-même à qui sont les notes) : le journal appartient à root, en `0640`, dans le
 groupe du rapport — le propriétaire du rapport peut le lire, seul root peut en
 modifier le contenu. Quand il appartenait au propriétaire du rapport, comme
 d'abord conçu, ce compte l'a réécrit sans root et BOB l'a relu comme intact

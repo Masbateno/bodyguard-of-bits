@@ -4,7 +4,7 @@
 
 Ce qui est prévu ou en attente, trié par gravité. Chaque ligne est un point du backlog du mainteneur ; son identifiant ne change jamais (les numéros absents sont des points déjà traités : voir le [journal des modifications](CHANGELOG_FR.md)). **Prévu** donne la version visée, ou `pending` quand aucune n'est fixée.
 
-Dernière mise à jour : 3 décembre 2026.
+Dernière mise à jour : 4 décembre 2026.
 
 ## Gravité
 
@@ -26,13 +26,16 @@ Dernière mise à jour : 3 décembre 2026.
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
 | 🟢 ÉVOLUTION | B-046 | Fichiers sans empreinte enregistrée : fait pour Debian en 0.43.0 et pour rpm en 0.45.0 ; reste une mesure sur une vraie openSUSE Leap 16.0. | 0.46.0 |
-| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | 0.46.0 |
-| 🟢 ÉVOLUTION | B-060 | Pouvoir lancer depuis BOB toute commande qu'il propose, toujours après confirmation ; ne pas le permettre est l'exception, avec sa raison. | 0.46.0 |
 | 🟢 ÉVOLUTION | B-065 | Avec --fix --apply -y, dire explicitement le risque pris en se passant de la confirmation que BOB demande sinon ; l'option reste. | 0.46.0 |
 | 🟢 ÉVOLUTION | B-066 | Permettre un autre nom que bob pour le groupe de l'équipe, pour un hôte où ce nom est déjà pris par un compte. | 0.46.0 |
-| 🟢 ÉVOLUTION | B-063 | Une sixième entrée dans --bob-tui pour lancer les audits de façon interactive, et y appliquer les correctifs après confirmation. | 0.47.0 |
-| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.48.0 |
-| 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.48.0 |
+| 🟢 ÉVOLUTION | B-069 | Dans l'entrée ssh de --manage-config, un tableau des clés : les créer (Ed25519, RSA…) avec un commentaire, voir chacune en détail (usage, date et auteur quand BOB l'a créée), les gérer. | 0.47.0 |
+| 🟢 ÉVOLUTION | B-070 | Pour chaque directive de sshd et de ssh : à quoi elle sert, son intérêt, ses dangers et sa valeur par défaut, à côté de la valeur que l'hôte applique vraiment. | 0.48.0 |
+| 🟢 ÉVOLUTION | B-071 | Dans la vue d'un fichier de --manage-config, une touche de modification assistée : un formulaire prérempli de ce que BOB a mesuré génère le fichier depuis les réponses de l'utilisateur (SSH d'abord, les autres outils ensuite). | 0.48.0 |
+| 🟢 ÉVOLUTION | B-060 | Pouvoir lancer depuis BOB toute commande qu'il propose, toujours après confirmation ; ne pas le permettre est l'exception, avec sa raison. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-063 | Une sixième entrée dans --bob-tui pour lancer les audits de façon interactive, et y appliquer les correctifs après confirmation. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.50.0 |
+| 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.50.0 |
+| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | pending |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.

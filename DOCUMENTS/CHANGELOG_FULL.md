@@ -6,6 +6,289 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.46.0] — 2026-12-04
+
+**Minor — the screens run as the calling account; root writes only what it checks.**
+
+What changes for which host:
+
+- **BOB's screens are run through `sudo` or `doas`** (`--team`, `--manage-team`,
+  `--journals`, `--team-journal`, `--install-cron`, `--manage-cron`,
+  `--manage-logs`, `--manage-config`, `--bob-tui`): they run as the account behind
+  sudo or doas, and root writes only what it checks (section 1). What you see
+  stays the same, except for the few points of section 3.
+- **A team is declared**: three gaps of earlier versions are closed (section 2).
+- **Reports are capped** (`--log-max-size`) and audits are run through sudo: a
+  report the ceiling deletes is written to the journal again (section 2).
+- **`--fix --apply -y` is used** (a script, a cron job): it says what it gives up
+  before the first command, and the journal of fixes records each command as
+  run without confirmation (section 4).
+- **`bob` is an account's own group** (0.45.1 said so, and shared nothing): a
+  master can now give the team's group another name (section 5).
+- **The team's group differs from the declaration**: `--manage-team` runs the
+  commands that close the gap after a confirmation (section 6).
+- **No account behind root** (a root login, a cron job): nothing splits, as before.
+
+### 1. The screens split as the audit does
+
+0.45.0 split `sudo bob`: root kept the collection and a few checked writes, and
+the audit ran as the account behind sudo or doas. The screens and the commands
+that write BOB's own root files still ran as root. In 0.46.0 they split the same
+way.
+
+- **What crosses.** The screen sends root an intention, never content that root
+  would write as is: a team command; a scheduled job's name, schedule, addresses
+  and audit options; an installed job by its key; a note on a report; a copy of a
+  configuration file by its name. Root finds what it acts on itself (the job, the
+  file in its own list, the copy), builds paths, scripts and the log folder
+  itself, asks the team's perimeter itself, and reads who acts from the kernel's
+  login uid, as before — a host without PAM, such as Alpine, sets none, and
+  the action is then written not attributed.
+- **The one exception.** The text of a system file edited from
+  `--manage-config` goes up to root. Root takes it only for an edit it began
+  itself, once; checks it as before (`bash -n`, `sshd -t`, `testparm -s`, apt);
+  checks that the file did not change meanwhile (a change made in the instant
+  between that reading and the replacement is not seen, as before); keeps a
+  copy; then installs it.
+  The editor runs as the calling account, as it already did in 0.45.1.
+- **Questions.** A screen's question (the team's perimeter, a confirmation) is
+  asked by root and put to the person by the screen; without a screen, on
+  stderr. The answers are replayed to root, which writes nothing before the last
+  one.
+- **What the person does as themselves**, the screen does as them: their
+  reports, their address book, their own `~/.bashrc`, a test mail. The
+  perimeter for these is asked by the screen: getting round it gives nothing
+  the account cannot already do. Root writes the trace in its journal after
+  checking it (a file of its own list, digests, a copy's name, an address).
+- **A reload** (`systemctl reload` of the SSH service after editing
+  `sshd_config`) is run by
+  root only after a write of that file in the same session, once, with root's
+  own command; if it differs from the one shown, it is refused and said.
+- **The scheduled jobs**, which have no perimeter of their own, are served only
+  once root has asked their `config` perimeter: a member allowed only to audit
+  cannot have root write a job by driving their own audit's child.
+- **Still run as root**: `--install-completion`, `--log-max-size` and
+  `--reset-baseline`; `--fix-journal`, which only reads.
+- **Measured** on a real Alpine 3.24 (doas), a real Linux Mint 22.3 (sudo,
+  Python 3.12) and a real Fedora 44 Server (sudo, SELinux enforcing), with a
+  throwaway account in no administration group, driving each screen from a real
+  terminal: editing `/etc/bash.bashrc` (`/etc/bashrc`, `/etc/bash/bashrc`) and
+  `~/.bashrc` in vi, adding and withdrawing a note, deleting a report, creating a
+  scheduled audit, switching screens with F3 and F4. During each screen, 0.45.1
+  ran one root process; 0.46.0 runs a root parent and a child under the
+  account's uid. The files, owners, modes, copies, journal events and screens
+  were the same as 0.45.1's (the number of journal events shown grows from one
+  run to the next). On Fedora the SELinux labels were the same too
+  (`etc_t` kept on `/etc/bashrc` after root's write, `var_lib_t` copies,
+  `var_log_t` journals, `user_home_t` notes and `~/.bashrc`,
+  `system_cron_spool_t` cron file, `bin_t` script), with no denial logged.
+- **Found on the real Mint, fixed before release**: once a scheduled audit was
+  written, the screen fell back to its plain menu. The screen checked by itself
+  whether `/usr/local/bin/bob` exists; there it is a link into a home the
+  account cannot enter, and Python 3.12 raises on that (3.14, measured on the
+  Fedora, answers that it does not exist).
+  Root answers now, as in 0.45.1, from the same path and `PATH` as the script
+  it writes.
+
+### 2. Defects of earlier versions, fixed
+
+- **The menu opened the scheduled audits without their perimeter** (0.44.0 to
+  0.45.1). F2–F6 and `--bob-tui` opened `--manage-cron` and the new-job wizard
+  without asking the `config` perimeter that `sudo bob --manage-cron` asks.
+  Root now asks it once, the first time.
+- **A notepad repair was not checked against the perimeter** (0.45.0, 0.45.1).
+  It gives back their rights to the readers a `chmod` cut off. It is now behind
+  the same perimeter as the rights (`equipe`), not asked of the notepad's owner
+  nor the master.
+- **A report deleted by the ceiling during an audit lost its journal line**
+  (0.45.0, 0.45.1). With the reports capped and the audit run through sudo or
+  doas, the
+  audit's child deleted the oldest report and could not write the trace:
+  "Could not be written to the journal (admin.journal): only root writes it".
+  Measured in a container with 0.45.1's sources. Root writes it now, once the
+  file is gone.
+- **A changed documentation file went unsaid on rpm hosts** (since 0.23.0).
+  `rpm -Va` marks documentation, licence and readme files; BOB left them out
+  with the configuration files, without saying so, while `debsums` lists them.
+  Measured on a real openSUSE Leap 16.0: a modified `TODO` of smartmontools,
+  seen by `rpm -V`, appeared nowhere. Such a file is now listed like any other
+  (INFO, no points); configuration and ghost files stay out.
+- **"sudo asks for your password"** (before `--fix --apply`, and on the screen
+  that relaunches with root) is not true everywhere: openSUSE's sudo asks an
+  account outside `wheel` for root's password (measured on Leap 16.0). Both
+  texts now say sudo asks for the password its rules require — yours, or
+  root's on some systems such as openSUSE.
+
+### 3. What you see change
+
+- **Notepad rights**: the perimeter is asked once, when `Enter` applies them
+  (before: when the rights screen opened).
+- **`--manage-logs`**: a tracked folder the account cannot reach is said
+  *unreadable by* that account, never left out nor called missing; before, root
+  listed it.
+- **The menu's `r`**, on the screen that says a wizard needs root: the sentence
+  names the tool the command runs ("through sudo", "through doas") instead of
+  "as root", the key reads "relaunch with root", and the help says that the
+  relaunched menu runs as you, root doing for it only what only root may.
+- **`r` in `--manage-team` and `--manage-config`** (reported: in
+  `--manage-team` opened without sudo, a master's address was refused — "needs
+  root: sudo bob --team …" — and no key offered root). Opened without root on a
+  host with sudo or doas, each wizard announces `r relaunch with root` on every
+  screen of its own that announces `h` and where `r` means nothing else (in
+  `--manage-config`, `r` keeps restoring a copy), and a refusal for want of
+  root ends on "r relaunches the menu through sudo". The menu's own command,
+  opened on that wizard (`sudo bob --bob-tui=team`, `=config`); leaving that
+  menu ends this one, a command that ends otherwise is said on the status line.
+  Not offered to root, nor on a confirmation, nor while a line is typed.
+  Measured on a real Linux Mint from an account with a password-asking sudo:
+  sudo asks on the terminal, the relaunched menu opens on the wizard, one `q`
+  ends both; a relaunch that fails is said and the wizard stays.
+- **`r` asks first** (B-060), on the menu's screen as in the two wizards: the
+  command written in full in the question, `y` runs it, any other key does not.
+  Until then `r` ran it at once, and the wizards had not even shown it.
+  Measured on the real Mint: the question with the command, `n` runs nothing.
+- **`--manage-config`**: three refusals can be said — a file root does not list,
+  a copy root does not keep, a reload command that changed.
+- Forty-seven locale keys added (`config_files.err.not_listed`, `no_copy`,
+  `reload_changed`, `manage_logs.dir_unreadable_by`; for section 4
+  `fixes.yes_lost`, `yes_risk`, `yes_avoid`, `yes_not_bypassed`,
+  `yes_not_bypassed_direct`, `fixlog.detail.unasked`, `fixlog.unasked_tag`; for
+  section 5 `team.err.bad_group`, `group_absent`, `group_personal`,
+  `group_system`, `group_attribute`, `group_same`, `team.done.group`, `team.group_moved`,
+  `group_left`, `group_not_moved`, `team.action.team_group`,
+  `team_tui.home_group`, `group_prompt`, `group_title`; for `r`
+  `switch.r_hint`; for section 6 `tui.keys.run`, `switch.confirm_relaunch`,
+  `team_tui.run_title`, `run_how`, `run_how_root`, `run_cuts`, `run_confirm`,
+  `run_confirm_cut`, `run_done`, `run_not_seen`, `run_failed`, `run_not_run`,
+  `run_next_login`, `run_created`, `run_now`, `switch.paused`, `paused_root`,
+  `team.journal.group_run`, `team.journal.group_effect.done`, `not_done`,
+  `unknown`), none removed, twelve reworded (`fixes.auto_mode_banner`, `help.opt.yes`, `fixes.sudo_once`,
+  `screen_help.needs_root.body`, `team.err.usage`,
+  `shared_reports.not_in_group`, `shared_reports.closed`,
+  `screen_help.team_home.body`, `screen_help.team.body`; for the menu's `r`
+  `screen_help.hub.body`, `switch.relaunch`, `tui.keys.root`).
+
+### 4. `--fix --apply -y` says what it gives up
+
+Until now `-y` printed one line, "AUTO-FIX MODE — N fix(es) will be applied
+automatically", and nothing in the journal of fixes told a command nobody
+confirmed from one answered `y`.
+
+- **Before the first command**, in place of that line: what is lost (no one
+  reads each command before it runs), the risk (a fix unsuited to the host is
+  applied unseen — the risk BOB avoids by asking before each command), how to
+  avoid it (`--fix --apply` without `-y`, or `--fix` alone to see everything
+  first), and what `-y` does not get round: the commands `--fix --apply` never
+  runs, the calling account's own sudo or doas, the team's perimeter, the
+  journal of fixes. Without an account behind root (a root login, a cron job),
+  the commands run directly and the sentence does not name sudo or doas.
+- **Nothing is asked**: a script that passes `-y` keeps running. With no fix to
+  apply, nothing is said, as before.
+- **In the journal of fixes**, each command `-y` launches carries the mark
+  *without confirmation (-y)*, in the list of a day, in an entry's detail and in
+  `bob --fix-journal`. The mark is part of the line, so of its chain and of the
+  digest its witness carries in the system log; with `sudo bob` split, root takes it only as a boolean. An entry of
+  an earlier version reads as before; a journal written by 0.46.0 read by
+  0.45.1 shows the same entries and the same verdict, without the mark
+  (measured).
+- `bob --help` reads "Apply every fix unasked: no one reads it first (needs
+  --fix --apply)".
+
+### 5. The team's group under another name
+
+0.45.1 stopped taking an account's own group for the team's: on a host where an
+account `bob` has its group `bob`, the team had no shared reports nor journals,
+and the group could not be named otherwise.
+
+- **`sudo bob --team group NAME`**, or the fifth choice of `--manage-team`. The
+  declaration keeps it as a `team-group:` line in `/etc/bob/team.conf`; without
+  it, the group is `bob`, as before. A master's alone, written to the team
+  journal (old and new name, in red like a change of the masters).
+- **Root refuses** a name that is not a group name; a group that does not
+  exist — the command that creates it is said, never run, and the group must
+  exist because the reports are given to it at once; an account's primary
+  group (0.45.1's rule); and a system group, a gid outside `GID_MIN`–`GID_MAX`
+  of `/etc/login.defs` (1000–60000 without it), since BOB proposes adding every
+  member to the team's group; and the name of a perimeter attribute (`note`,
+  `audit`…), since `team-group: note` could be a member named `team-group`
+  declared before 0.46.0. A `bob` group already serving a team keeps
+  serving it whatever its gid: the refusal applies when a name is chosen.
+- **At once**, the reports' folder is given to the new group (and reopened,
+  if 0.45.1 had closed it), and so are the reports in it that carried the old
+  group. The folder is `2770`, so a member may leave a link there: each entry
+  is opened without following a link, only a regular file with one link is
+  changed, and anything else of the old group is named — a name that could
+  drive a terminal is shown harmless. The journals follow at their next write:
+  until then, the old group still reads them.
+  The old group is left to the administrator.
+- **In `--manage-team`**, what the change did — or why it was refused, with
+  the command that creates the group on a line of its own — shows on a page of
+  its own until Esc: on the status line it was cut at the terminal's edge.
+- **Measured on a real Linux Mint** (sudo), with 0.45.0's state reproduced (the
+  folder and three reports to an account's group `bob`, plus a planted link to
+  a file of root's, a hard link, a FIFO and a name holding a terminal escape):
+  each refusal said; the change gave the folder and the three reports to the
+  new group, left the four others as they were and named them, the escape shown
+  harmless; root's file untouched; the team journal took the new group at its
+  next write, still append-only. The same through `--manage-team` by an
+  account behind sudo, the screens running as that account.
+- An account can no longer be declared under the name `team-group`. A 0.45.x
+  reading a declaration with this line takes it for a member named
+  `team-group` and says it does not understand it. A declaration that has such
+  a member with one attribute (`team-group: note`) is not read as naming the
+  group: the line is said not read.
+
+### 6. The team's group: its commands run from the screen
+
+Decided with the user: every command BOB proposes can be run from BOB, always
+after a confirmation; an exception is written with its reason. For 0.46.0, the
+screens only (the command line stays text, read by scripts and cron too) and
+the commands of the team's group; reads and `apt update` come later.
+
+- **`x`** on the team screen of `--manage-team`, and on the page that says what a
+  change of group did (there, after a refusal for a group that does not exist,
+  it creates that group), when the declaration and the group differ and the
+  host has sudo or doas (or root has no account behind it).
+- **First, the commands as they will run** on a page of their own — through
+  your sudo or doas, which asks the password its rules require; BOB reads
+  none — then `y` for all of them, and `y` again for each one that takes an
+  account out: it cuts that account's access to the shared reports and
+  journals. The words shown are the words run: both come from one list of
+  arguments, never from a text; no shell.
+- **They run one after the other** on the terminal, BOB's screen suspended — a
+  line first: "BOB paused — <command>: sudo asks here for the password its rules
+  require, if one is needed" (the password stays sudo's: BOB reads none). The
+  first that fails, or whose effect the group does not show, stops the rest.
+  The group is then read again (a code 0 proves nothing) and shown as it now
+  is, with the note that an account added takes it at its next login.
+- **Written to the team journal** under `sudo bob`: the command and its code
+  as the screen reports them (the line says so: root runs nothing for this and
+  sees nothing run), and whether the group reads as asked, read by root itself;
+  who acts, read by root. Root only writes, and refuses anything that
+  is not one of these commands with plain names. The declaration's digest is
+  not written with it, so a declaration altered outside BOB is still told.
+  Run without root, the screen says the commands were not written there.
+- **Not run**: creating an account (`useradd`) — its password is not decided —
+  and the commands of the command line (`--team` still says them).
+- **Measured on a real Linux Mint** with an account whose sudo asks a password.
+  Without root: `x` showed the four commands, sudo asked once on the terminal,
+  all four done and the group read again; "not written to the team journal (root
+  alone writes it)" said once. Under `sudo bob`: the screen's sudo asks again
+  (it runs in the terminal sudo opens for the screen, where the first password
+  does not count); a removal declined is listed "not run", then run once
+  confirmed; the team journal took each command with its code and root's reading
+  of the group, append-only, chain intact. The same in tmux: the screen comes
+  back clean.
+- **Measured on a real Alpine 3.24** (busybox, doas, no `groupadd`): `x`
+  showed `doas addgroup bob` and `doas addgroup ACCOUNT bob`, the "BOB paused"
+  line came before doas's prompt, doas asked once (`persist`), all four done and
+  the group read again; under `doas bob`, `doas delgroup ACCOUNT bob` was asked
+  apart, doas asked again, done, and the team journal took it.
+
+No scoring-formula change; no finding key added or removed; no JSON-schema or
+CSV-column change; exit codes unchanged. **Tests** 26696 → **27775**, mutations
+2778 → **2969**, all killed.
+
 ## [0.45.1] — 2026-11-30
 
 **Patch — the journals can be written again once a team has its group; an

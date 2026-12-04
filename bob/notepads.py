@@ -458,6 +458,46 @@ def repair(name: str, decl, t, record) -> str:
     return t("notepads.done.repair", notepad=label(name, t))
 
 
+# v0.46.0 (B-055 step 4, bloc A — decided with the user, 3 December 2026: root
+# checks the perimeter itself). What the screen asks root for: each action
+# behind the team's perimeter, checked where it is carried out. None: abandoned
+# or refused — said, and written to the team journal by the perimeter.
+
+def _within(action: str, t, ask, say, owner: "str | None" = None, decl=None) -> bool:
+    from bob import team
+    if owner is not None and team._actor() in (owner, decl.master):
+        return True                    # a notepad's owner, or the master: theirs to open
+    return team.gate("equipe", action, t, ask=ask, say=say)
+
+
+def setup_asked(decl, t, record, *, ask=None, say=None) -> "list[str] | None":
+    """:func:`setup` behind the perimeter, then its steps confirmed."""
+    if not _within("notepads_setup", t, ask, say):
+        return None
+    steps = plan(decl)
+    question = t("team_tui.notepads_confirm", count=len(steps)) + " " + " ; ".join(s.command for s in steps)
+    if ask is None or not ask(question):
+        return None
+    return setup(decl, t, record)
+
+
+def set_rights_asked(name: str, changes: "dict[str, int]", decl, t, record, *,
+                     ask=None, say=None) -> "list[str] | None":
+    """:func:`set_rights` for each account of *changes* — behind the perimeter,
+    asked once, unless the author owns the notepad or is the master."""
+    if not _within("notepad_rights", t, ask, say, owner=name, decl=decl):
+        return None
+    return [set_rights(name, account, rights, decl, t, record) for account, rights in changes.items()]
+
+
+def repair_asked(name: str, decl, t, record, *, ask=None, say=None) -> "str | None":
+    """:func:`repair` behind the same perimeter as the rights: a mask brought
+    back gives its readers their rights again (0.45.1 did not check it)."""
+    if not _within("notepad_rights", t, ask, say, owner=name, decl=decl):
+        return None
+    return repair(name, decl, t, record)
+
+
 def label(name: str, t) -> str:
     return t("notepads.team") if name == TEAM else t("notepads.of", account=name)
 
@@ -563,6 +603,36 @@ def editor() -> "list[str] | None":
     return None
 
 
+#: v0.46.0 (B-055 step 4) — root's own measure of a notepad when an edit
+#: begins: its size, and when it was last written.
+_EDITS: "dict[str, tuple[int, int]]" = {}
+
+
+def edit_begin(name: str) -> int:
+    """Root: the notepad's size before an edit, measured by root and kept for
+    :func:`edit_done`."""
+    if os.geteuid() != 0:
+        raise NotepadError("needs_root")
+    st = os.stat(path_of(name), follow_symlinks=False)
+    _EDITS[name] = (st.st_size, st.st_mtime_ns)
+    return st.st_size
+
+
+def edit_done(name: str, t, record) -> str:
+    """Root: an edit written to the team journal, its sizes measured by root.
+    Nothing is written for a notepad whose edit did not begin here, or that
+    was not written since (asked of root by the child of a split: an edit
+    only the account that wrote it can claim)."""
+    if os.geteuid() != 0:
+        raise NotepadError("needs_root")
+    begun = _EDITS.pop(name, None)
+    st = os.stat(path_of(name), follow_symlinks=False)
+    if begun is None or st.st_mtime_ns == begun[1]:
+        return t("notepads.edit.unchanged", notepad=label(name, t))
+    record("notepad", op="edit", notepad=name, before=begun[0], after=st.st_size)
+    return t("notepads.done.edit", notepad=label(name, t), before=begun[0], after=st.st_size)
+
+
 def edit(name: str, t, record, run_editor=None) -> str:
     """Edit a notepad: root only (the journal), the rest as the calling account.
 
@@ -571,13 +641,15 @@ def edit(name: str, t, record, run_editor=None) -> str:
     if the text changed — the notepad rewritten **in place** (``O_TRUNC``: its
     inode and ACL kept; a rename would lose them, measured). The kernel checks
     the right to write. Root then writes who, which notepad and the sizes to
-    the team journal — never the text."""
-    if os.geteuid() != 0:
-        raise NotepadError("needs_root")
+    the team journal — never the text.
+
+    v0.46.0 (B-055 step 4) — in the child of a split, the editing is already
+    the calling account's; root measures and writes the journal
+    (:func:`edit_begin`, :func:`edit_done`)."""
     command = editor()
     if command is None:
         raise NotepadError("no_editor")
-    before = look(name).size
+    edit_begin(name)
     run_editor = run_editor or (lambda cmd: os.spawnvp(os.P_WAIT, cmd[0], cmd))
 
     def job():
@@ -613,6 +685,4 @@ def edit(name: str, t, record, run_editor=None) -> str:
     outcome = out.decode()
     if outcome != "written":
         return t(f"notepads.edit.{outcome}", notepad=label(name, t))
-    after = look(name).size
-    record("notepad", op="edit", notepad=name, before=before, after=after)
-    return t("notepads.done.edit", notepad=label(name, t), before=before, after=after)
+    return edit_done(name, t, record)

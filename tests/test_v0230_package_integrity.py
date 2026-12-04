@@ -37,12 +37,12 @@ class TestRpmParser:
         "S.5....T.  c /usr/lib/foo/foo.conf\n"  # config OUTSIDE /etc — excluded by the 'c' flag alone
         "..5....T.    /usr/bin/sudo\n"         # digest change — reported
         ".......T.    /usr/bin/mtime-only\n"   # mtime only, no digest — not reported
-        "S.5....T.  d /usr/share/doc/x/README\n"  # doc — excluded
+        "S.5....T.  d /usr/share/doc/x/README\n"  # doc — reported since v0.46.0 (B-046, real Leap)
         "missing      /usr/lib/gone.so\n"      # missing, no digest flag — not reported
     )
 
     def test_only_digest_changed_regular_files(self):
-        assert _parse_rpm(self._OUT) == ["/usr/bin/sudo"]
+        assert _parse_rpm(self._OUT) == ["/usr/bin/sudo", "/usr/share/doc/x/README"]
 
     def test_config_marked_c_is_excluded(self):
         # The non-/etc config file isolates the 'c'-flag exclusion from the

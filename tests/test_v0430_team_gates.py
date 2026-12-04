@@ -124,6 +124,8 @@ def report(tmp_path, monkeypatch):
     monkeypatch.setattr(A, "_JOURNAL_UID", os.geteuid())
     r = tmp_path / "bob_20261122_100000.log"
     r.write_text("report\n", encoding="utf-8")
+    # v0.46.0 — root accepts a report only in a folder BOB lists
+    monkeypatch.setattr(A, "_report_folders", lambda: {str(tmp_path.resolve())})
     return r
 
 

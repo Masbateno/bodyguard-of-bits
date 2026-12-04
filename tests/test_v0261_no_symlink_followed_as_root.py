@@ -485,7 +485,9 @@ class TestManageLogsUnderARedirectedHome:
         from bob import manage_logs
         lexical, _, inside = logs
         assert not manage_logs._listable(lexical) and manage_logs._listable(inside)
-        assert "if browse_dir.exists() and _listable(browse_dir):" in inspect.getsource(manage_logs._browse_dir)
+        # v0.46.0 — every report list goes through _reports_in, which keeps the check.
+        assert "if not _present(d) or not _listable(d):" in inspect.getsource(manage_logs._reports_in)
+        assert "logs = _reports_in(browse_dir, newest_first=True)" in inspect.getsource(manage_logs._browse_dir)
         # v0.43.0 — the call also carries the screen's message channel (say=)
         assert "_unlink_report(logs[li]" in inspect.getsource(manage_logs._browse_dir)
-        assert "if log_dir.exists() and _listable(log_dir) else []" in inspect.getsource(manage_logs._change_log_dir)
+        assert "cur_logs = _reports_in(log_dir)" in inspect.getsource(manage_logs._change_log_dir)

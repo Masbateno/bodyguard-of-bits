@@ -374,6 +374,7 @@ class TestAutoMode:
              redirect_stdout(buf):
             run_fixes(engine, make_config(yes=True), _t)
         assert "fixes.auto_mode_banner" in buf.getvalue()
+        assert "fixes.yes_lost" in buf.getvalue()           # v0.46.0 (B-065)
 
 
 # ---------------------------------------------------------------------------
