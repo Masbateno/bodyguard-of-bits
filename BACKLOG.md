@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-05.
 
 ## Severity
 
@@ -25,10 +25,6 @@ Last updated: 2026-12-04.
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
 | 🟡 LOW | B-068 | Before running a plugin, the parent reads its file again by name (following a link) for its static check; to read through a descriptor, as the rest does since 0.44.0. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-046 | Files with no recorded digest: done for Debian in 0.43.0 and for rpm in 0.45.0; a measurement on a real openSUSE Leap 16.0 remains. | 0.46.0 |
-| 🟢 ENHANCEMENT | B-065 | With --fix --apply -y, say explicitly the risk of going without the confirmation BOB otherwise asks for; the option stays. | 0.46.0 |
-| 🟢 ENHANCEMENT | B-066 | Allow the team's group a name other than bob, for a host where an account already has that name. | 0.46.0 |
-| 🟢 ENHANCEMENT | B-069 | In the ssh entry of --manage-config, a key panel: create keys (Ed25519, RSA…) with a comment, see each one in detail (purpose, date and creator when BOB made it), manage them. | 0.47.0 |
 | 🟢 ENHANCEMENT | B-070 | For each sshd and ssh directive: what it does, why use it, its dangers and its default, beside the value the host actually applies. | 0.48.0 |
 | 🟢 ENHANCEMENT | B-071 | In a file's view in --manage-config, an assisted-edit key: a form prefilled with what BOB measured generates the file from the user's answers (SSH first, the other tools later). | 0.48.0 |
 | 🟢 ENHANCEMENT | B-060 | Run from BOB any command it proposes, always after a confirmation; not allowing it is the exception, with its reason. | 0.49.0 |
