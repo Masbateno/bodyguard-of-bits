@@ -119,6 +119,16 @@ confirmation goes on the context line above it. Found while doing this:
 glyph's tone · each tone's pair · every status built with its glyph · no write
 on the banner's row · prompts in the prompts' colour.
 
+**A context longer than the screen is wide is wrapped, never cut** (v0.47.0,
+found with B-069): it was one row, cut at the screen's edge — a confirmation's
+command no longer written in full, "any other key cancels" lost, a status's
+last words gone. Its first rows go over the body's last ones, for that frame,
+six at most; a status past six ends with "…". **A question never does**: one
+that does not fit whole (more than six rows, or a screen too short) is refused
+— nothing done, the screen says so, any key goes on — since a "y" must confirm
+what was read. A key's sheet is wrapped the same way. *Guarded:* a long
+confirmation read whole on a 60-column screen; one too long refused on 32.
+
 **A message on a screen's body says what it means too** (v0.44.0, asked by
 the user, 27 November 2026, "ici comme ailleurs"). Each paragraph or line that
 informs takes the text output's colour for its meaning — green done or a guard

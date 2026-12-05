@@ -87,7 +87,13 @@ def _run(stdscr, config, t, status: str = "") -> int:
             cursor = _fl._move(curses, act, ch, cursor, list(range(len(C.TOOLS))), len(C.TOOLS))
         elif act == _keys.SELECT or (act and act.startswith("pick:")):
             cursor = cursor if act == _keys.SELECT else ch - ord("1")
-            status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
+            if C.TOOLS[cursor] == "ssh":
+                # v0.47.0 (B-069) — ssh opens a menu: its files, your keys.
+                from bob.tui import ssh_keys as _ssh
+                status = _ssh.menu(stdscr, curses, t, has_color,
+                                   lambda: _tool(stdscr, curses, t, has_color, "ssh"))
+            else:
+                status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
             status = _copies_setting(stdscr, t)
 
@@ -126,7 +132,9 @@ def _copies_setting(stdscr, t) -> str:
         done = C.set_copies(C.COPIES_CHOICES[choice], t, ask=_asker(stdscr, t), say=said.append)
     except C.ConfigError as exc:
         return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
-    return _chrome.done(done) if done else _chrome.refused(" ".join(s.strip() for s in said))
+    if done:      # v0.47.0 — a journal not written, said after the change
+        return _chrome.done(" ".join([done] + [x.strip() for x in said]))
+    return _chrome.refused(" ".join(s.strip() for s in said))
 
 
 def _asker(stdscr, t):
@@ -214,18 +222,26 @@ def _tool(stdscr, curses, t, has_color, tool: str) -> str:
             if f.role != "added":
                 status = _chrome.info(t("config_ui.not_added", path=str(f.path)))
             elif _chrome.ask_confirm(stdscr, curses, t, t("config_ui.confirm_remove", path=str(f.path))):
-                status = _do(lambda f=f: C.add_file(tool, str(f.path), t, remove=True, ask=_asker(stdscr, t)), t)
+                status = _do(lambda say, f=f: C.add_file(tool, str(f.path), t, remove=True, ask=_asker(stdscr, t),
+                                                         say=say), t)
 
 
 def _do(call, t) -> str:
+    """*call* given a ``say`` that collects what it says. v0.47.0 — without
+    one, a journal not written was printed on the terminal under the screen
+    (scrolling it) and never read; it now ends the status."""
     from bob import config_files as C
     from bob.tui import _chrome
+    said: "list[str]" = []
     try:
-        done = call()
+        done = call(said.append)
     except C.ConfigError as exc:
-        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars)
-                               + (_keys.root_hint(t) if exc.key == "needs_root" else ""))
-    return _chrome.done(done) if done else ""
+        return _chrome.refused(" ".join([t(f"config_files.err.{exc.key}", **exc.vars)
+                                         + (_keys.root_hint(t) if exc.key == "needs_root" else "")]
+                                        + [x.strip() for x in said]))
+    if not done:
+        return _chrome.refused(" ".join(x.strip() for x in said)) if said else ""
+    return _chrome.done(" ".join([done] + [x.strip() for x in said]))
 
 
 def _path(stdscr, t, tool: str) -> str:
@@ -236,7 +252,7 @@ def _path(stdscr, t, tool: str) -> str:
                               default=current)
     if typed is None or typed.strip() == current:
         return ""
-    return _do(lambda: C.set_path(tool, typed.strip(), t, ask=_asker(stdscr, t)), t)
+    return _do(lambda say: C.set_path(tool, typed.strip(), t, ask=_asker(stdscr, t), say=say), t)
 
 
 def _add(stdscr, t, tool: str) -> str:
@@ -245,7 +261,7 @@ def _add(stdscr, t, tool: str) -> str:
     typed = ml._context_input(stdscr, t, None, t("config_ui.add_prompt"))
     if not typed or not typed.strip():
         return ""
-    return _do(lambda: C.add_file(tool, typed.strip(), t, ask=_asker(stdscr, t)), t)
+    return _do(lambda say: C.add_file(tool, typed.strip(), t, ask=_asker(stdscr, t), say=say), t)
 
 
 def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
@@ -370,9 +386,14 @@ def _after(stdscr, curses, t, f, out, said: "list[str]") -> str:
         return _chrome.refused(t("config_ui.failed", path=str(f.path), reason="; ".join(out.lines)))
     done = t("config_ui.written", path=str(f.path)) + (
         " " + t("config_ui.copy_kept") if out.copy else "")
+    # v0.47.0 — what the write said (a journal not written) was dropped once
+    # the file was written: it ends the status now.
+    done = " ".join([done] + [x.strip() for x in said])
     command, note = C.reload_command(f.tool)
     if command and _chrome.ask_confirm(stdscr, curses, t, t("config_ui.reload_ask", command=" ".join(command))):
-        code, last = C.run_reload(f.tool, command)
+        reload_said: "list[str]" = []
+        code, last = C.run_reload(f.tool, command, say=reload_said.append)
+        done = " ".join([done] + [x.strip() for x in reload_said])
         if code != 0:
             return _chrome.refused(done + " " + t("config_ui.reload_failed", code=code, last=last))
         return _chrome.done(done + " " + t("config_ui.reloaded"))

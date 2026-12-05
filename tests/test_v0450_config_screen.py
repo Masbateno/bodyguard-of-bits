@@ -105,8 +105,8 @@ def test_the_landing_screen_lists_the_four_tools_and_the_copies():
 
 
 def test_a_tool_lists_its_files_include_followed():
-    scr = run("1", ESC, "q")
-    shown = scr.frames[1]
+    scr = run("1", "1", ESC, ESC, "q")      # v0.47.0: ssh opens a menu, 1 its files
+    shown = scr.frames[2]
     assert str(sshd()) in shown and "main file" in shown and "50-x.conf" in shown and "included" in shown
     assert "e edit" in shown and "c copies" in shown and "p path" in shown
     assert "sshd -t for the server, ssh -G for the client" in " ".join(shown.split())
@@ -114,7 +114,7 @@ def test_a_tool_lists_its_files_include_followed():
 
 def test_e_edits_checks_writes_and_keeps_the_former_text(ran, editor):
     editor("Port 2222\n")
-    scr = run("1", "e", ESC, "q")
+    scr = run("1", "1", "e", ESC, ESC, "q")
     assert sshd().read_text() == "Port 2222\n"
     assert any(f"{sshd()} written, checked first. Its former text is kept (c)." in f for f in scr.frames)
     assert [e.data["op"] for e in J.load("admin").events if e.kind == "config_file"] == ["edit"]
@@ -123,7 +123,7 @@ def test_e_edits_checks_writes_and_keeps_the_former_text(ran, editor):
 def test_a_refused_text_is_said_and_never_written(ran, editor):
     editor("Bogus yes\n")
     ran["answer"] = (255, "line 1: Bad configuration option: Bogus")
-    scr = run("1", "e", "n", ESC, "q")
+    scr = run("1", "1", "e", "n", ESC, ESC, "q")
     assert sshd().read_text() == "Port 22\nInclude sshd_config.d/*.conf\n"
     assert any("The tool refuses the new" in f and "Bad configuration option: Bogus" in f for f in scr.frames)
     assert any("Edit your text again?" in f for f in scr.frames)
@@ -135,10 +135,10 @@ def test_the_reload_is_proposed_and_run_only_on_y(ran, editor, monkeypatch):
     monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "ssh.service"], ""))
     reloaded = []
     monkeypatch.setattr(C, "run_reload", lambda tool, cmd, say=None: reloaded.append(cmd) or (0, ""))
-    scr = run("1", "e", "n", ESC, "q")
+    scr = run("1", "1", "e", "n", ESC, ESC, "q")
     assert reloaded == [] and any("Reload now: systemctl reload ssh.service?" in f for f in scr.frames)
     editor("Port 2200\n")
-    scr = run("1", "e", "y", ESC, "q")
+    scr = run("1", "1", "e", "y", ESC, ESC, "q")
     assert reloaded == [["systemctl", "reload", "ssh.service"]] and any("Reloaded." in f for f in scr.frames)
 
 
@@ -146,7 +146,7 @@ def test_a_file_shows_its_lines_with_the_findings_beside_them(monkeypatch):
     from bob.scoring import Finding, FindingLevel
     monkeypatch.setattr(C, "findings", lambda tool, t: [
         Finding(FindingLevel.WARN, "sshd listens on the default Port 22", key="ssh.default_port")])
-    scr = run("1", ENTER, ESC, ESC, "q")
+    scr = run("1", "1", ENTER, ESC, ESC, ESC, "q")
     shown = next(f for f in scr.frames if "Port 22" in f and "sshd listens" in f)
     assert "1 ⚠ Port 22" in shown and "bob -e ssh.default_port" in shown
     assert "BOB's findings about the lines marked (1):" in shown
@@ -154,8 +154,8 @@ def test_a_file_shows_its_lines_with_the_findings_beside_them(monkeypatch):
 
 def test_copies_are_viewed_compared_and_restored(ran, editor):
     editor("Port 2222\n")
-    run("1", "e", ESC, "q")
-    scr = run("1", "c", ENTER, ESC, "c", ESC, "r", "y", ESC, ESC, "q")
+    run("1", "1", "e", ESC, ESC, "q")
+    scr = run("1", "1", "c", ENTER, ESC, "c", ESC, "r", "y", ESC, ESC, ESC, "q")
     assert sshd().read_text() == "Port 22\nInclude sshd_config.d/*.conf\n"
     assert any("before an edit" in f for f in scr.frames)
     assert any("-Port 22" in f and "+Port 2222" in f for f in scr.frames)
@@ -172,7 +172,7 @@ def test_c_on_the_landing_screen_sets_the_copies_kept():
 
 
 def test_h_says_what_each_screen_is_for():
-    scr = run("h", ESC, "1", "h", ESC, ESC, "q")
+    scr = run("h", ESC, "1", "1", "h", ESC, ESC, ESC, "q")
     flat = [" ".join(f.split()) for f in scr.frames]           # the help is wrapped to the screen
     assert any("help — Configuration files" in f and "nothing it refuses is written" in f for f in flat)
     assert any("help — A tool's files" in f and "never run without your y" in f for f in flat)
@@ -239,8 +239,8 @@ def test_ssh_s_list_is_grouped_the_keys_apart_from_the_configuration(tmp_path):
     own.mkdir()
     for name in ("config", "authorized_keys", "id_ed25519", "id_ed25519.pub"):
         (own / name).write_text("x\n")
-    scr = run("1", DOWN, ESC, "q")
-    rows = scr.frames[1].splitlines()
+    scr = run("1", "1", DOWN, ESC, ESC, "q")
+    rows = scr.frames[2].splitlines()
     titles = [r.strip() for r in rows if r.strip() in (
         "Server configuration", "Client configuration", "Your configuration",
         "Who may log in, and the hosts known", "This host's keys", "Your keys")]
@@ -250,8 +250,8 @@ def test_ssh_s_list_is_grouped_the_keys_apart_from_the_configuration(tmp_path):
           ("sshd_config ", "authorized_keys", "ssh_host_ed25519_key.pub", "id_ed25519.pub")}
     assert at["sshd_config "] < at["authorized_keys"] < at["ssh_host_ed25519_key.pub"] < at["id_ed25519.pub"]
     # the cursor skips the titles: DOWN from sshd_config lands on its drop-in
-    highlighted = [r for r in scr.frames[2].splitlines() if "50-x.conf" in r]
-    assert highlighted and scr.frames[2] != scr.frames[1]
+    highlighted = [r for r in scr.frames[3].splitlines() if "50-x.conf" in r]
+    assert highlighted and scr.frames[3] != scr.frames[2]
 
 
 def test_a_long_list_scrolls_with_the_cursor(monkeypatch, tmp_path):
@@ -273,5 +273,5 @@ def test_a_main_file_the_service_does_not_read_is_said(monkeypatch, tmp_path):
     alt.write_text("Port 2222\n")
     monkeypatch.setattr(C, "load_settings", lambda: C.Settings(paths={"ssh": str(alt)}))
     monkeypatch.setattr(C, "service_reads", lambda tool, _show=None: C._SSHD_CONFIG if tool == "ssh" else None)
-    shown = "".join(run("1", ESC, "q").frames[1].split())          # long paths wrap mid-word
+    shown = "".join(run("1", "1", ESC, ESC, "q").frames[2].split())          # long paths wrap mid-word
     assert f"{alt}isthefileauditedhere,buttheservicereads{C._SSHD_CONFIG}" in shown

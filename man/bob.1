@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-12-04" "BOB 0.46.0" "User Commands"
+.TH BOB 1 "2026-12-05" "BOB 0.47.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -464,6 +464,17 @@ then reads too; the screen says when the service itself reads another one
 .BI edit: TOOL ;
 every change is written to the admin journal (category fichiers). Without a
 terminal, the files are listed only.
+Since 0.47.0 the SSH entry opens a menu: its files; your keys in ~/.ssh
+(type, size, SHA256 fingerprint, comment, passphrase or none, the files' dates,
+where each serves here, and when BOB made it, when, by whom and what for;
+n makes one through ssh-keygen on the terminal, which asks the passphrase
+itself; c, p, a and d change a key's comment or passphrase (its files copied
+first, as ssh-keygen rewrites them in place), load or unload it in the agent,
+or retire it into ~/.ssh/retired, nothing deleted, nothing revoked); the keys
+allowed into this account (~/.ssh/authorized_keys: n adds one, d removes one,
+checked first, a copy kept); this host's keys, read only. The key screens run as the calling
+account; each command shown in full and confirmed first. In every screen, a
+question too long to show whole is refused, never cut.
 .TP
 .B \-\-manage\-team
 The team on a full screen, like

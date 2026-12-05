@@ -128,7 +128,7 @@ def _confirmed(stdscr, t, command: "list[str]") -> bool:
     return _chrome.ask_confirm(stdscr, curses, t, t("switch.confirm_relaunch", command=" ".join(command)))
 
 
-def _paused(command: "list[str]") -> None:
+def _paused(command: "list[str]", text: "str | None" = None) -> None:
     """v0.46.0 (B-060, option chosen by the user, 4 December 2026) — on the
     terminal BOB hands over, one line first: BOB paused, the command, and
     that sudo or doas asks here for the password its rules require, if one
@@ -137,14 +137,16 @@ def _paused(command: "list[str]") -> None:
     from bob import i18n
     tool = command[0].rsplit("/", 1)[-1] if command else ""
     key = "switch.paused" if tool in ("sudo", "doas") else "switch.paused_root"
+    # v0.47.0 (B-069) — a caller may say what the command will ask (ssh-keygen: a passphrase).
+    text = text or i18n.t(key, command=" ".join(command), tool=tool)
     try:
-        sys.stdout.write("\n" + i18n.t(key, command=" ".join(command), tool=tool) + "\n")
+        sys.stdout.write("\n" + text + "\n")
         sys.stdout.flush()
     except (OSError, ValueError):
         pass
 
 
-def _as_root(stdscr, command: "list[str]", runner=None) -> "tuple[int, str]":
+def _as_root(stdscr, command: "list[str]", runner=None, paused: "str | None" = None) -> "tuple[int, str]":
     """Run *command* on the terminal, BOB's screen suspended: its exit code
     and the last line it wrote on stderr. sudo (or doas) asks for the password
     on the terminal itself — BOB reads and passes nothing. Ctrl+C reaches the
@@ -159,7 +161,7 @@ def _as_root(stdscr, command: "list[str]", runner=None) -> "tuple[int, str]":
     curses.def_prog_mode()
     curses.endwin()
     before = signal.signal(signal.SIGINT, signal.SIG_IGN)
-    _paused(command)
+    _paused(command, paused)
     try:
         done = runner(command, stderr=subprocess.PIPE, check=False,
                       preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))

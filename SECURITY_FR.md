@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.46.x         | ✅ courante         |
+| 0.47.x         | ✅ courante         |
+| 0.46.x         | ❌ fin de vie       |
 | 0.45.x         | ❌ fin de vie       |
 | 0.44.x         | ❌ fin de vie       |
 | 0.43.x         | ❌ fin de vie       |
@@ -177,17 +178,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.46.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.47.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.47.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.48.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.45.x est en fin de vie le jour où 0.46.0 sort**, selon la politique
+**v0.46.x est en fin de vie le jour où 0.47.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.45.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.46.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.46.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.47.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks
@@ -551,6 +552,30 @@ Si BOB est packagé pour une distro qui supporte le MAC (AppArmor sur Ubuntu/Deb
   - Le profil DOIT autoriser la lecture sur `/etc/`, `/proc/`, `/sys/`, `/var/log/`, `~/.config/bob/`, `~/.ssh/`, et l'exécution sur les outils système que BOB invoque (~58 binaires couvrant pare-feu, systemd/journal, framework audit, politique MAC, durcissement noyau, antivirus, scan rootkit, NTP, Secure Boot, gestionnaire de paquets). La **liste canonique et exhaustive** est le profil `debian/apparmor.d/bob` packagé — adapter les chemins selon le layout de la distro. Un échantillon représentatif : `ufw`, `ss`, `iptables`, `ip6tables`, `nft`, `systemctl`, `journalctl`, `openssl`, `smartctl`, `fwupdmgr`, `aa-status`, `sestatus`, `mokutil`, `bootctl`, `sysctl`, `ip`, `swapon`, `timedatectl`, `chronyc`, `rkhunter`, `chkrootkit`, `clamscan`, `freshclam`, `aide`, `auditctl`, `fail2ban-client`, `postconf`, `snap`, `dpkg`, `apt-cache`.
   - Le trafic réseau sortant (HTTPS) doit être autorisé pour le lookup d'IP publique et la livraison webhook, sauf si les déploiements reposent exclusivement sur le mode `--offline`.
   - Recommander l'installation de BOB avec `pipx` (chemin d'installation upstream par défaut) afin qu'il vive dans `~/.local/pipx/venvs/bodyguard-of-bits/` plutôt que dans un environnement Python système partagé.
+
+## Ce que signalent les scanners statiques de paquets
+
+Les scanners qui lisent le paquet publié sans l'exécuter (PkgRadar, par
+exemple) signalent des motifs dans le code de BOB. Ceux signalés à ce jour,
+chacun relu dans le code, sont des faux positifs ; ils sont gardés, avec un
+commentaire à la ligne :
+
+  - **« Import dynamique dangereux »** — `__import__("os")` dans
+    `bob/_sandbox.py` (signalé sur 0.45.1) : il s'exécute dans le processus
+    de BOB avant tout code de greffon, et rend le `os` déjà chargé ; aucun
+    greffon ne peut l'atteindre.
+  - **« Décodage base64 combiné à exec/subprocess »** — `bob/config_files.py`
+    (signalé sur 0.46.0) : le texte d'un fichier de configuration passe entre
+    root et l'écran en base64 parce que JSON ne transporte pas d'octets bruts ;
+    une fois décodé, il est vérifié par son propre outil (`sshd -t`,
+    `testparm`…) et écrit comme fichier, jamais exécuté.
+  - **« Accès à des fichiers d'identifiants »** (`.ssh/`) : BOB lit `~/.ssh`
+    exprès — les contrôles SSH et, depuis 0.47.0, le tableau des clés de
+    `--manage-config`. Il lit les fichiers de clés sous le compte appelant,
+    n'en envoie aucun nulle part, et ne lit jamais une phrase de passe
+    (`ssh-keygen` la demande lui-même).
+
+Un constat absent de cette liste mérite un signalement (voir *Signaler une vulnérabilité*).
 
 ## Politique de divulgation
 

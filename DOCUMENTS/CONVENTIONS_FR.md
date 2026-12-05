@@ -127,6 +127,18 @@ et deux confirmations de `--manage-logs`, remplaçaient encore le bandeau.
 message construit avec son symbole · aucune écriture sur la ligne du bandeau ·
 les invites dans la couleur des invites.
 
+**Un contexte plus long que l'écran n'est large passe à la ligne, jamais coupé**
+(v0.47.0, trouvé avec B-069) : il tenait sur une ligne, coupée au bord de
+l'écran — la commande d'une confirmation plus écrite en entier, « toute autre
+touche annule » perdu, les derniers mots d'un message disparus. Ses premières
+lignes passent sur les dernières du corps, le temps de cet affichage, six au
+plus ; un message au-delà de six finit par « … ». **Une question jamais** :
+celle qui ne tient pas entière (plus de six lignes, ou un écran trop bas) est
+refusée — rien de fait, l'écran le dit, une touche continue —, car un « y »
+doit confirmer ce qui a été lu. La fiche d'une clé passe à la ligne de même.
+*Gardé :* une longue confirmation lue en entier sur un écran de 60 colonnes ;
+une trop longue refusée sur 32.
+
 **Un message dans le corps d'un écran dit aussi ce qu'il signifie** (v0.44.0,
 demandé par l'user le 27 novembre 2026, « ici comme ailleurs »). Chaque
 paragraphe ou ligne qui informe prend la couleur de la sortie texte pour son

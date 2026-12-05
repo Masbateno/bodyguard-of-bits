@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.46.0
+Version:        0.47.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,16 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sat Dec 05 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.47.0-1
+- --manage-config: the SSH entry opens a menu with your keys in ~/.ssh
+  (read, made through ssh-keygen, comment, passphrase, agent, retired
+  into ~/.ssh/retired, nothing deleted), the keys allowed into this
+  account (~/.ssh/authorized_keys), and this host's keys, read only.
+- A question too long for the screen is refused, never cut; long
+  statuses wrap.
+- A journal line not written after a --manage-config change ends the
+  screen's status.
+
 * Fri Dec 04 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.46.0-1
 - The screens (--team, --manage-team, --journals, --team-journal,
   --manage-cron, --manage-logs, --manage-config, --bob-tui) run as

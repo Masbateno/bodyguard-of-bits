@@ -123,6 +123,12 @@ PATH = "path"
 #: commands a screen shows (the team's group): their exact words first, then
 #: a confirmation.
 RUN = "run"
+#: v0.47.0 (B-069) — a key's sheet in --manage-config: c its comment, p its
+#: passphrase, a the agent (load, or unload), d retires it (moved, never deleted).
+KEY_COMMENT = "key_comment"
+PASSPHRASE = "passphrase"
+AGENT = "agent"
+RETIRE = "retire"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -290,6 +296,10 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     RESTORE: (ord("r"), ord("R")),
     PATH: (ord("p"), ord("P")),
     RUN: (ord("x"), ord("X")),
+    KEY_COMMENT: (ord("c"), ord("C")),
+    PASSPHRASE: (ord("p"), ord("P")),
+    AGENT: (ord("a"), ord("A")),
+    RETIRE: (ord("d"), ord("D")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -317,6 +327,10 @@ _GLYPH = {
     RESTORE: "r",
     PATH: "p",
     RUN: "x",
+    KEY_COMMENT: "c",
+    PASSPHRASE: "p",
+    AGENT: "a",
+    RETIRE: "d",
 }
 
 

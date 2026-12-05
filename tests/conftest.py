@@ -158,6 +158,15 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     monkeypatch.setattr(config_files, "COPIES_DIR", _host_dir(_host_dirs_root, "team") / "config-copies")
     monkeypatch.setattr(config_files, "_SETTINGS_UID", os.geteuid())
     monkeypatch.setattr(team, "_CONF_UID", os.geteuid())
+    # v0.47.0 (B-069) — nor the account's own ~/.ssh, BOB's register of keys
+    # or its SSH agent: each test that needs keys builds them.
+    from bob import ssh_keys
+    # Made at the first call: most tests never ask (an mkdir per test costs).
+    made: "list" = []
+    monkeypatch.setattr(ssh_keys, "_home",
+                        lambda: made[0] if made else made.append(_host_dir(_host_dirs_root, "ssh-home")) or made[0])
+    monkeypatch.setattr(ssh_keys, "agent_fingerprints", lambda: ("no_socket", set()))
+    monkeypatch.setattr(ssh_keys, "HOST_DIR", _host_dirs_root / "no-etc-ssh")       # never made: absent
     # v0.46.0 — nor whether the machine has sudo or doas: r relaunching a
     # wizard with root is offered only where a test asks for it.
     from bob.tui import switch

@@ -6,6 +6,180 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.47.0] — 05-12-2026
+
+**Mineure — vos clés SSH dans `--manage-config` : lues, créées, retirées, autorisées ; confirmations longues entières.**
+
+Ce qui change, pour quel hôte :
+
+- **Vous ouvrez `--manage-config` et choisissez SSH** : un menu vient d'abord —
+  ses fichiers (l'écran de 0.45.0), vos clés, les clés autorisées sur ce compte,
+  les clés de l'hôte (section 1).
+- **Vous lisez de longues confirmations ou de longs statuts dans les écrans de
+  BOB** : ils passent à la ligne, sur six lignes au plus, au lieu d'être coupés
+  au bord de l'écran (section 2).
+- **Un changement fait depuis `--manage-config` n'a pas pu être écrit au journal
+  d'administration** : l'écran le dit maintenant dans son statut (section 2).
+- **Tout le reste** : rien ne change. Aucun changement de formule de score, de
+  clé de constat, d'option, de code de sortie, de schéma JSON ni de colonne CSV.
+
+### 1. Vos clés SSH (B-069)
+
+`bob --manage-config`, entrée SSH, ouvre un menu de quatre choix. Les choix 2 à 4
+se font sous le compte appelant — sous `sudo bob`, sous le compte derrière sudo
+ou doas ; root n'y lit ni n'y écrit rien. Le choix 1 est l'écran des fichiers
+comme en 0.46.0 : sous `sudo bob`, root n'installe un fichier système que pour
+une modification qu'il a commencée.
+
+**1 — les fichiers** : l'écran de 0.45.0, inchangé.
+
+**2 — vos clés** (`~/.ssh`). Pour chaque clé :
+
+- son type et sa taille, et son empreinte SHA256 — la même que celle de
+  `ssh-keygen -l -E sha256` (vérifié sur de vraies clés). Elle est lue dans la
+  `.pub`, ou dans la partie en clair d'une clé privée OpenSSH quand il n'y a pas
+  de `.pub` ; une `.pub` qui n'est pas celle de sa clé privée est dite ;
+- son commentaire ; si elle a une phrase de passe ; une clé privée dont le mode
+  l'ouvre à d'autres est dite — OpenSSH refuse de charger une clé aussi ouverte
+  (`ssh-add` et `ssh-keygen -y` mesurés, OpenSSH 9.6) ; seul le mode du fichier
+  est lu ;
+- les dates de création des fichiers (statx ; « date de création non enregistrée
+  par le système de fichiers » quand il n'en garde pas) — dites comme celles des
+  fichiers : une clé n'en porte aucune, et une copie ou une restauration les
+  change ;
+- où elle est nommée sur cet hôte, d'après ce qui est lu ici (pas toutes les
+  façons dont ssh peut la choisir — un `-i` sur la ligne de commande, le
+  `ssh_config` du système ne sont pas lus) : nommée par un `IdentityFile` de votre `~/.ssh/config`
+  (et des fichiers qu'il inclut par `Include` ; `~` et `%d` résolus — une ligne
+  avec un autre jeton, `%h` par exemple, ou un fichier présent mais non lu, est
+  dite non comparée, jamais prise pour « nommée par aucun »), un des noms que ssh
+  essaie par défaut, chargée dans l'agent (`ssh-add -l` ; un agent injoignable est
+  dit) ; et, à part — pas un usage de la clé mais une porte vers ce compte —,
+  dans les `authorized_keys` de ce compte ;
+- quand BOB l'a créée : ce que dit son registre `~/.config/bob/ssh_keys.json`
+  (0600) — quand, par quel compte, sur quelle machine et pour quoi. La fiche dit
+  que c'est un fichier de ce compte, pas une preuve. Un registre illisible ou mal
+  formé est dit, et BOB n'y écrit alors rien ; une clé créée dont le registre n'a
+  pas pu être écrit est dite créée mais non notée.
+
+Jamais mesuré, et dit sur la fiche de chaque clé : les serveurs où la clé est
+installée, et quand elle a servi pour la dernière fois.
+
+`n` crée une clé. Proposés : Ed25519 (recommandé), RSA 4096, ECDSA P-256 ;
+`ed25519-sk` et `ecdsa-sk` seulement quand un périphérique FIDO est vu (un
+périphérique HID qui déclare la page d'usage FIDO, telle que libfido2 la cherche).
+Le nom est proposé d'après le type, jamais par-dessus un fichier existant. Le
+commentaire est proposé sous la forme `usage — compte@machine — date`, et l'écran
+dit qu'il est public : il voyage avec la clé publique jusque sur chaque serveur.
+Puis BOB montre la commande en entier, demande une confirmation, met son écran en
+pause et lance `ssh-keygen` sur le terminal, qui demande lui-même la phrase de
+passe : BOB ne la recueille pas et ne la passe jamais en argument (`-N`), si
+bien qu'elle n'apparaît dans aucune liste de processus. `~/.ssh` est créé en 0700 s'il
+manque. La clé est relue ensuite, et notée au registre.
+
+Sur la fiche d'une clé :
+
+- `c` change son commentaire (`ssh-keygen -c`), `p` sa phrase de passe
+  (`ssh-keygen -p`, sur le terminal). Tous deux réécrivent la clé privée et sa
+  `.pub` sur place — ouvertes avec `O_TRUNC`, sans fichier temporaire (mesuré
+  avec strace, OpenSSH 9.6) : interrompus, la clé serait perdue. BOB les copie
+  d'abord dans `~/.ssh/retired/<jour>/<nom>.before-<comment|passphrase>-<heure>`
+  (0600, jamais par-dessus un fichier), et retire la copie une fois que le
+  fichier privé relu contient la même clé, ou quand rien n'a changé (une
+  mauvaise phrase de passe laisse le fichier intact, mesuré) ; sinon la copie
+  reste et le statut dit où. Sur une ancienne clé PEM, tous deux la réécrivent
+  au format d'OpenSSH, qu'un outil qui ne lit que PEM ne lit plus (mesuré) :
+  l'écran le dit et demande d'abord.
+- `a` la charge dans l'agent pour 1 heure, 8 heures ou sans limite
+  (`ssh-add -t`), ou l'en retire (`ssh-add -d`).
+- `d` la retire : ses fichiers passent dans `~/.ssh/retired/<jour>/` (0700) ;
+  rien n'est supprimé, et rien n'est révoqué — un serveur qui autorise la clé
+  l'autorise encore, un périphérique FIDO garde son identifiant, et une clé
+  chargée dans l'agent y reste utilisable (la question le dit quand l'agent la
+  liste ; `a` l'en retire). Une clé encore
+  nommée ici (un nom par défaut compris) est dite « encore utilisée » d'abord ;
+  une clé dont l'usage n'a pas été lu en entier (une ligne non comparée,
+  l'agent non interrogé) est dite telle, jamais laissée pour inutilisée. Un nom
+  déjà présent dans ce dossier est refusé. Le registre la marque retirée, et où.
+
+**3 — les clés autorisées sur ce compte** (`~/.ssh/authorized_keys`), ligne par
+ligne : type, empreinte, commentaire, options (celles entre guillemets lues
+entières), et si la clé est l'une des vôtres. Ce fichier seulement : un
+`AuthorizedKeysFile` qui en nomme un autre n'est pas lu ici, et l'écran le dit.
+`n` ajoute une clé publique, collée — une fois : une clé déjà autorisée est
+refusée. `d` retire une ligne, après sa propre confirmation et une seconde,
+toujours : retirer la clé avec laquelle vous vous connectez vous enferme dehors,
+et savoir si cette session est arrivée par SSH n'est pas possible sous sudo ou
+doas (leur environnement par défaut retire `SSH_CONNECTION`) ni dans tmux ou
+screen. Chaque changement est vérifié d'abord par `ssh-keygen -l`, écrit par le
+même chemin que les autres modifications de `--manage-config` (l'ancien texte
+gardé en copie quand les copies sont gardées, le changement écrit au journal
+d'administration — une ligne non écrite est dite dans le statut), et refusé si
+le fichier a changé depuis que BOB l'a lu. Il est écrit sous le compte appelant,
+par un renommage dans le dossier du fichier : la cible d'un lien symbolique est
+écrite ; un fichier à liens physiques est refusé, un renommage laisserait
+l'ancien texte sous ses autres noms. La dernière vérification et le renommage
+font deux étapes : un autre programme du même compte qui écrirait le fichier
+entre les deux perdrait sa modification — une course au sein d'un compte, sans
+privilège franchi.
+
+**4 — les clés de l'hôte** (`/etc/ssh/ssh_host_*`) : type, taille, empreinte, en
+lecture seule ; leurs parties privées sont à root et ne sont pas lues. Non
+mesuré, et dit : celles que sshd propose (ses lignes `HostKey` demandent root).
+BOB ne rend aucun verdict sur leurs modes : Fedora 44 les garde en 600
+root:root, et les distributions diffèrent.
+
+**Mesuré sur une vraie Alpine 3.24** (OpenSSH 10.3, doas), avec un compte de
+test : une clé créée sur un compte sans `~/.ssh` (BOB l'a créé en 0700 ;
+ssh-keygen a demandé la phrase de passe sur le terminal), son commentaire et sa
+phrase de passe changés, chargée dans l'agent puis retirée, retirée ; une clé
+ajoutée à `authorized_keys` puis retirée ; les clés de l'hôte lues. Deux défauts
+trouvés là et corrigés avant cette version : la liste n'était pas relue après la
+fiche d'une nouvelle clé, et les longues lignes d'une fiche étaient coupées au
+bord de l'écran. Trouvés en relisant le code et par une revue extérieure avant
+cette version, et corrigés : un `IdentityFile` avec `%h` laissait la fiche dire
+la clé nommée par aucun ; une question de plus de six lignes finissait par
+« … » ; `ssh-keygen -c` et `-p` se lançaient sans copie d'une clé qu'ils
+réécrivent sur place ; une clé à nom par défaut, retirée, n'était pas dite
+utilisée.
+**Mesuré sur une vraie Fedora 44** (OpenSSH 10.2, SELinux en mode enforcing) :
+une clé créée, `authorized_keys` écrit ; le `~/.ssh` créé par BOB, les clés et
+`authorized_keys` portent l'étiquette `ssh_home_t` (`restorecon -n` ne change
+rien). OpenSSH 10 crée un dossier `~/.ssh/agent` : ce n'est pas une clé, il est
+laissé de côté.
+**Non mesuré** : OpenSSH 8.x (aucun hôte sous la main) ; un périphérique FIDO
+(aucun sous la main : les types `-sk` sont proposés sur la seule description du
+périphérique).
+
+### 2. Défauts de versions antérieures, corrigés
+
+- **Une longue confirmation était coupée** (depuis 0.21.0). La ligne du bas de
+  chaque écran — statuts, confirmations, invites — tenait sur une ligne, coupée
+  au bord de l'écran : la commande d'une confirmation n'était plus écrite en
+  entier, et « toute autre touche annule » pouvait se perdre. Elle passe
+  maintenant à la ligne, sur six lignes au plus, dessinées sur les dernières
+  lignes du corps le temps de cet affichage. Une question qui ne tient pas
+  entière (plus de six lignes, ou un écran trop bas) est refusée : rien n'est
+  fait, l'écran le dit, une touche continue. Un statut de plus de six lignes
+  finit par « … ».
+- **Une ligne de journal non écrite passait inaperçue** (0.45.0 et 0.46.0).
+  Quand un changement fait depuis `--manage-config` réussissait (un fichier
+  modifié, restauré ou rechargé, le chemin du fichier principal, un fichier
+  ajouté ou retiré, le réglage des copies) mais que sa ligne ne pouvait pas être
+  écrite au journal d'administration, le message était perdu, ou imprimé sur le
+  terminal sous l'écran, qu'il décalait. Il termine maintenant le statut que
+  l'écran montre après le changement ; de même pour `authorized_keys`
+  (section 1).
+
+**Aussi** : `SECURITY_FR.md` dit ce que les scanners statiques de paquets
+signalent dans le code de BOB (un import dynamique, du base64 près de
+sous-processus, la lecture de `.ssh/`), chacun relu dans le code et trouvé faux
+positif ; le code est inchangé, un commentaire à chaque ligne.
+
+Aucun changement de formule de score ; aucune clé de constat ajoutée ni retirée ;
+aucun changement de schéma JSON ni de colonne CSV ; codes de sortie inchangés.
+**Tests** 27775 → **28149**, mutations 2969 → **3036**, toutes tuées.
+
 ## [0.46.0] — 04-12-2026
 
 **Mineure — les écrans tournent sous le compte appelant ; root n'écrit que ce qu'il vérifie.**

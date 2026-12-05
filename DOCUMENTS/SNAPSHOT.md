@@ -123,8 +123,8 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  bob 0.46.0     ~77.5 kLoC Python · 0 runtime deps outside stdlib        │
-│                 27775 unit tests · 33 doc files · 7+ distros field-tested │
+│  bob 0.47.0     ~79.3 kLoC Python · 0 runtime deps outside stdlib        │
+│                 28149 unit tests · 33 doc files · 7+ distros field-tested │
 └─────────────────────────────────────────────────────────────────────────┘
 
 LAYER (top→bottom = imports flow down)
@@ -172,7 +172,7 @@ LAYER (top→bottom = imports flow down)
     bob/json_output.py + html_output.py + csv_output.py + markdown_output.py + report_markdown.py
         ← export formatters
     bob/formatter.py + bob/i18n.py + bob/_i18n_safe.py + bob/locales/{en,fr}.json
-        ← locale-independent reconstruction + i18n (4271 keys per language;
+        ← locale-independent reconstruction + i18n (4444 keys per language;
           _i18n_safe.py since v0.8.2 = shared make_fallback_t + t_or_hardcoded)
 
 DATA (read-only at runtime, shipped in the package)
@@ -260,14 +260,15 @@ bodyguard-of-bits/
 │   │   └── _manage.py         ← edit_cron_email/schedule + plain wizard + run_manage_cron (424 L)
 │   ├── tui/                   ← optional curses subpackage (v0.4.1 extraction)
 │   │   ├── __init__.py
-│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (576 L)
+│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (590 L)
 │   │   ├── _palette.py        ← v0.16.1 THE curses colour chart, single source for all 3 screens (157 L)
-│   │   ├── _chrome.py         ← v0.16.3 THE bottom chrome: reserved context line + orange key banner (233 L)
+│   │   ├── _chrome.py         ← v0.16.3 THE bottom chrome: reserved context line + orange key banner (273 L)
 │   │   ├── _help.py           ← **NEW 0.45.0** (B-059) `h` on every wizard screen: that screen's help, from `screen_help.<topic>` (44 L)
 │   │   ├── cron.py            ← curses wizard for --install-cron / --manage-cron (1459 L)
 │   │   ├── fixlog.py          ← **NEW 0.40.0** the journal of --fix --apply in --manage-logs: days → commands → one command (a: note, root only), r: lines cut (251 L)
 │   │   ├── notepads.py            ← **NEW 0.45.0** (B-052) the notepads screen of `--manage-team`: a row per notepad with what you may do and what is wrong, Enter reads, `e` edits, `p` permissions or repair
 │   │   ├── config.py              ← **NEW 0.45.0** (B-048) `bob --manage-config`: the four tools, a tool's files, a file with BOB's findings beside its lines, `e` edit, `c` copies (compare, restore), the reload proposed
+│   │   ├── ssh_keys.py            ← **NEW 0.47.0** (B-069) the ssh entry of `--manage-config`: 1 Files, 2 Your keys (list, sheet; n c p a d), 3 Keys allowed into this account, 4 This host's keys
 │   │   ├── journals.py            ← **NEW 0.43.0** the journals in `--manage-logs` (landing screen's third choice), read-only
 │   │   ├── switch.py              ← **NEW 0.44.0** (B-051) one curses session for every wizard: F2 team, F3 cron, F4 logs, F5 config, F6 explain, Ctrl+G a selector; switching replaces the wizard; refused screens said
 │   │   └── team.py                ← **NEW 0.43.0** `--manage-team` on a full screen: landing (team, what is recorded, notepads, the masters and their mail — 0.45.0), members' attributes as boxes, the same code as `--team` / `--journals`
@@ -277,7 +278,7 @@ bodyguard-of-bits/
 │   ├── breakdown.py           ← --breakdown score computation transparency
 │   ├── exposure.py            ← attack-surface table (compute_exposure)
 │   ├── formatter.py           ← locale-independent reconstruction (v0.4.1)
-│   ├── i18n.py                ← t(key, **vars), 4271 keys per locale (strict parity)
+│   ├── i18n.py                ← t(key, **vars), 4444 keys per locale (strict parity)
 │   ├── locales/
 │   │   ├── en.json            ← English translation keys
 │   │   └── fr.json            ← French translation keys (strict parity)
@@ -305,6 +306,7 @@ bodyguard-of-bits/
 │   ├── team_mail.py           ← **NEW 0.45.0** (B-045, B-049) the masters mailed: at an attempt (written by root), the daily summary, late summaries and their reasons, the systemd timer / cron fallback
 │   ├── mail_probe.py          ← **NEW 0.45.0** a test message wherever BOB mails (`e` in --manage-cron's and --manage-team's address screens, the text menus): --test-email's checks, the answer said as it is
 │   ├── config_files.py        ← **NEW 0.45.0** (B-048) the configuration files BOB audits: files per tool (Include followed), validation on a copy (sshd -t, bash -n, apt indextargets, testparm and its warnings), atomic install keeping owner/mode/SELinux/ACL, copies, restore, the reload proposed
+│   ├── ssh_keys.py            ← **NEW 0.47.0** (B-069) the account's SSH keys: read (type, size, SHA256 fingerprint from the public part or the clear part of an OpenSSH private key, passphrase, files' dates by statx, where each serves: IdentityFile, ssh's default names, the agent, authorized_keys), made by ssh-keygen on the terminal (never -N), BOB's register `~/.config/bob/ssh_keys.json`, comment/passphrase/agent/retire (moved to `~/.ssh/retired/<day>/`), `authorized_keys` lines (options parsed, added, removed through `config_files.write_own`), the host's keys read only
 │   ├── _names.py              ← **NEW 0.43.0** account names marked in text (SO/SI), drawn in their colour by the shared screen drawer, stripped from every text output
 │   ├── journals.py            ← **NEW 0.43.0** one journal per domain (team, cron, admin) on `fix_journal._append`; `record(category, …)` whoever acts; `--journals` (what is recorded, `/etc/bob/journals.conf`)
 │   ├── team_wizard.py         ← **NEW 0.43.0** `--manage-team`: a numbered menu over the `--team` / `--journals` code
@@ -326,7 +328,7 @@ bodyguard-of-bits/
 │   └── _tty.py                ← safe_input + raw-mode read_line() + prompt_wizard() (Esc-to-cancel); EOFError swallow contract uniform (v0.6.1 I-2)
 ├── .ruff.toml                 ← v0.13.3 correctness-only lint gate (E9/F/B); nothing ignored since v0.14.0
 ├── scripts/lint_locales.py    ← v0.8.2 locale linter (EN/FR parity + placeholder sanity)
-├── tests/                     ← 624 test files, ~10136 functions, 27775 collected (0.46.0)
+├── tests/                     ← 626 test files, ~10225 functions, 28149 collected (0.47.0)
 ├── DOCUMENTS/                 ← public technical documentation
 ├── debian/                    ← Debian source package (bob-core/bob-tui/bob meta)
 ├── packaging/rpm/             ← Fedora COPR RPM spec
@@ -341,7 +343,7 @@ bodyguard-of-bits/
 
 ---
 
-## Module index — bob/ root (50 `.py` files; 49 rows below — `__init__.py` is covered in the tree instead) + bob/cron/ + bob/checks/ssh/ + bob/tui/
+## Module index — bob/ root (51 `.py` files; 50 rows below — `__init__.py` is covered in the tree instead) + bob/cron/ + bob/checks/ssh/ + bob/tui/
 
 | Module | LoC | Role |
 |---|---:|---|
@@ -372,7 +374,7 @@ bodyguard-of-bits/
 | `breakdown.py` | 257 | `--breakdown` / `-B` score computation transparency display; **v0.40.0** `breakdown_state` (what the engine held, kept in a `-d` report's `.state`) and `breakdown_lines` (replayed through `display_breakdown` itself, for the `b` block of the `--manage-logs` preview) |
 | `exposure.py` | 302 | `compute_exposure()` — attack-surface table for the audit summary (synthesises firewall state + ports + network context + finding keys) |
 | `formatter.py` | 119 | `format_finding()`, `format_deduction()` — locale-independent via `template_vars` |
-| `i18n.py` | 309 | `t(key, **vars)`, locale auto-detect (POSIX), 4271 keys EN/FR |
+| `i18n.py` | 309 | `t(key, **vars)`, locale auto-detect (POSIX), 4444 keys EN/FR |
 | `compare.py` | 918 | `AuditBaseline`, `AuditDelta`, `build_baseline()`, `compute_delta()`, `display_delta()`. **v0.9.0 F-2**: `AuditBaseline.hostname` field + `BaselineLoadError` + strict-mode `load_baseline(path, strict=True)` for `--diff [PATH]` cross-machine compare. **v0.9.2**: `load_baseline` calls `bob._v090_renames.remap_finding_key` per entry to remap legacy section prefixes at load + `BaselineLoadError` raise sites use `_i18n_safe.t_or_hardcoded` for 4 new `compare.baseline_load.*` keys. |
 | `correlation.py` | 161 | 6 compound-risk rules (`CorrelationRule` with frozensets) |
 | `recurrence.py` | 101 | Recurring finding tracker: consecutive-audit counters |
@@ -388,7 +390,8 @@ bodyguard-of-bits/
 | `team_journal.py` | 68 | **v0.43.0** the team journal: a thin layer over `journals.py` (`append`, `load`, last declaration digest) |
 | `team_mail.py` | 554 | **v0.45.0** (B-045, B-049) the masters' mail: `after_attempt` (called by `team_journal.append`, so as root; `each` / `first` of the day), `masters_changed` (to the other masters), `summary` (`--team mail-summary`: each day due since the mail was set, late ones said with `missed_reason` — off only between two boots `journalctl --list-boots` knows, the running boot lasting until now), `schedule` (`bob-team-mail.timer` with `Persistent=true`, `/etc/cron.d/bob_team_mail`, or root's crontab). Every mail written to the team journal; never raises |
 | `mail_probe.py` | 84 | **v0.45.0** (asked by the user, 29 November 2026) `send_test(to, t, purpose)` — a valid address, a `sendmail` binary, the real hand-over, said without its glyph (the screen gives the tone); traced as `--test-email` (admin journal, `config`; for a master the account, never the address); `from_screen` asks the team's perimeter (`config`) on the context row first |
-| `config_files.py` | 1515 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
+| `config_files.py` | 1539 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
+| `ssh_keys.py` | 885 | **v0.47.0** (B-069) `keys(home)` → `Panel` (keys, folder/agent/register states), `host_keys()`, `allowed()` / `parse_allowed()` / `added_text()` / `removed_text()`, `keygen_command()` (never `-N`), `comment_command()` / `passphrase_command()` / `agent_command()`, `retire()`, `record_key()` / `read_registry()` (a register BOB cannot read is never replaced); seams `_home`, `agent_fingerprints`, `HOST_DIR` (conftest points them away from the host) |
 | `_names.py` | 78 | **v0.43.0** account names in colour in every wizard: `mark`, `cell` (padded), `segments` (for `tui/fixlog._draw`), `plain` (every text output) |
 | `journals.py` | 365 | **v0.43.0** journals per domain — `team`, `cron` (scheduled audits, address book), `admin` (configuration, deleted reports, changes of what is recorded); `record()` (never raises: a trace not written is said), settings with hand-edit detection, `journal_lines`, `run` for `--journals` |
 | `team_wizard.py` | 203 | **v0.43.0** `--manage-team`: show, init, grant, revoke, remove, what is recorded, read a journal — through `team.command` and `journals.set_categories` |
@@ -398,6 +401,7 @@ bodyguard-of-bits/
 | `tui/_palette.py` | 128 | **v0.16.1** the five curses colour pairs, defined once. `SELECTION` / `ACCENT` / `NORMAL` / `NOTICE` / `BANNER` + `init_palette(curses, notice=)` + `selection_background(curses)`. Before it, `explain.py`, `manage_logs.py` and `tui/cron.py` each called `init_pair` themselves with the same chart — they agreed, which is why the cursor row and the banner shared a cyan background on all three screens. Selection is now orange (xterm-256 index 208, falling back to `COLOR_YELLOW` on an 8-colour terminal). `notice` is the one per-screen slot: red for a warning list, cyan for `--explain`'s detail heading. **Do not call `init_pair` outside this module** — a guard rejects it. **v0.16.3** adds `marked_attr(curses, has_color)`: a row toggled with Space reads red bold, or underlined without colour, on every screen — it was red in `--manage-logs`, yellow in `--manage-cron` and uncoloured in both e-mail screens. **v0.16.3** also adds three pairs: `PROFILE` (the `[ profile ]` heading in `--explain`), `FOOTER` (white on orange — the key banner) and `CONTEXT` (white on black — the line reserved above it). All three take their orange from the same `selection_background()` call as the cursor row, so the chart cannot disagree with itself |
 | `tui/_chrome.py` | 135 | **v0.16.3** the bottom of every wizard, drawn once. `chrome_height()` sizes a screen's body; `context_row()` says where a prompt belongs; `draw()` paints the reserved line and the orange key banner under it. Before it, the hints were accent-coloured text on the last row and two screens painted over that row: `--manage-logs` replaced the whole key line with its delete confirmation — asking for a destructive confirmation on a screen that had just hidden the cancel key — and the cron wizards drew seven text prompts at `h - 1`, on top of the footer they had just drawn. Every screen also sized its body `h - 2`, one short whenever the hints wrapped, so the second banner row landed on the body's last entry. The banner takes a second row rather than truncating: at 80 columns five screens overflow in French, and a `[:w]` slice cuts from the right, where the exit hint sits. Never imports curses |
 | `tui/_help.py` | 44 | **v0.45.0** (B-059, asked by the user) the help of a wizard screen on `h`: `lines` (the topic's text, `# ` headings in the title colour), `show` (drawn by the journal reader, Esc back), `handled` (True when the action was help). Each screen names its topic; the texts are `screen_help.<topic>.title/.body` in both locales; a guard ties every topic named in code to its text and back |
+| `tui/ssh_keys.py` | 757 | **v0.47.0** (B-069) the ssh menu of `--manage-config` and its screens: `menu`, `key_list`, `sheet_lines` (what is measured, where it serves, what is not), `new_key` (type, purpose, name, comment, the command confirmed, ssh-keygen on the terminal with BOB's pause line), the sheet's c/p/a/d, `allowed_list` (n, d; a second confirmation over SSH), `host_list` (read only); sheets wrapped, never cut |
 | `tui/fixlog.py` | 251 | **v0.40.0** the journal of `--fix --apply` under `--manage-logs`'s landing screen: `run` (the verdict in its colour, then one line per day, most recent first; `r` the lines cut, announced only when there are some), `_day` (its commands in the order they ran), `_entry` (detail, witness, notes; `a` adds one, offered to the journal's owner only, the others told how). Never imports curses at top level |
 | `tui/cron.py` | 1284 | Curses TUI for `--install-cron` / `--manage-cron`; `_Schedule(IntEnum)` (DAILY/WEEKDAYS/MONTHDAYS/CUSTOM) + `_is_printable_input_char` helper (v0.5.x) + `_curses_choice_screen` (v0.16.1, the three audit-dimension screens). `_WizardEntry` carries `time_simple` since v0.16.1 — its absence crashed every interactive `--install-cron` from v0.7.0 to v0.16.0 |
 | `manage_logs.py` | 2087 | `--manage-logs` curses TUI with score history chart; **v0.18.1** opens on a folder picker (`_dir_picker`) of tracked log directories (`_declared_dirs` / `_forget_dir` — kept until explicitly forgotten), Enter browses one (`_browse_dir`, nested); `_is_finding_continuation` helper + 3 bare `input()` now catch EOFError (v0.5.x) |
@@ -969,7 +973,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 ## Quick references
 
 - **Add a service**: edit `bob/data/services.json` (38 entries, schema in `bob/data/schemas/`). No Python code change. See [README_DEV.md § Adding a service](README_DEV.md).
-- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 4271 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
+- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 4444 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
 - **Add a check** (full checklist):
   1. Create `bob/checks/foo.py` with `FooSnapshot.from_system()` + `check_foo(snapshot, t)` (follow the pattern of an existing simple check, e.g. `ntp.py`).
   2. Wire in `bob/runner.py`: add the import at the top, add a `_Section` entry to the `_SECTIONS` tuple (`bob/runner.py`, v0.9.0 D-2) — `_ALL_SECTIONS` is *derived* from it (`tuple(s.name for s in _SECTIONS if not s.always_on)`) and cannot be appended to, and invoke via `_sec("foo", foo_snapshot, check_foo)` in the appropriate GROUP block.
@@ -995,12 +999,12 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Metric | Value | Source |
 |---|---:|---|
 | Python source (bob/) | 53,849 LoC across 137 files (0.26.0 work tree) | `find bob -name '*.py' | xargs wc -l` |
-| Tests | 624 test files, ~10136 functions, **27775 collected** (0.46.0) | `pytest --collect-only -q` |
+| Tests | 626 test files, ~10225 functions, **28149 collected** (0.47.0) | `pytest --collect-only -q` |
 | Runtime deps outside stdlib | **0** | `pyproject.toml` |
 | Optional runtime deps | `geoip2` (IP geolocation) | `pipx inject bodyguard-of-bits geoip2` |
 | Distro CI matrix | 7 distro containers + 1 emulated arm64 job | `.github/workflows/integration.yml` |
 | Python versions tested | 3.10, 3.11, 3.12, 3.13, 3.14 | `.github/workflows/tests.yml` + `pyproject.toml` classifiers |
-| Locale keys | 4271 EN ↔ 4271 FR (strict parity) | `bob/locales/{en,fr}.json` |
+| Locale keys | 4444 EN ↔ 4444 FR (strict parity) | `bob/locales/{en,fr}.json` |
 | EXPLAIN_KEYS | 241 (in 62 prefixes) | `bob.explain.EXPLAIN_KEYS` |
 | CIS references | 241 primary (91 CIS Ubuntu 22.04 + 7 CIS Docker 1.6 + 7 CIS Kubernetes 2.0 + **1 CIS Red Hat 8/9** + 135 BOB-authored best-practice) + **339 cross-benchmark citations** on 95 keys (91 CIS Debian 12 + 82 CIS Debian 13 + 91 CIS Ubuntu 24.04 + 75 CIS Ubuntu 26.04, the last Level 1 only as ComplianceAsCode publishes it since 20 November 2026; sourced from ComplianceAsCode/content by `scripts/gen_cis_benchmarks.py`, which also re-bases the primary Ubuntu 22.04 numbering onto CAC v2.0.0 from the rule anchor) | `bob/data/cis_refs.json` |
 | Known services | 39 | `bob/data/services.json` |
@@ -1013,7 +1017,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Doc files | 26 public markdown (20 in `DOCUMENTS/` + 6 at the repo root) + 3 man pages | `DOCUMENTS/` + `man/` |
 | JSON schema_version | `"3"` only (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9) | `bob.json_output.DEFAULT_SCHEMA_VERSION` |
 | Release-engineering CI guards | 5 — 3 workflow-level (integration-first / smoke-after-commit / smoke-plugin) + 2 pytest guards (`tests/test_version_consistency.py`, `tests/test_doc_version_consistency.py`) **plus the ruff correctness gate** (v0.13.3, `bob/` only, nothing ignored since v0.14.0) | `.github/workflows/*.yml` |
-| Version | 0.46.0, released 2026-12-04 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
+| Version | 0.47.0, released 2026-12-05 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
 | Supported branch | 0.43.x (everything ≤ 0.42.x is EOL — latest-minor-only policy) | `SECURITY.md` |
 | First release | v0.1.0 (2026-04-26) | `CHANGELOG.md` |
 

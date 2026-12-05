@@ -84,8 +84,18 @@ CONFIRM_ACTIONS = (_keys.CONFIRM,)
 def ask_confirm(stdscr, curses, t, question: str) -> bool:
     """Ask *question* on the context line, in the prompts' colour, over the
     confirmation's banner: ``y`` confirms, any other key cancels."""
-    draw(stdscr, curses, t, CONFIRM_ACTIONS, curses.has_colors(),
-         context=f"  {confirm_text(t, question)}", tone=PROMPT)
+    text = f"  {confirm_text(t, question)}"
+    h, w = stdscr.getmaxyx()
+    if not fits(text, w, h):
+        # v0.47.0 (external review) — past the rows a context may take, the
+        # question would end in "…": what is confirmed would not be read
+        # whole. Refused instead; the banner says any key goes on.
+        draw_text(stdscr, curses, curses.has_colors(), ["  " + t("cron_ui.press_any_key")],
+                  context=refused(t("tui.confirm_too_long")))
+        stdscr.refresh()
+        stdscr.getch()
+        return False
+    draw(stdscr, curses, t, CONFIRM_ACTIONS, curses.has_colors(), context=text, tone=PROMPT)
     stdscr.refresh()
     return stdscr.getch() in (ord("y"), ord("Y"))
 
@@ -180,8 +190,38 @@ def draw_text(stdscr, curses, has_color: bool, lines: "list[str]",
             end = min(end, w - 1)
             if 0 <= start < end:
                 _safe_at(stdscr, curses, h - 1 - i, start, line.ljust(w - 1)[start:end], cap_attr)
-    _safe(stdscr, curses, h - 1 - len(lines),
-          context.ljust(w - 1)[:w - 1], ctx_attr)
+    # v0.47.0 (found with B-069, 4 December 2026) — a context longer than the
+    # screen is wide was cut: a confirmation's command no longer written in
+    # full, "any other key cancels" lost, a status's last words gone. It is
+    # wrapped now, its first rows over the body's last ones, for this frame.
+    rows = context_rows(context, w)
+    for i, row in enumerate(reversed(rows)):
+        _safe(stdscr, curses, h - 1 - len(lines) - i, row.ljust(w - 1)[:w - 1], ctx_attr)
+
+
+#: At most this many rows for a context; past them, the last row says the rest was cut.
+CONTEXT_ROWS = 6
+
+
+def fits(context: str, width: int, height: int) -> bool:
+    """Whether *context* shows whole: within CONTEXT_ROWS, and on a screen
+    tall enough for it, its banner and the title row."""
+    rows = len(context_rows(context, width, cap=False))
+    return rows <= CONTEXT_ROWS and rows + 3 <= height
+
+
+def context_rows(context: str, width: int, *, cap: bool = True) -> "list[str]":
+    """*context* wrapped to the screen's width, continuation rows indented."""
+    import textwrap
+    if len(context) <= width - 1:
+        return [context]
+    indent = "  "
+    rows = textwrap.wrap(context, width - 1, subsequent_indent=indent, drop_whitespace=True,
+                         break_on_hyphens=False) or [context]
+    if cap and len(rows) > CONTEXT_ROWS:
+        rows = rows[:CONTEXT_ROWS]
+        rows[-1] = rows[-1][:max(0, width - 2)] + "…"
+    return rows
 
 
 def draw_header(stdscr, curses, title: str, has_color: bool) -> None:

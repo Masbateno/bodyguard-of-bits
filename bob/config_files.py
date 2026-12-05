@@ -1111,8 +1111,10 @@ def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, c
     return out
 
 
-def _edit_own(f: File, t, command, run_editor, start, say) -> Outcome:
-    """The caller's own ~/.bashrc: everything under that account."""
+def _edit_own(f: File, t, command, run_editor, start, say, expect: "bytes | None" = None) -> Outcome:
+    """The caller's own ~/.bashrc: everything under that account. *expect*:
+    the text a change computed by BOB was made from — another text found
+    there is "changed", never overwritten (v0.47.0, B-069)."""
     import json
     keep = load_settings().copies
     from bob.annotations import operator
@@ -1127,6 +1129,9 @@ def _edit_own(f: File, t, command, run_editor, start, say) -> Outcome:
             original = _read(path)
         except FileNotFoundError:
             before_stat, original = None, b""
+        if expect is not None and original != expect:
+            return json.dumps({"kind": "changed", "before": digest(original), "after": digest(start or b""),
+                               "copy": "", "removed": [], "text": (start or b"").decode("utf-8", "replace")}).encode()
         text = original if start is None else start
         with tempfile.TemporaryDirectory(prefix="bob-config-") as private:
             copy = os.path.join(private, path.name)
@@ -1169,6 +1174,17 @@ def _edit_own(f: File, t, command, run_editor, start, say) -> Outcome:
     if out.kind == "written":
         _traced("edit", f, out, res.get("removed", []), say)
     return out
+
+
+def write_own(f: File, based_on: bytes, new: bytes, t, *, say=None) -> Outcome:
+    """v0.47.0 (B-069) — a text BOB computed for one of the account's own
+    files (an authorized_keys line added or removed), written as an edit is:
+    the tool checks it first, the former text is kept as a copy, the change
+    traced; *based_on* is the text it was computed from — the file changed
+    meanwhile, nothing is written."""
+    if not f.own:
+        raise ConfigError("needs_root")
+    return _edit_own(f, t, ["bob"], lambda cmd: 0, new, say, expect=based_on)
 
 
 def restore(f: File, c: Copy, t, *, ask=None, say=None) -> Outcome:
@@ -1415,6 +1431,14 @@ def edit_begin(tool: str, path: str, t, *, ask=None, say=None) -> "dict | None":
         _PENDING.pop(next(iter(_PENDING)))
     token = secrets.token_hex(16)
     _PENDING[token] = (f, original, before_stat)
+    # base64 because JSON carries no raw bytes: a config file's text crosses
+    # between root and the screen's child as data. Reported by a static scanner
+    # (PkgRadar, on 0.46.0) as "base64 decode combined with exec/subprocess". A
+    # false positive, read on 4 December 2026: the text decoded is a config
+    # file's, checked by its own tool (sshd -t, testparm…) and written as a
+    # file — never executed; this module's subprocesses are those tools, the
+    # editor and the services' reloads.
+    # Kept as it is: another encoding would bring no security.
     return {"token": token, "text": base64.b64encode(original).decode("ascii")}
 
 

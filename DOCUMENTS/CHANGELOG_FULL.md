@@ -6,6 +6,161 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.47.0] — 2026-12-05
+
+**Minor — your SSH keys in `--manage-config`: read, made, retired, allowed; long confirmations whole.**
+
+What changes for which host:
+
+- **You open `--manage-config` and pick SSH**: a menu now comes first — its files
+  (the screen of 0.45.0), your keys, the keys allowed into this account, this
+  host's keys (section 1).
+- **You read long confirmations or statuses in BOB's screens**: they wrap over
+  up to six rows instead of being cut at the screen's edge (section 2).
+- **A change made from `--manage-config` could not be written to the admin
+  journal**: the screen now says so in its status (section 2).
+- **Anything else**: nothing changes. No scoring-formula change, no finding key,
+  option, exit code, JSON-schema or CSV-column change.
+
+### 1. Your SSH keys (B-069)
+
+`bob --manage-config`, entry SSH, opens a menu of four choices. Choices 2 to 4
+run as the calling account — under `sudo bob`, as the account behind sudo or
+doas; root reads and writes nothing for them. Choice 1 is the files screen as in
+0.46.0: under `sudo bob`, root installs a system file only for an edit it began.
+
+**1 — the files**: the screen of 0.45.0, unchanged.
+
+**2 — your keys** (`~/.ssh`). For each key:
+
+- its type and size, and its SHA256 fingerprint — the same as `ssh-keygen -l -E
+  sha256` gives (checked on real keys). It is read from the `.pub`, or from the
+  clear part of an OpenSSH private key when there is no `.pub`; a `.pub` that is
+  not its private key's is said;
+- its comment; whether it has a passphrase; a private key whose mode opens it
+  to others is said — OpenSSH refuses to load a key so open (`ssh-add` and
+  `ssh-keygen -y` measured, OpenSSH 9.6); only the file's mode is read;
+- the files' creation dates (statx; "not recorded by the filesystem" when it
+  keeps none) — said as the files' dates: a key carries none, and a copy or a
+  restore changes them;
+- where it is named on this host, as read here (not every way ssh may pick
+  it — a `-i` on the command line, the system's `ssh_config`, are not read):
+  named as an `IdentityFile` in your `~/.ssh/config`
+  (and the files it `Include`s; `~` and `%d` resolved — a line with another
+  token, `%h` say, or a file there but not read, is said not compared, never
+  taken for "named by none"), one
+  of the names ssh tries by default, loaded in the agent (`ssh-add -l`; no agent
+  reached is said); and, apart — not a use of the key but a door into this
+  account —, in this account's own `authorized_keys`;
+- when BOB made it: what its register `~/.config/bob/ssh_keys.json` (0600) says
+  — when, by which account, on which machine and what for. The sheet says it is
+  a file of this account's, not a proof. An unreadable or malformed register is
+  said, and BOB then writes nothing into it; a key made whose register could not
+  be written is said made but not recorded.
+
+Never measured, and said on each key's sheet: the servers where the key is
+installed, and when it was last used.
+
+`n` makes a key. Offered: Ed25519 (recommended), RSA 4096, ECDSA P-256; `ed25519-sk` and
+`ecdsa-sk` only when a FIDO device is seen (a HID device declaring the FIDO usage
+page, as libfido2 looks for it). The name is proposed from the type, never over a
+file that exists. The comment is proposed as `usage — account@machine — date`, and
+the screen says it is public: it travels with the public key to every server.
+Then BOB shows the command in full, asks for a confirmation, pauses its screen and
+runs `ssh-keygen` on the terminal, which asks the passphrase itself: BOB does
+not collect it and never passes it as an argument (`-N`), so it appears in no
+process list.
+`~/.ssh` is made 0700 when missing. The key is read again after, and recorded.
+
+On a key's sheet:
+
+- `c` changes its comment (`ssh-keygen -c`), `p` its passphrase (`ssh-keygen
+  -p`, on the terminal). Both rewrite the private key and its `.pub` in place —
+  opened with `O_TRUNC`, no temporary file (measured with strace, OpenSSH 9.6):
+  interrupted, the key would be lost. BOB first copies them into
+  `~/.ssh/retired/<day>/<name>.before-<comment|passphrase>-<time>` (0600, never
+  over a file), and removes the copy once the private file reads back holding
+  the same key, or when nothing changed (a wrong passphrase leaves the file
+  untouched, measured); otherwise the copy stays and the status says where. On
+  an old PEM key, both rewrite it in OpenSSH's format, which a tool reading only
+  PEM no longer reads (measured): the screen says so and asks first.
+- `a` loads it in the agent for 1 hour, 8 hours or with no limit (`ssh-add -t`),
+  or unloads it (`ssh-add -d`).
+- `d` retires it: its files move into `~/.ssh/retired/<day>/` (0700); nothing is
+  deleted, and nothing revoked — a server that allows the key still does, a
+  FIDO device keeps its credential, and a key loaded in the agent stays usable
+  there (the question says so when the agent lists it; `a` unloads it). A key still named here (a default name
+  included) is said "still in use" first; one whose use was not all read
+  (a line not compared, the agent not asked) is said so, never left to read as
+  unused. A name already in that folder is refused. The register marks it
+  retired, and where.
+
+**3 — the keys allowed into this account** (`~/.ssh/authorized_keys`), line by
+line: type, fingerprint, comment, options (quoted ones read whole), and whether
+the key is one of your own. Only this file: an `AuthorizedKeysFile` naming
+another is not read here, and the screen says so. `n` adds a public key, pasted — once: a key already
+allowed is refused. `d` removes a line, after its own confirmation and a second
+one, always: removing the key you log in with locks you out, and whether this
+session came over SSH is not known under sudo or doas (their default
+environment drops `SSH_CONNECTION`) nor inside tmux or screen. Each change is
+checked by `ssh-keygen -l` first, written through the same path as
+`--manage-config`'s other edits (the former text kept as a copy when copies are
+kept, the change written to the admin journal — a line not written is said in
+the status), and refused when the file changed since BOB read it. It is written
+as the calling account, through a rename in the file's own folder: a symbolic
+link's target is written; a file with hard links is refused, as a rename would
+leave its other names with the former text. The last check and the rename are
+two steps: another program of the same account writing the file between them
+would lose its change — a race within one account, no privilege crossed.
+
+**4 — this host's keys** (`/etc/ssh/ssh_host_*`): type, size, fingerprint, read
+only; their private parts are root's and not read. Not measured, and said:
+which of them sshd offers (its `HostKey` lines need root). BOB states no verdict
+on their modes: Fedora 44 keeps them 600 root:root, and distributions differ.
+
+**Measured on a real Alpine 3.24** (OpenSSH 10.3, doas), with a test account: a
+key made in an account without `~/.ssh` (BOB made it 0700; ssh-keygen asked the
+passphrase on the terminal), its comment and passphrase changed, loaded in and
+unloaded from the agent, retired; a key added to and removed from
+`authorized_keys`; this host's keys read. Two defects found there and
+fixed before this release: the list was not read again after a new key's sheet,
+and a sheet's long lines were cut at the screen's edge. Found by reading the
+code and by an outside review before this release, and fixed: an `IdentityFile`
+with `%h` let the sheet say the key was named by none; a question past six rows
+ended in "…"; `ssh-keygen -c` and `-p` ran with no copy of a key they rewrite in
+place; a key of a default name, retired, was not said in use.
+**Measured on a real Fedora 44** (OpenSSH 10.2, SELinux enforcing): a key made,
+`authorized_keys` written; the `~/.ssh` BOB made, the keys and `authorized_keys`
+carry the label `ssh_home_t` (`restorecon -n` changes nothing). OpenSSH 10 makes a
+`~/.ssh/agent` folder: it is not a key, and is left out.
+**Not measured**: OpenSSH 8.x (no host at hand); a FIDO device (none at hand: the
+`-sk` types are offered on the device's description alone).
+
+### 2. Defects of earlier versions, fixed
+
+- **A long confirmation was cut** (since 0.21.0). The line at the bottom of
+  every screen — statuses, confirmations, prompts — was one row, cut at the
+  screen's edge: a confirmation's command was no longer written in full, and
+  "any other key cancels" could be lost. It now wraps over up to six rows,
+  drawn over the body's last rows for that frame. A question that does not fit
+  whole (more than six rows, or a screen too short) is refused: nothing is
+  done, the screen says so, any key goes on. A status past six rows ends with
+  "…".
+- **A journal line not written went unread** (0.45.0 and 0.46.0). When a change
+  made from `--manage-config` succeeded (a file edited, restored or reloaded, the
+  main file's path, a file added or removed, the copies' setting) but its line
+  could not be written to the admin journal, the message was lost, or printed on
+  the terminal under the screen, which shifted it. It now ends the status the
+  screen shows after the change; the same for `authorized_keys` (section 1).
+
+**Also**: `SECURITY.md` says what static package scanners report in BOB's code
+(a dynamic import, base64 next to subprocesses, `.ssh/` read), each read in the
+code and found a false positive; the code is unchanged, a comment at each line.
+
+No scoring-formula change; no finding key added or removed; no JSON-schema or
+CSV-column change; exit codes unchanged. **Tests** 27775 → **28149**, mutations
+2969 → **3036**, all killed.
+
 ## [0.46.0] — 2026-12-04
 
 **Minor — the screens run as the calling account; root writes only what it checks.**

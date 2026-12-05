@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.46.x         | ✅ current          |
+| 0.47.x         | ✅ current          |
+| 0.46.x         | ❌ end of life      |
 | 0.45.x         | ❌ end of life      |
 | 0.44.x         | ❌ end of life      |
 | 0.43.x         | ❌ end of life      |
@@ -171,15 +172,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.46.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.47.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.47.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.48.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.45.x is end-of-life as of the day 0.46.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.45.x
-must `pipx upgrade bodyguard-of-bits` to v0.46.x.
+**v0.46.x is end-of-life as of the day 0.47.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.46.x
+must `pipx upgrade bodyguard-of-bits` to v0.47.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -717,6 +718,27 @@ SELinux on RHEL/Fedora):
   - Recommend installing BOB with `pipx` (default upstream install path) so
     it lives in `~/.local/pipx/venvs/bodyguard-of-bits/` rather than a
     shared system Python environment.
+
+## What static package scanners report
+
+Scanners that read the published package without running it (PkgRadar, for
+one) report patterns in BOB's code. Those reported so far, each read in the
+code, are false positives; they are kept, with a comment at the line:
+
+  - **"Dynamic dangerous import"** — `__import__("os")` in `bob/_sandbox.py`
+    (reported on 0.45.1): it runs in BOB's own process before any plugin
+    code, and returns the `os` already loaded; no plugin can reach it.
+  - **"base64 decode combined with exec/subprocess"** — `bob/config_files.py`
+    (reported on 0.46.0): the text of a configuration file crosses between
+    root and the screen as base64 because JSON carries no raw bytes; once
+    decoded it is checked by its own tool (`sshd -t`, `testparm`…) and written
+    as a file, never executed.
+  - **"Credential file access"** (`.ssh/`): BOB reads `~/.ssh` on purpose —
+    the SSH checks and, since 0.47.0, the key panel of `--manage-config`. It
+    reads key files as the calling account, sends none of them anywhere, and never
+    reads a passphrase (`ssh-keygen` asks it itself).
+
+A finding not listed here is worth a report (see *Reporting a vulnerability*).
 
 ## Disclosure policy
 
