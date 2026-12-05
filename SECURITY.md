@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.47.x         | ✅ current          |
+| 0.48.x         | ✅ current          |
+| 0.47.x         | ❌ end of life      |
 | 0.46.x         | ❌ end of life      |
 | 0.45.x         | ❌ end of life      |
 | 0.44.x         | ❌ end of life      |
@@ -172,15 +173,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.47.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.48.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.48.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.49.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.46.x is end-of-life as of the day 0.47.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.46.x
-must `pipx upgrade bodyguard-of-bits` to v0.47.x.
+**v0.47.x is end-of-life as of the day 0.48.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.47.x
+must `pipx upgrade bodyguard-of-bits` to v0.48.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -359,7 +360,25 @@ BOB makes three assumptions about its operating environment:
      apt), checks that the file did not change meanwhile (a change made in the
      instant between that reading and the replacement is not seen), keeps a
      copy, then
-     installs it. Still run as root: `--install-completion`,
+     installs it. **Since 0.48.0** (B-071) the assisted edit writes through
+     that same path, and sshd's reload after any write of an sshd file from
+     `--manage-config` (assisted, `e`, a copy restored) arms a timed rollback
+     first:
+     root keeps the former text in `/var/lib/bob/rollback` (0600, in a 0700
+     folder) and starts a systemd timer (`systemd-run`), or a process of its
+     own session, that later runs BOB's own code as root (this interpreter,
+     isolated with `-I`, BOB's package folder first on its path — so a BOB
+     installed in a folder another account may write gives that account the
+     rollback's root, as it already gives it `sudo bob`); it gives the former
+     text back only into the file BOB wrote (same device and inode, a link
+     followed and the file's own mode kept) while its text is still BOB's,
+     then runs root's own reload command; a rollback that cannot be armed
+     tries to give the former text back at once, without a reload, and says
+     when it could not. Keeping the change removes the state. Root also
+     measures what sshd applies (`sshd -T` on the main file of its own list;
+     the child sends no path, only the answer comes back). Before "keys
+     only", root counts the keys in every account's `authorized_keys` — the
+     counts go to the child, never a key. Still run as root: `--install-completion`,
      `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
      reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused

@@ -6,6 +6,257 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.48.0] — 05-12-2026
+
+**Mineure — SSH dans `--manage-config` : chaque directive à côté de ce que l'hôte applique ; modifications assistées, retour arrière minuté.**
+
+Ce qui change, pour quel hôte :
+
+- **Vous ouvrez `--manage-config` et choisissez SSH** : le menu a une cinquième
+  entrée, les directives (section 1) ; la vue d'un fichier a `i` (la directive
+  d'une ligne) et, pour un fichier de sshd ou de ssh, `a` (la modification
+  assistée, section 2).
+- **Vous écrivez un fichier de sshd depuis `--manage-config`** (`e`, une copie
+  restaurée, la modification assistée) : le rechargement de sshd arme désormais
+  d'abord un retour arrière minuté (section 3).
+- **Une erreur du système ou du terminal survient dans `--manage-config` ou
+  `--manage-team`** : BOB finit maintenant avec 3 et le dit, au lieu de
+  retomber sur la forme texte (section 4).
+- **Tout le reste** : rien ne change. Aucun changement de formule de score, de
+  clé de constat, d'option, de schéma JSON ni de colonne CSV.
+
+### 1. Les directives (B-070)
+
+`bob --manage-config`, SSH, entrée 5 : 62 directives (41 de `sshd_config`, 21
+de `ssh_config`) — celles que BOB audite et les plus courantes. Chaque panneau a
+deux parties, jamais mêlées :
+
+- **Connaissance générale**, tirée des pages de manuel d'OpenSSH
+  (`sshd_config(5)`, `ssh_config(5)`), pas une mesure de cet hôte : ce que fait
+  la directive, son intérêt, ses dangers, ses valeurs, si ses lignes
+  s'additionnent ou si la première valeur lue gagne.
+- **Mesuré sur cet hôte, à l'ouverture du panneau** :
+  - la version installée (`sshd -V`, `ssh -V`) ;
+  - le défaut de cette version : `sshd -T -f /dev/null` avec une clé d'hôte
+    jetable créée dans un dossier privé puis effacée (sans elle, sshd refuse un
+    compte autre que root), `ssh -G -F /dev/null kb.invalid` (un nom d'hôte qui ne peut pas exister) ;
+    quand sshd refuse (OpenSSH 9.6 refuse `-T` tant que `/run/sshd` n'existe
+    pas), son refus est cité tel quel, puis le défaut relevé pour la même
+    version — présenté comme relevé, pas mesuré, et seulement quand tous les
+    relevés de cette version concordent ;
+  - la valeur que sshd applique (`sshd -T` sur le fichier principal ; sous
+    `sudo bob`, mesurée par root — section 3) ;
+  - les lignes qui la fixent, dans l'ordre où sshd (ssh) les lit, chacune dite
+    gagnante, sans effet (et quelle ligne passe avant), additionnée, ou dans son
+    bloc `Match` ; une valeur que sshd applique autrement que les lignes lues est
+    dite ;
+  - un défaut qui diffère entre les 11 versions de distribution relevées le
+    5 décembre 2026 (Debian 12 et 13, Ubuntu 24.04 et 26.04, Linux Mint 22.3,
+    Fedora 43 et 44, openSUSE Leap 16.0, Alpine 3.22 et 3.24, Kali Rolling) est
+    dit ;
+  - les constats de BOB sur la directive (un audit de SSH lancé à ce moment) et
+    la référence CIS de l'hôte.
+
+Dans la vue d'un fichier de sshd ou de ssh, `i` et un numéro de ligne ouvrent le
+panneau de la directive de cette ligne, avec si `sshd -t` (`ssh -G`) accepte
+cette ligne seule (ses mots s'il la refuse) — jamais pour une ligne `Match`, `Host` ou `Include` (`Match exec`
+lancerait sa commande). Une directive hors de la base garde sa partie mesurée ;
+ses lignes sont listées sans verdict.
+
+Non mesuré, et dit : ce qu'obtient une connexion donnée (un bloc `Match` dépend
+de qui se connecte et d'où ; `sshd -T -C user=…,addr=…` le demande à sshd).
+
+### 2. La modification assistée (B-071)
+
+`a` dans la vue d'un fichier de sshd ou de ssh.
+
+**sshd** (`sshd_config` et ses fichiers inclus) : un formulaire par groupes —
+qui peut se connecter, comment, transferts, limites, où sshd écoute,
+journalisation (22 champs). Chaque champ montre ce que dit ce fichier, ce que
+sshd applique et le défaut de cette version, mesurés à l'ouverture du
+formulaire ; ce qui n'a pas pu être mesuré est dit au-dessus des champs, et le
+champ affiche `—`. `i` ouvre la directive du champ (section 1). Entrée change
+une valeur, vérifiée à la saisie (ses valeurs, un nombre, une durée, un port ;
+jamais un `#`, un guillemet ni un saut de ligne) ; `d` retire la ligne du champ
+du fichier. Les listes cryptographiques (`Ciphers`, `MACs`, `KexAlgorithms`,
+`HostKeyAlgorithms`, `AuthenticationMethods`) ne sont pas proposées : une liste
+écrite fige les défauts d'OpenSSH, qui suivent ses versions.
+
+Le texte est régénéré en gardant chaque ligne que le formulaire ne connaît pas —
+commentaires, `Include`, blocs `Match` (en lecture seule), autres directives :
+une valeur change sur sa propre ligne ; une nouvelle directive se place avant le
+premier `Match` du fichier (à la fin, après une ligne vide, s'il n'y en a pas) ;
+`Port` et `ListenAddress` ont une ligne par valeur.
+
+`w` montre, avant toute écriture :
+
+- la différence ;
+- ce qui gagnera pour une connexion hors des blocs `Match`, calculé sur les
+  lignes lues avec le nouveau texte du fichier — un fichier inclus lu plus tôt
+  qui l'emporte sur le changement est dit (calculé, pas mesuré : `sshd -t`
+  vérifie le texte avant l'écriture) ;
+- ce qui peut couper l'accès :
+  - **refusé** : plus aucune connexion par mot de passe, keyboard-interactive ou
+    clé ; `AllowUsers`/`AllowGroups`
+    qui laissent dehors le compte qui agit, ou `DenyUsers`/`DenyGroups` qui le
+    visent ; clés seules alors que ce compte n'a aucune clé ;
+  - **demandé à part** : clés seules alors que d'autres comptes n'en ont pas —
+    root compte les lignes de clé de chaque compte qui peut se connecter, n'en
+    envoie jamais une — ou dont les clés n'ont pas pu être lues ; `PermitRootLogin no` pour une
+    session root ; un port ou une adresse changés (changer le port réduit le
+    bruit, ne protège de rien, et le pare-feu doit suivre).
+
+  Ce sont les risques que BOB sait lire dans le fichier et les comptes, pas une
+  preuve que l'accès marchera : un pare-feu, le réseau, PAM ou un autre moyen
+  d'authentification peuvent encore le couper — le retour arrière minuté est là
+  pour cela.
+
+`y` écrit par le chemin de `e` : root relit le fichier et n'écrit rien s'il a
+changé depuis la lecture du formulaire, `sshd -t` vérifie le texte, une copie de
+l'ancien texte est gardée, le journal d'administration le trace.
+
+**ssh** (`~/.ssh/config`, `/etc/ssh/ssh_config`) : ses blocs `Host`, un
+formulaire par bloc — motifs, `HostName`, `User`, `Port`, `IdentityFile`,
+`IdentitiesOnly` ; `n` crée un bloc, placé avant le premier `Host *` ou `Match` (sinon à la
+fin) ; vérifié
+par `ssh -G`.
+
+### 3. Le rechargement de sshd avec un retour arrière minuté
+
+Après toute écriture d'un fichier de sshd depuis `--manage-config` — la
+modification assistée, `e`, une copie restaurée (décidé avec l'utilisateur le
+5 décembre 2026) — BOB demande avant de recharger sshd. Une fois confirmé, root
+arme d'abord un retour arrière, puis recharge avec sa propre commande :
+
+- l'ancien texte est gardé dans `/var/lib/bob/rollback/<jeton>.json` (0600, dans
+  un dossier 0700) ;
+- avec systemd, un minuteur transitoire (`systemd-run`) se déclenche à un point
+  fixe de l'horloge de systemd (`OnStartupSec=`) ; sans systemd, un
+  processus dans sa propre session attend (mesuré sous OpenRC). L'un comme l'autre survit à la
+  session qui l'a demandé : une connexion coupée ne l'arrête pas ;
+- l'écran dit : ouvrez une NOUVELLE connexion SSH, en gardant celle-ci, et
+  vérifiez qu'elle s'ouvre ; `y` garde le changement (l'état est effacé ; un
+  minuteur qui se réveille ne trouve rien et ne fait rien), `n` rend l'ancien
+  texte tout de suite ; sans réponse (Échap quitte l'écran), l'ancien texte
+  revient à l'heure affichée — 120 s par défaut, `t` sur l'accueil de
+  `--manage-config` : 30, 60, 120, 180, 300 ou 600 s ;
+- l'ancien texte ne revient que dans le fichier que BOB a écrit — même
+  périphérique et même inode, un lien suivi — et seulement tant que son texte
+  est encore celui de BOB (un changement ultérieur n'est jamais défait ; le
+  fichier est lu, puis remplacé : un changement fait dans l'instant entre les
+  deux n'est pas vu), avec le propriétaire, le mode, le contexte SELinux et
+  l'ACL de ce fichier, et sshd est rechargé avec la
+  propre commande de root ; un retour arrière qui se réveille plus de
+  40 minutes après avoir été armé (un hôte mis en veille) n'agit pas, et le dit
+  au journal ;
+- un retour arrière qui ne peut pas être armé (`systemd-run` refusé, un disque
+  plein) : BOB tente de rendre l'ancien texte aussitôt, sshd non rechargé ; si cela échoue aussi,
+  l'écran dit que le nouveau texte reste ; si le fichier a changé entre-temps,
+  qu'il est laissé tel quel ; dans les deux cas, ce que contient le fichier
+  prendra effet au prochain rechargement ou redémarrage, sans retour arrière
+  (décidé avec l'utilisateur après la revue externe, le 5 décembre 2026) ;
+- refusé (toute touche autre que `y`), le fichier reste écrit, sshd n'est pas
+  rechargé et aucun retour arrière n'est armé : l'écran dit que le fichier
+  prendra effet au prochain rechargement ou redémarrage, sans retour arrière ;
+- l'écran « garder » dit qu'un redémarrage de l'hôte pendant le délai annule
+  le retour arrière ;
+- un sshd lancé par son socket, qui ne tourne pas, lit le fichier à la
+  prochaine connexion : le retour arrière est armé sans rechargement ;
+- chaque étape va au journal d'administration (armé, impossible à armer,
+  gardé, rendu, rendu aussitôt, sauté parce que le fichier a changé ou a été
+  remplacé, échoué).
+
+Trouvé par la revue externe de cette version, et corrigé avant elle : pour un
+`sshd_config` atteint par un lien symbolique (que BOB modifie : les deux sous
+`/etc`), le retour arrière prenait le mode du lien (0777) pour celui du
+fichier, et le fichier rendu pouvait être réécrit par tous les comptes. Jamais
+publié.
+
+Sous `sudo bob`, root mesure ce que sshd applique (`sshd -T` sur le fichier
+principal de sa propre liste ; l'enfant n'envoie aucun chemin) : un fichier
+inclus que seul root peut lire — `50-cloud-init.conf`, 0600, sur les images
+cloud d'Ubuntu — est compté. Sous le compte appelant, `sshd -T` s'arrêtait sur
+lui et le formulaire n'affichait aucune valeur appliquée. La même mesure
+alimente les panneaux des directives et, avant « clés seules »,
+l'`AuthorizedKeysFile` dans lequel root compte les clés.
+
+Quand sshd ne tourne pas (lancé par son socket, aucune connexion depuis),
+`/run/sshd` n'existe pas et `sshd -t` refuse tout texte : le refus dit
+maintenant pourquoi, et qu'une connexion ou le démarrage du service crée le
+dossier. BOB ne le crée pas.
+
+Mesuré sur de vrais hôtes, le 5 décembre 2026 :
+
+- **Ubuntu 26.04.1** (systemd 259, OpenSSH 10.2, `ssh.socket`), par `sudo` : la
+  session entière du compte tuée (`loginctl terminate-user`) — le minuteur s'est
+  déclenché, le fichier est revenu, sshd a été rechargé ; `y`, `n`, le
+  formulaire assisté, un sshd arrêté derrière son socket (son `/run/sshd` créé à
+  la main pour le test, pour atteindre le retour arrière armé sans
+  rechargement). Trouvé là et corrigé avant cette version : un `daemon-reload`
+  relançait un minuteur relatif (`--on-active`) — snapd en lance un toutes les
+  quelques secondes par moments, et un retour arrière de 30 s est revenu au
+  bout de 70 s ; le minuteur a maintenant une échéance fixe sur l'horloge de
+  systemd (`OnStartupSec=`).
+- **Alpine 3.24.2** (OpenRC, OpenSSH 10.3), par `doas` : le parent root,
+  l'enfant et tous les processus du compte tués — le processus dans sa propre
+  session a restauré le fichier à l'heure affichée et lancé
+  `rc-service sshd reload` ; `y` et `n` ; un fichier inclus à root, en mode 0600 : le
+  formulaire a affiché la valeur appliquée mesurée par root.
+- **Linux Mint 22.3** (systemd 255, Python 3.12), par `sudo`, après le
+  correctif : le minuteur de BOB armé pour 30 s sur `y`, son échéance inchangée
+  par trois `daemon-reload` forcés, l'ancien texte revenu 30,5 s après la
+  réponse et sshd rechargé ; un `y` donné ensuite dit qu'il est trop tard.
+
+Mesuré après ces correctifs, sur la vraie Linux Mint 22.3 (le 5 décembre
+2026) : un `sshd_config` qui est un lien vers `sshd_config.real` — le retour
+arrière a rendu l'ancien texte dans le vrai fichier, mode 644 gardé, le lien
+resté un lien ; le dossier du retour arrière rendu immuable (`chattr +i`) —
+« n'a pas pu être armé (Operation not permitted) : l'ancien texte est revenu,
+sshd non rechargé », aucun minuteur restant.
+
+Non mesuré : les hôtes sans systemd ni OpenRC. Limites : un fichier effacé puis
+refait sous le même numéro d'inode, avec le texte de BOB, n'est pas distingué ; un hôte qui
+redémarre pendant le délai perd le minuteur — le retour arrière ne s'exécute
+pas, et son état reste dans `/var/lib/bob/rollback`.
+
+### 4. Corrigé depuis des versions antérieures
+
+- **Une erreur du système ou du terminal (`OSError`, curses) dans
+  `--manage-config` (depuis 0.45.0) ou `--manage-team` (depuis 0.43.0)** était
+  prise pour l'absence de terminal : `--manage-config` retombait sur sa liste
+  texte et finissait avec 0, `--manage-team` sur son assistant texte — alors
+  qu'un changement avait pu être écrit. Trouvé sur la vraie Ubuntu, quand une
+  requête s'est perdue entre l'écriture et le rechargement. La forme texte ne
+  sert plus que si l'écran n'a pas pu démarrer ; sinon BOB dit qu'il s'est
+  arrêté sur une erreur, que ce qu'il a écrit avant est dans ses journaux
+  (sauf si leur propre écriture a échoué), et finit avec 3 (erreur technique).
+- **La vue d'un fichier dans `--manage-config` (depuis 0.45.0)** gardait les
+  constats lus à son ouverture : après un changement, « MaxAuthTries = 6 »
+  restait à côté de la ligne qu'on venait de passer à 5 (mesuré sur la vraie
+  Ubuntu). Les constats sont relus après chaque écriture (`e`, une copie
+  restaurée, la modification assistée).
+
+### Ce qui n'a pas changé
+
+- Aucun changement de score, de clé de constat, d'option, de sens d'un code de
+  sortie, de schéma JSON ni de colonne CSV ; `EXPLAIN_KEYS` inchangé.
+- Le seul changement de code de sortie : `--manage-config` et `--manage-team`
+  finissent maintenant avec 3 sur une erreur du système ou du terminal dans
+  l'écran (section 4), là où ils retombaient sur leur forme texte.
+- Nouveaux fichiers : `/var/lib/bob/rollback/` (à root, seulement tant qu'un
+  retour arrière est armé) ; une ligne `rollback:` dans
+  `/etc/bob/config-files.conf` quand le délai n'est pas 120 s.
+- Nouvelles opérations root dans la liste fermée : armer, garder et rendre un
+  retour arrière, régler son délai, compter les lignes de clé de chaque compte,
+  mesurer ce que sshd applique.
+
+**Tests** 28149 → **28710** (nouveaux : `test_v0480_ssh_knowledge.py`,
+`test_v0480_ssh_knowledge_screen.py`, `test_v0480_ssh_assist.py`,
+`test_v0480_ssh_assist_screen.py`, `test_v0480_config_rollback.py`,
+`test_v0480_assist_split.py`), mutations 3036 → **3122**, toutes tuées.
+
+---
+
 ## [0.47.0] — 05-12-2026
 
 **Mineure — vos clés SSH dans `--manage-config` : lues, créées, retirées, autorisées ; confirmations longues entières.**

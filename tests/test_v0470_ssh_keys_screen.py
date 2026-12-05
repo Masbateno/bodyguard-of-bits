@@ -24,7 +24,9 @@ def test_ssh_opens_a_menu_its_files_and_your_keys(home):
     scr = run("1", ESC, "q")
     menu = scr.frames[1]
     assert "1  📄 Files — " in menu and "2  🔑 Your keys — 1 key(s)" in menu
-    assert "1-4 by number" in menu and "Esc back" in menu
+    # v0.48.0 (B-070) — 5, the knowledge base.
+    assert "5  📖 Directives — 41 server and 21 client directives" in menu
+    assert "1-5 by number" in menu and "Esc back" in menu
 
 
 def test_the_list_then_a_key_s_sheet(home):
@@ -347,7 +349,7 @@ def test_a_journal_not_written_ends_the_status_of_a_file_written(monkeypatch):
         kind, copy, lines = "written", "", []
 
     class F:
-        tool, path = "bashrc", "/x/.bashrc"
+        tool, path, kind = "bashrc", "/x/.bashrc", "bash"
     monkeypatch.setattr("bob.config_files.reload_command", lambda tool: (None, ""))
     status = screen._after(None, None, t, F, Out, ["  journal X not written"])
     assert status.startswith("✔") and status.endswith("journal X not written")

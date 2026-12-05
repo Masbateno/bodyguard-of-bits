@@ -50,6 +50,8 @@ _NOUNS = {
     "filterable": "sections", "sections filtrables": "sections",
     "filtrables": "sections",
     "check modules": "check_modules", "modules de vérification": "check_modules",
+    # v0.48.0 (B-070): the knowledge base (bob/data/ssh_directives.json), both sides.
+    "SSH directives": "ssh_directives", "directives SSH": "ssh_directives",
 }
 #: Phrases carrying a number that equals a live counter, and which this sweep
 #: deliberately does not watch — either because the figure is checked by a more
@@ -172,6 +174,9 @@ def _live() -> dict:
                  if not p.name.startswith("_")])
             + (1 if (_ROOT / "bob" / "checks" / "ssh").is_dir() else 0)
         ),
+        "ssh_directives": sum(len(v) for k, v in json.loads(
+            (_ROOT / "bob" / "data" / "ssh_directives.json").read_text(encoding="utf-8")).items()
+            if k in ("sshd", "ssh")),
     }
 
 

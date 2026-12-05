@@ -16,7 +16,8 @@ from datetime import datetime
 
 from bob.tui import _keys
 
-_MENU_ITEMS = ("files", "keys", "allowed", "host")
+#: v0.48.0 (B-070) — 5, the knowledge base of the directives.
+_MENU_ITEMS = ("files", "keys", "allowed", "host", "knowledge")
 _MENU_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(_MENU_ITEMS)), _keys.HELP) + _keys.NESTED_EXIT
 _LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.HELP) + _keys.NESTED_EXIT
 _HOST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
@@ -182,11 +183,19 @@ def menu_rows(t, panel_count: "int | None", files_summary: str,
             (f"  3  🚪 {t('ssh_keys_ui.menu.allowed')} — {lines}", "warn" if state == "unreadable" else "body"),
             (f"  4  🖥 {t('ssh_keys_ui.menu.host')} — "
              + (t("ssh_keys_ui.menu_keys_count", count=host[0]) if host[1] == "read"
-                else t("ssh_keys_ui.host_" + host[1])), "warn" if host[1] == "unreadable" else "body")]
+                else t("ssh_keys_ui.host_" + host[1])), "warn" if host[1] == "unreadable" else "body"),
+            (f"  5  📖 {t('ssh_keys_ui.menu.knowledge')} — {_knowledge_count(t)}", "body")]
+
+
+def _knowledge_count(t) -> str:
+    from bob import ssh_knowledge as K
+    return t("ssh_keys_ui.menu_knowledge_count", server=len(K.directives("sshd")), client=len(K.directives("ssh")))
 
 
 def menu(stdscr, curses, t, has_color, files_screen) -> str:
-    """The ssh entry: 1 its files (the screen of every tool), 2 your keys."""
+    """The ssh entry: 1 its files (the screen of every tool), 2 your keys,
+    3 the keys allowed into this account, 4 this host's keys, 5 the knowledge
+    base of the directives."""
     from bob import config_files as C
     from bob import ssh_keys as K
     from bob.tui import _help
@@ -219,6 +228,9 @@ def menu(stdscr, curses, t, has_color, files_screen) -> str:
                 status = key_list(stdscr, curses, t, has_color)
             elif _MENU_ITEMS[cursor] == "host":
                 status = host_list(stdscr, curses, t, has_color)
+            elif _MENU_ITEMS[cursor] == "knowledge":
+                from bob.tui import ssh_knowledge as SK
+                status = SK.index(stdscr, curses, t, has_color)
             else:
                 status = allowed_list(stdscr, curses, t, has_color)
 

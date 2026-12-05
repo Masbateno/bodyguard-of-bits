@@ -518,8 +518,22 @@ def event_text(event: Event, t) -> str:
         key = {"edit": "journals.ev.file_edit", "restore": "journals.ev.file_restore",
                "copy_removed": "journals.ev.file_copy_removed", "reload": "journals.ev.file_reload",
                "copies": "journals.ev.file_copies", "path": "journals.ev.file_path",
-               "add": "journals.ev.file_add", "remove": "journals.ev.file_remove"}.get(op)
-        tone = "bad" if op in ("restore", "copy_removed", "remove") else "neutral"
+               "add": "journals.ev.file_add", "remove": "journals.ev.file_remove",
+               # v0.48.0 (B-071) — the timed rollback of an sshd file.
+               "rollback_delay": "journals.ev.file_rollback_delay",
+               "rollback_armed": "journals.ev.file_rollback_armed",
+               "rollback_kept": "journals.ev.file_rollback_kept",
+               "rollback": "journals.ev.file_rollback",
+               "rollback_skipped": "journals.ev.file_rollback_skipped",
+               "rollback_stale": "journals.ev.file_rollback_stale",
+               "rollback_failed": "journals.ev.file_rollback_failed",
+               # v0.48.0 (external review) — the rollback that could not be
+               # armed, and the former text given back at once.
+               "rollback_unarmed": "journals.ev.file_rollback_unarmed",
+               "rollback_given": "journals.ev.file_rollback_given"}.get(op)
+        tone = "bad" if op in ("restore", "copy_removed", "remove", "rollback", "rollback_skipped",
+                               "rollback_stale", "rollback_failed", "rollback_unarmed",
+                               "rollback_given") else "neutral"
         return _lead(t(key, **fields), tone) if key else k
     if k == "journals_ceiling":
         return _lead(t("journals.ev.journals_ceiling", value=str(d.get("value", ""))), "neutral")

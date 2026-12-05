@@ -128,7 +128,19 @@ RUN = "run"
 KEY_COMMENT = "key_comment"
 PASSPHRASE = "passphrase"
 AGENT = "agent"
+#: v0.48.0 (B-070) — the view of an sshd or ssh file in --manage-config: i
+#: opens the knowledge base's panel of one line's directive.
+KNOWLEDGE = "knowledge"
 RETIRE = "retire"
+#: v0.48.0 (B-071) — the assisted edit: a in an sshd or ssh file's view;
+#: on its form, d takes a field's line out, w shows what will be written;
+#: after sshd's reload, n gives the former text back at once.
+ASSIST = "assist"
+FIELD_REMOVE = "field_remove"
+FORM_WRITE = "form_write"
+ROLLBACK_NOW = "rollback_now"
+#: --manage-config's home: t, the timed rollback's delay.
+ROLLBACK_DELAY = "rollback_delay"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -300,6 +312,12 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     PASSPHRASE: (ord("p"), ord("P")),
     AGENT: (ord("a"), ord("A")),
     RETIRE: (ord("d"), ord("D")),
+    KNOWLEDGE: (ord("i"), ord("I")),
+    ASSIST: (ord("a"), ord("A")),
+    FIELD_REMOVE: (ord("d"), ord("D")),
+    FORM_WRITE: (ord("w"), ord("W")),
+    ROLLBACK_NOW: (ord("n"), ord("N")),
+    ROLLBACK_DELAY: (ord("t"), ord("T")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -331,6 +349,12 @@ _GLYPH = {
     PASSPHRASE: "p",
     AGENT: "a",
     RETIRE: "d",
+    KNOWLEDGE: "i",
+    ASSIST: "a",
+    FIELD_REMOVE: "d",
+    FORM_WRITE: "w",
+    ROLLBACK_NOW: "n",
+    ROLLBACK_DELAY: "t",
 }
 
 

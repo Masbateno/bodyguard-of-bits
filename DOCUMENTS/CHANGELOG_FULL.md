@@ -6,6 +6,240 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.48.0] — 2026-12-05
+
+**Minor — SSH in `--manage-config`: each directive beside what this host applies; assisted edits with a timed rollback.**
+
+What changes for which host:
+
+- **You open `--manage-config`, SSH**: the menu has a fifth entry, the
+  directives (section 1); a file's view has `i` (a line's directive) and, for an
+  sshd or ssh file, `a` (the assisted edit, section 2).
+- **You write an sshd file from `--manage-config`** (`e`, a copy restored, the
+  assisted edit): sshd's reload now arms a timed rollback first (section 3).
+- **A system or terminal error happens inside `--manage-config` or
+  `--manage-team`**: BOB now ends with 3 and says so, instead of falling back
+  to the text form (section 4).
+- **Anything else**: nothing changes. No scoring-formula change, no finding key,
+  option, JSON-schema or CSV-column change.
+
+### 1. The directives (B-070)
+
+`bob --manage-config`, SSH, entry 5: 62 directives (41 of `sshd_config`, 21 of
+`ssh_config`) — those BOB audits and the most common ones. Each panel has two
+parts, never mixed:
+
+- **General knowledge**, from OpenSSH's manual pages (`sshd_config(5)`,
+  `ssh_config(5)`), not a measurement of this host: what the directive does, why
+  use it, its dangers, its values, whether its lines add up or the first value
+  read wins.
+- **Measured on this host, when the panel opens**:
+  - the installed version (`sshd -V`, `ssh -V`);
+  - this version's default: `sshd -T -f /dev/null` with a throwaway host key
+    made in a private folder and removed afterwards (without one, sshd refuses an
+    account other than root), `ssh -G -F /dev/null kb.invalid` (a host name that cannot exist); when sshd
+    refuses (OpenSSH 9.6 refuses `-T` while `/run/sshd` does not exist), its
+    refusal is quoted, then the default recorded for the same version — shown
+    as recorded, not measured, and only when every record of that version
+    agrees;
+  - the value sshd applies (`sshd -T` on the main file; under `sudo bob`,
+    measured by root — section 3);
+  - the lines that set it, in the order sshd (ssh) reads them, each said
+    winning, without effect (and which line comes first), adding up, or in its
+    `Match` block; a value sshd applies differently from the lines read is said;
+  - a default that differs between the 11 distribution releases recorded on
+    5 December 2026 (Debian 12 and 13, Ubuntu 24.04 and 26.04, Linux Mint
+    22.3, Fedora 43 and 44, openSUSE Leap 16.0, Alpine 3.22 and 3.24, Kali
+    Rolling) is said;
+  - BOB's findings on the directive (an audit of SSH run then) and the host's
+    CIS reference.
+
+In the view of an sshd or ssh file, `i` and a line number open the panel of that line's
+directive, with whether `sshd -t` (`ssh -G`) accepts that line alone (its
+words when it refuses) — never for a
+`Match`, `Host` or `Include` line (`Match exec` would run its command). A
+directive outside the base keeps its measured part; its lines are listed
+without a verdict.
+
+Not measured, and said: what one given connection gets (a `Match` block depends
+on who connects and from where; `sshd -T -C user=…,addr=…` asks sshd).
+
+### 2. The assisted edit (B-071)
+
+`a` in the view of an sshd or ssh file.
+
+**sshd** (`sshd_config` and its drop-ins): a form by groups — who may log in,
+how they log in, forwarding, limits, where sshd listens, logging (22 fields).
+Each field shows what this file says, what sshd applies and this version's
+default, measured when the form opens; what could not be measured is said above
+the fields, and the field shows `—`. `i` opens the field's directive (section
+1). Enter changes a value, checked as typed (its values, a number, a time, a
+port; never a `#`, a quote or a line break); `d` takes the field's line out of
+the file. The cryptographic lists (`Ciphers`, `MACs`, `KexAlgorithms`,
+`HostKeyAlgorithms`, `AuthenticationMethods`) are not offered: a list written
+freezes OpenSSH's defaults, which follow its versions.
+
+The text is regenerated keeping every line the form does not know — comments,
+`Include`, `Match` blocks (read only), other directives: a value changes on its
+own line; a new directive goes before the file's first `Match` (at the end,
+after a blank line, when there is none); `Port` and `ListenAddress` get one
+line per value.
+
+`w` shows, before anything is written:
+
+- the difference;
+- what will win for a connection outside the `Match` blocks, computed from the
+  lines read with the file's new text — a drop-in read earlier that beats the
+  change is said (computed, not measured: `sshd -t` checks the text before the
+  write);
+- what may cut the access:
+  - **refused**: no password, keyboard-interactive or key login left; `AllowUsers`/`AllowGroups` that leave
+    out the account acting, or `DenyUsers`/`DenyGroups` that take it; keys only
+    while that account has no key;
+  - **asked apart**: keys only while other accounts have none — root counts the
+    key lines of every account that may log in, never sends one — or whose keys could
+    not be read; `PermitRootLogin no` for a root session; a port or an address
+    changed (changing the port reduces the noise, protects nothing, and the
+    firewall must follow).
+
+  These are the risks BOB can read in the file and the accounts, not a proof
+  that the access will work: a firewall, the network, PAM or another way of
+  authenticating can still cut it — the timed rollback is there for that.
+
+`y` writes through the path of `e`: root reads the file again and writes
+nothing if it changed since the form read it, `sshd -t` checks the text, a copy
+of the former text is kept, the admin journal traces it.
+
+**ssh** (`~/.ssh/config`, `/etc/ssh/ssh_config`): its `Host` blocks, one form
+per block — patterns, `HostName`, `User`, `Port`, `IdentityFile`,
+`IdentitiesOnly`; `n` makes a block, placed before the first `Host *` or `Match` (else at the
+end); checked
+by `ssh -G`.
+
+### 3. sshd's reload with a timed rollback
+
+After any write of an sshd file from `--manage-config` — the assisted edit,
+`e`, a copy restored (decided with the user, 5 December 2026) — BOB asks before
+reloading sshd. Confirmed, root first arms a rollback, then reloads with its own
+command:
+
+- the former text is kept in `/var/lib/bob/rollback/<token>.json` (0600, in a
+  0700 folder);
+- with systemd, a transient timer (`systemd-run`) fires at a fixed point on
+  systemd's own clock (`OnStartupSec=`); without systemd, a process of its own
+  session sleeps (measured under OpenRC). Either one outlives the session that asked: a cut
+  connection does not stop it;
+- the screen says: open a NEW SSH connection, keeping this one, and check it
+  opens; `y` keeps the change (the state is removed; a timer that wakes finds
+  nothing and does nothing), `n` gives the former text back at once; without an
+  answer (Esc leaves the screen), the former text comes back at the time
+  shown — 120 s by default, `t`
+  on the home of `--manage-config`: 30, 60, 120, 180, 300 or 600 s;
+- the former text comes back only into the file BOB wrote — the same device
+  and inode, a link followed — and only while its text is still BOB's (a later
+  change is never undone; the file is read, then replaced: a change made in the
+  instant between is not seen), with that file's owner, mode, SELinux context
+  and ACL, and sshd is reloaded with root's own command; a rollback that
+  wakes more than 40 minutes after it was armed (a suspended host) does not
+  act, and says so in the journal;
+- a rollback that cannot be armed (`systemd-run` refused, a full disk): BOB
+  tries to give the former text back at once, sshd not reloaded; when that fails too, the
+  screen says the new text stays; when the file changed meanwhile, that it is
+  left as it is; either way what the file holds takes effect at the next
+  reload or restart, without a rollback (decided with the user
+  after the external review, 5 December 2026);
+- declined (any key but `y`), the file stays written, sshd is not reloaded
+  and no rollback is armed: the screen says the file takes effect at the next
+  reload or restart, without a rollback;
+- the keep screen says that a reboot of the host during the delay cancels the
+  rollback;
+- an sshd started by its socket, not running, reads the file at the next
+  connection: the rollback is armed without a reload;
+- each step goes to the admin journal (armed, could not be armed, kept, rolled
+  back, given back at once, skipped because the file changed or was replaced,
+  failed).
+
+Found by the external review of this release, and fixed before it: for an
+`sshd_config` reached through a symbolic link (one BOB edits: both under
+`/etc`), the rollback took the link's own mode (0777) for the file's, and the
+file given back could be rewritten by every account. Never released.
+
+Under `sudo bob`, root measures what sshd applies (`sshd -T` on the main file
+of its own list; the child sends no path): an included file only root may
+read — `50-cloud-init.conf`, 0600, on Ubuntu's cloud images — is counted. As
+the calling account, `sshd -T` stopped on it and the form showed no applied
+value. The same measure feeds the directives' panels and, before "keys only",
+the `AuthorizedKeysFile` root counts keys in.
+
+When sshd is not running (started by its socket, no connection since),
+`/run/sshd` does not exist and `sshd -t` refuses every text: the refusal now
+says why, and that a connection or starting the service creates the folder.
+BOB does not create it.
+
+Measured on real hosts, 5 December 2026:
+
+- **Ubuntu 26.04.1** (systemd 259, OpenSSH 10.2, `ssh.socket`), through `sudo`:
+  the whole session of the account killed (`loginctl terminate-user`) — the
+  timer fired, the file came back, sshd reloaded; `y`, `n`, the assisted form,
+  an sshd stopped behind its socket (its `/run/sshd` made by hand for the
+  test, to reach the rollback armed without a reload). Found there and fixed before this release:
+  a `daemon-reload` started a relative timer (`--on-active`) over — snapd runs
+  one every few seconds at times, and a 30 s rollback came back after 70 s; the
+  timer now has a fixed deadline on systemd's clock (`OnStartupSec=`).
+- **Alpine 3.24.2** (OpenRC, OpenSSH 10.3), through `doas`: root's parent, the
+  child and every process of the account killed — the process of its own
+  session restored the file at the time shown and ran `rc-service sshd reload`;
+  `y` and `n`; an included file of root's, mode 0600: the form showed root's applied value.
+- **Linux Mint 22.3** (systemd 255, Python 3.12), through `sudo`, after the
+  fix: BOB's timer armed for 30 s on `y`, its deadline unmoved by three forced
+  `daemon-reload`, the former text back 30.5 s after the answer and sshd
+  reloaded; `y` given after that says it is too late.
+
+Measured after these fixes, on the real Linux Mint 22.3 (5 December 2026): an
+`sshd_config` that is a link to `sshd_config.real` — the rollback gave the
+former text back into the real file, mode 644 kept, the link left a link; the
+rollback folder made immutable (`chattr +i`) — "could not be armed (Operation
+not permitted): the former text is back, sshd not reloaded", no timer left.
+
+Not measured: hosts with neither systemd nor OpenRC. Limits: a file deleted and made again
+under the same inode number, with BOB's text in it, is not told apart; a host that
+reboots during the delay loses the timer — the rollback does not run, and its
+state stays in `/var/lib/bob/rollback`.
+
+### 4. Fixed from earlier versions
+
+- **A system or terminal error (`OSError`, curses) inside `--manage-config`
+  (since 0.45.0) or `--manage-team` (since 0.43.0)** was taken for a missing
+  terminal: `--manage-config` fell back to its text listing and ended with 0,
+  `--manage-team` to its text wizard — after a change may have been written. Found on the real Ubuntu, when a request was lost between the
+  write and the reload. The text form is now used only when the screen could not
+  start; otherwise BOB says it stopped on an error, that what it wrote before is
+  in its journals (unless their own write failed), and ends with 3 (technical error).
+- **A file's view in `--manage-config` (since 0.45.0)** kept the findings read
+  when it opened: after a change, "MaxAuthTries = 6" stayed beside the line just
+  set to 5 (measured on the real Ubuntu). The findings are read again after each
+  write (`e`, a copy restored, the assisted edit).
+
+### What did not change
+
+- No score, finding key, option, exit-code meaning, JSON-schema or CSV-column
+  change; `EXPLAIN_KEYS` unchanged.
+- The one exit-code change: `--manage-config` and `--manage-team` now end with
+  3 on a system or terminal error inside the screen (section 4), where they
+  fell back to their text form.
+- New files: `/var/lib/bob/rollback/` (root's, only while a rollback is
+  armed); a `rollback:` line in `/etc/bob/config-files.conf` when the delay is
+  not 120 s.
+- New root operations in the closed list: arm, keep and give back a rollback,
+  set its delay, count every account's key lines, measure what sshd applies.
+
+**Tests** 28149 → **28710** (new: `test_v0480_ssh_knowledge.py`,
+`test_v0480_ssh_knowledge_screen.py`, `test_v0480_ssh_assist.py`,
+`test_v0480_ssh_assist_screen.py`, `test_v0480_config_rollback.py`,
+`test_v0480_assist_split.py`), mutations 3036 → **3122**, all killed.
+
+---
+
 ## [0.47.0] — 2026-12-05
 
 **Minor — your SSH keys in `--manage-config`: read, made, retired, allowed; long confirmations whole.**

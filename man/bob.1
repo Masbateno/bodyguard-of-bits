@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-12-05" "BOB 0.47.0" "User Commands"
+.TH BOB 1 "2026-12-05" "BOB 0.48.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -475,6 +475,41 @@ allowed into this account (~/.ssh/authorized_keys: n adds one, d removes one,
 checked first, a copy kept); this host's keys, read only. The key screens run as the calling
 account; each command shown in full and confirmed first. In every screen, a
 question too long to show whole is refused, never cut.
+Since 0.48.0 the menu's fifth entry lists 62 SSH directives (41 of sshd_config,
+21 of ssh_config); each one's panel gives what OpenSSH's manual says of it,
+then what is measured on this host when the panel opens, as the calling
+account: the installed version, this version's default
+.RB ( "sshd \-T \-f /dev/null"
+with a throwaway host key,
+.BR "ssh \-G \-F /dev/null" ),
+the value sshd applies
+.RB ( "sshd \-T" ;
+a refusal said in sshd's words, then the default recorded for the same
+version, said recorded), the lines that set it in the order they are read,
+each said winning, without effect, adding up or in its block, and BOB's
+findings.
+.B i
+and a line number, in a file of sshd or ssh, open the panel of that line, with
+what
+.B "sshd \-t"
+.RB ( "ssh \-G" )
+says of it alone; never for a Match, Host or Include line.
+.B a
+in the same view opens the assisted edit: for sshd, a form by groups, each
+field with what the file says, what sshd applies and the default; the text
+generated keeps every line the form does not know, Match blocks read only, a
+new directive before the first Match; before y, the difference, what will
+win and what may cut the access (refused: no password, keyboard-interactive or key login left, the account
+acting left out, keys only without a key of its own; asked apart: other
+accounts without a key, a port or an address changed). sshd's reload arms a
+timed rollback first, after a, after e and after a copy restored (a systemd timer with a fixed deadline, or a process of its own session): the
+former text comes back after 120 s
+.RB ( t
+on the home: 30 to 600 s) unless the change is kept from a new connection.
+For ssh, one form per Host block, a new one before the first Host * or Match.
+Under
+.BR "sudo bob" ,
+what sshd applies is measured by root on the main file of its own list.
 .TP
 .B \-\-manage\-team
 The team on a full screen, like

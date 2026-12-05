@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.47.0
+Version:        0.48.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,19 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sat Dec 05 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.48.0-1
+- --manage-config, SSH: a base of 62 directives, each explained beside
+  what this host applies (entry 5, or i on a line of a file).
+- a in the view of an sshd or ssh file: an assisted edit that keeps every
+  line it does not know, with a review of what will win and of what may
+  cut the access.
+- Every sshd file written from --manage-config reloads sshd with a timed
+  rollback armed first (120 s by default, t): the former text comes back
+  unless the change is kept from a new connection; when the rollback
+  cannot be armed, BOB tries to give the former text back at once.
+- An error inside --manage-config or --manage-team ends BOB with 3 and
+  says so, instead of falling back to the text form.
+
 * Sat Dec 05 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.47.0-1
 - --manage-config: the SSH entry opens a menu with your keys in ~/.ssh
   (read, made through ssh-keygen, comment, passphrase, agent, retired

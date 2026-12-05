@@ -531,7 +531,16 @@ def _edited_text(v) -> bool:
 
 
 def _reload_argv(v) -> bool:
-    return isinstance(v, list) and 0 < len(v) <= 8 and all(isinstance(x, str) and len(x) <= 64 for x in v)
+    # Empty: sshd started by its socket, armed without a reload — root still
+    # checks that its own measure says so (config_files.reload_guarded).
+    # Measured on Ubuntu 26.04 (5 December 2026): refused, the write stood
+    # without a rollback and the screen fell back to the text listing.
+    return isinstance(v, list) and len(v) <= 8 and all(isinstance(x, str) and len(x) <= 64 for x in v)
+
+
+def _rollback_seconds(v) -> bool:
+    from bob.config_rollback import SECONDS_MAX, SECONDS_MIN
+    return type(v) is int and SECONDS_MIN <= v <= SECONDS_MAX
 
 
 def _cf(target, kwargs=None, dialog=False):
@@ -557,6 +566,20 @@ _SCREENS.update({
     "config_files.set_copies": _cf("set_copies", {"value": _copies_number}, dialog=True),
     "config_files.set_path": _cf("set_path", {"tool": _tool, "path": _text(4096)}, dialog=True),
     "config_files.add_file": _cf("add_file", {"tool": _tool, "path": _text(4096), "remove": _bool}, dialog=True),
+    # v0.48.0 (B-071) — sshd's reload with the timed rollback armed first;
+    # keeping the change, or the former text back at once; the delay.
+    "config_files.reload_guarded": _cf("reload_guarded", {"tool": _tool, "path": _text(4096),
+                                                          "command": _reload_argv}, dialog=True),
+    "config_files.rollback_keep": _cf("rollback_keep", {"token": _token}, dialog=True),
+    "config_files.rollback_now": _cf("rollback_now", {"token": _token}, dialog=True),
+    "config_files.set_rollback": _cf("set_rollback", {"seconds": _rollback_seconds}, dialog=True),
+    # v0.48.0 (B-071) — before "keys only": how many keys each account that
+    # may log in has, never which (root reads the others' authorized_keys).
+    "ssh_keys.allowed_counts": Op("bob.ssh_keys", "allowed_counts", sites=(("bob.ssh_keys", "allowed_counts"),)),
+    # v0.48.0 — what sshd applies, measured by root (sshd -T on the main file
+    # of root's own list; no argument): the form and the knowledge panel.
+    "ssh_knowledge.applied_host": Op("bob.ssh_knowledge", "applied_host",
+                                     sites=(("bob.ssh_knowledge", "applied_host"),)),
 })
 _FUNCTIONS.update(_SCREENS)
 

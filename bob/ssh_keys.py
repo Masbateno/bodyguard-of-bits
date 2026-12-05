@@ -883,3 +883,64 @@ def removed_text(current: bytes, number: int, blob: bytes) -> bytes:
     if there is None or there.blob != blob:
         raise SshKeyError("line_moved")
     return "".join(lines[:number - 1] + lines[number:]).encode("utf-8")
+
+
+# --------------------------------------------------------------------------
+# v0.48.0 (B-071) — before "keys only": every account's count of keys
+# --------------------------------------------------------------------------
+
+#: Shells that refuse a login (an account with one cannot log in by SSH).
+_NO_LOGIN = ("nologin", "false", "sync", "shutdown", "halt")
+#: sshd's default AuthorizedKeysFile (sshd_config(5)).
+_AUTHORIZED_DEFAULT = (".ssh/authorized_keys", ".ssh/authorized_keys2")
+
+
+def _login_accounts() -> "list[tuple[str, str, int]]":
+    """(name, home, uid) of the accounts whose shell lets them log in (a seam:
+    the tests never read the host's accounts)."""
+    import pwd
+    out = []
+    for e in pwd.getpwall():
+        shell = os.path.basename(e.pw_shell or "")
+        if shell and shell not in _NO_LOGIN:
+            out.append((e.pw_name, e.pw_dir, e.pw_uid))
+    return out
+
+
+def _authorized_files() -> "list[str]":
+    """sshd's AuthorizedKeysFile as it applies (``sshd -T``), else its
+    default."""
+    from bob import config_files as C
+    from bob import ssh_knowledge as K
+    m = K.applied_host() if C.main_path("ssh") is not None else None
+    got = m.values.get("authorizedkeysfile") if m is not None and m.ok else None
+    return list(got) if got else list(_AUTHORIZED_DEFAULT)
+
+
+def allowed_counts() -> "dict[str, int | None]":
+    """Per account that may log in: how many key lines its authorized_keys
+    files hold (None: one exists and could not be read). Counts only — no
+    key, no option leaves this function. Root reads them all; as an account,
+    the others' are None."""
+    patterns = _authorized_files()
+    out: "dict[str, int | None]" = {}
+    for name, home, uid in _login_accounts():
+        count: "int | None" = 0
+        for pattern in patterns:
+            if pattern.lower() == "none":
+                continue
+            p = pattern.replace("%%", "\0").replace("%h", home).replace("%u", name).replace("%U", str(uid))
+            p = p.replace("\0", "%")
+            path = Path(p) if p.startswith("/") else Path(home) / p
+            if not os.path.lexists(path):
+                continue
+            raw = _read_small(path)
+            if raw is None:
+                count = None
+                break
+            for n, line in enumerate(raw.decode("utf-8", "replace").splitlines(), 1):
+                a = parse_allowed(line, n)
+                if a is not None and a.blob:
+                    count += 1
+        out[name] = count
+    return out

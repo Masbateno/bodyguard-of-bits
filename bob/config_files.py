@@ -116,6 +116,9 @@ def digest(data: bytes) -> str:
 @dataclass
 class Settings:
     copies: int = COPIES_DEFAULT
+    #: v0.48.0 (B-071) — seconds before an sshd file reloaded comes back by
+    #: itself, unless kept (bob/config_rollback.py).
+    rollback: int = 120
     paths: "dict[str, str]" = field(default_factory=dict)
     added: "dict[str, list[str]]" = field(default_factory=dict)
     unread: "list[str]" = field(default_factory=list)
@@ -129,7 +132,13 @@ def parse_settings(text: str) -> Settings:
             continue
         name, sep, value = line.partition(":")
         words, value = name.split(), value.strip()
-        if sep and words == ["copies"]:
+        if sep and words == ["rollback"]:
+            from bob import config_rollback as R
+            if value.isdigit() and R.SECONDS_MIN <= int(value) <= R.SECONDS_MAX:
+                s.rollback = int(value)
+            else:
+                s.unread.append(raw)
+        elif sep and words == ["copies"]:
             if value == "off":
                 s.copies = 0
             elif value.isdigit() and 1 <= int(value) <= 99:
@@ -154,6 +163,8 @@ def render_settings(s: Settings) -> str:
     lines = [_HEADER]
     if s.copies != COPIES_DEFAULT:
         lines.append(f"copies: {s.copies or 'off'}\n")
+    if s.rollback != 120:
+        lines.append(f"rollback: {s.rollback}\n")
     for tool in TOOLS:
         if tool in s.paths:
             lines.append(f"path {tool}: {s.paths[tool]}\n")
@@ -286,6 +297,21 @@ def set_copies(value: int, t, *, ask=None, say=None) -> str:
     write_settings(s)
     journals.record("fichiers", "config_file", op="copies", value=str(value or "off"), say=say)
     return t("config_files.done.copies_off") if not value else t("config_files.done.copies", count=value)
+
+
+def set_rollback(seconds: int, t, *, ask=None, say=None) -> str:
+    """v0.48.0 (B-071) — the delay of the timed rollback (30 to 600 s)."""
+    from bob import config_rollback as R
+    from bob import journals, team
+    if type(seconds) is not int or not R.SECONDS_MIN <= seconds <= R.SECONDS_MAX:
+        raise ConfigError("bad_rollback", value=seconds, low=R.SECONDS_MIN, high=R.SECONDS_MAX)
+    if not team.gate("config", "config_files", t, ask=ask, say=say):
+        return ""
+    s = load_settings()
+    s.rollback = seconds
+    write_settings(s)
+    journals.record("fichiers", "config_file", op="rollback_delay", value=str(seconds), say=say)
+    return t("config_files.done.rollback", seconds=seconds)
 
 
 def set_path(tool: str, path: str, t, *, ask=None, say=None) -> str:
@@ -1053,7 +1079,9 @@ def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None,
     from bob import notepads, team
     if f.kind in ("pub", "private"):
         raise ConfigError("read_only_" + f.kind, path=str(f.path))
-    command = notepads.editor()
+    command = notepads.editor() if run_editor is None else ["bob-assist"]
+    # v0.48.0 (B-071) — the assisted edit gives its own "editor" (the text
+    # generated, on the text root read): no editor needed then.
     if command is None:
         raise ConfigError("no_editor")
     run_editor = run_editor or (lambda cmd: os.spawnvp(os.P_WAIT, cmd[0], cmd))
@@ -1103,6 +1131,9 @@ def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, c
     except OSError as exc:
         return Outcome("failed", [exc.strerror or str(exc)], out.before, out.after, out.copy, text=new)
     out.kind = "written"
+    # v0.48.0 (B-071) — what the timed rollback gives back, kept by root for
+    # this session's reload (reload_guarded).
+    _LAST_WRITE[str(f.path)] = (f.tool, original, out.after)
     _record(op, f, out, say, **({"restored": copy_name} if copy_name else {}))
     for name in removed:
         from bob import journals
@@ -1302,6 +1333,25 @@ def run_reload(tool: str, command: "list[str]", say=None) -> "tuple[int, str]":
 # Help beside the lines: BOB's findings for the directives they set
 # ---------------------------------------------------------------------------
 
+#: v0.48.0 — sshd's words when the folder it runs in is absent: measured on
+#: Ubuntu 26.04 (5 December 2026), ssh.service stopped behind ssh.socket —
+#: systemd makes /run/sshd only when it starts the service; until then
+#: ``sshd -t`` refuses every text, whatever it says.
+_PRIVSEP_MISSING = "Missing privilege separation directory"
+
+
+def refusal_hint(tool: str, lines, t) -> str:
+    """What a refusal means when the tool's own words leave it obscure; "".
+    BOB never makes that folder: it is the service manager's."""
+    if tool != "ssh":
+        return ""
+    for ln in lines:
+        if _PRIVSEP_MISSING in ln:
+            path = ln.split(_PRIVSEP_MISSING, 1)[1].lstrip(" :").strip() or "/run/sshd"
+            return t("config_files.hint.privsep_missing", path=path)
+    return ""
+
+
 def findings(tool: str, t) -> "list":
     """The findings of the audit section that reads *tool*'s files (ssh,
     samba), as the audit makes them now; [] for the others."""
@@ -1361,6 +1411,9 @@ _PENDING: "dict[str, tuple[File, bytes, os.stat_result]]" = {}
 _PENDING_MAX = 8
 #: The tools a file was written for in this session (a reload follows one).
 _WRITTEN: "set[str]" = set()
+#: v0.48.0 (B-071) — per path written by root in this session: (tool, the
+#: former bytes, the digest written). Read by :func:`reload_guarded`.
+_LAST_WRITE: "dict[str, tuple[str, bytes, str]]" = {}
 #: A copy's name as :func:`_keep_copy` makes it.
 _COPY_NAME = re.compile(r"\d{8}T\d{12}-(?:edit|restore)-[^/\x00-\x1f\x7f]{1,240}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -1502,6 +1555,61 @@ def reload_written(tool: str, command: "list[str]", *, say=None) -> "tuple[int, 
         raise ConfigError("reload_changed", command=" ".join(own or []) or "—")
     _WRITTEN.discard(tool)
     return run_reload(tool, own, say=say)
+
+
+def reload_guarded(tool: str, path: str, command: "list[str]", *, say=None) -> dict:
+    """Served (a dialog), v0.48.0 (B-071): sshd's reload after a file written
+    in this session, with the timed rollback armed first. Root's own
+    command, run only when it is the one the person was shown. {"token",
+    "how" (systemd | detached), "seconds", "code", "last"}."""
+    from bob import config_rollback as R
+    from bob import journals
+    if not _root():
+        raise ConfigError("needs_root")
+    if tool != "ssh" or path not in _LAST_WRITE or _LAST_WRITE[path][0] != tool:
+        raise ValueError(f"{path}: not written for sshd in this session")
+    own, note = reload_command(tool)
+    # sshd started by its socket (ssh.socket): no reload — the next
+    # connection reads the file; the rollback is armed all the same.
+    socket = own is None and note == "reload_socket" and not command
+    if not socket and (own is None or own != list(command)):
+        raise ConfigError("reload_changed", command=" ".join(own or []) or "—")
+    _tool, before, after = _LAST_WRITE.pop(path)
+    seconds = load_settings().rollback
+    try:
+        token, how = R.arm(tool, path, before, after, seconds)
+    except (OSError, ValueError) as exc:
+        # v0.48.0 (external review; decided with the user, 5 December 2026) —
+        # no file of sshd's is left without its rollback: the former text
+        # goes back at once, sshd not reloaded.
+        reason = getattr(exc, "strerror", None) or str(exc)
+        journals.record("fichiers", "config_file", op="rollback_unarmed", tool=tool, path=path,
+                        value=reason, say=say)
+        given = R.give_back(tool, path, before, after)
+        raise ConfigError(f"rollback_unarmed_{given}", reason=reason) from None
+    journals.record("fichiers", "config_file", op="rollback_armed", tool=tool, path=path,
+                    value=str(seconds), say=say)
+    _WRITTEN.discard(tool)      # this write's reload is this one
+    if socket:
+        return {"token": token, "how": how, "seconds": seconds, "code": None, "last": ""}
+    code, said = _run(own)
+    journals.record("fichiers", "config_file", op="reload", tool=tool, value=" ".join(own),
+                    outcome=str(code), say=say)
+    last = said.strip().splitlines()[-1] if said.strip() else ""
+    return {"token": token, "how": how, "seconds": seconds, "code": code, "last": last}
+
+
+def rollback_keep(token: str, *, say=None) -> bool:
+    """Served (a dialog), v0.48.0 (B-071): the change kept. False: too
+    late, the former text is already back."""
+    from bob import config_rollback as R
+    return R.keep(token)
+
+
+def rollback_now(token: str, *, say=None) -> str:
+    """Served (a dialog), v0.48.0 (B-071): the former text back at once."""
+    from bob import config_rollback as R
+    return R.now(token)
 
 
 def _write_own_trace(op: str, f: File, out: Outcome, removed, say, restored: str = "") -> None:

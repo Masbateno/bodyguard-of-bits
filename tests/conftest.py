@@ -156,6 +156,13 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     from bob import config_files
     monkeypatch.setattr(config_files, "SETTINGS", _host_dir(_host_dirs_root, "team") / "config-files.conf")
     monkeypatch.setattr(config_files, "COPIES_DIR", _host_dir(_host_dirs_root, "team") / "config-copies")
+    # v0.48.0 (B-071) — nor the timed rollback's state, nor a timer: a test
+    # arming one says how it starts.
+    from bob import config_rollback
+    monkeypatch.setattr(config_rollback, "STATE_DIR", _host_dir(_host_dirs_root, "team") / "rollback")
+    monkeypatch.setattr(config_rollback, "_start", lambda token, seconds: (_ for _ in ()).throw(
+        AssertionError("a test armed a real rollback timer")))
+    monkeypatch.setattr(config_rollback, "_systemd", lambda: False)
     monkeypatch.setattr(config_files, "_SETTINGS_UID", os.geteuid())
     monkeypatch.setattr(team, "_CONF_UID", os.geteuid())
     # v0.47.0 (B-069) — nor the account's own ~/.ssh, BOB's register of keys

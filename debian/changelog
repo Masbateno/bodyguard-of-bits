@@ -1,3 +1,19 @@
+bodyguard-of-bits (0.48.0-1) unstable; urgency=medium
+
+  * --manage-config, SSH: a base of 62 directives, each explained beside
+    what this host applies (entry 5, or i on a line of a file).
+  * a in the view of an sshd or ssh file: an assisted edit that keeps every
+    line it does not know, with a review of what will win and of what may
+    cut the access.
+  * Every sshd file written from --manage-config reloads sshd with a timed
+    rollback armed first (120 s by default, t): the former text comes back
+    unless the change is kept from a new connection; when the rollback
+    cannot be armed, BOB tries to give the former text back at once.
+  * An error inside --manage-config or --manage-team ends BOB with 3 and
+    says so, instead of falling back to the text form.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 05 Dec 2026 18:30:00 +0100
+
 bodyguard-of-bits (0.47.0-1) unstable; urgency=medium
 
   * --manage-config: the SSH entry opens a menu with your keys in ~/.ssh

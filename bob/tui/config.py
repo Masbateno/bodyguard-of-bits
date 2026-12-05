@@ -15,13 +15,17 @@ from __future__ import annotations
 
 from bob.tui import _keys
 
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.COPIES, _keys.HELP) + _keys.LANDING_EXIT
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.COPIES, _keys.ROLLBACK_DELAY, _keys.HELP) \
+    + _keys.LANDING_EXIT
 _TOOL_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.NEW, _keys.DELETE,
                                  _keys.HELP) + _keys.NESTED_EXIT
 #: ssh and samba: p moves the main file (the audit follows).
 _TOOL_PATH_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.PATH, _keys.NEW,
                                       _keys.DELETE, _keys.HELP) + _keys.NESTED_EXIT
 _FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.COPIES, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.48.0 (B-070) — an sshd or ssh file read: i, the panel of a line.
+_SSH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.KNOWLEDGE, _keys.HELP) \
+    + _keys.NESTED_EXIT
 _COPIES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.COMPARE, _keys.RESTORE, _keys.HELP) + _keys.NESTED_EXIT
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _ICON = {"ssh": "🔑", "bashrc": "🐚", "sources": "📦", "samba": "🗂"}
@@ -54,7 +58,8 @@ def _home_rows(t) -> "list[tuple[str, str]]":
                 summary += " — " + t("config_ui.home_unreadable", count=unread)
             kind = "warn" if unread else "body"
         rows.append((f"  {i}  {_ICON[tool]} {t('config_files.tool.' + tool)} — {summary}", kind))
-    rows += [("", "body"), ("  " + _copies_line(t), "info")]
+    rows += [("", "body"), ("  " + _copies_line(t), "info"),
+             ("  " + t("config_ui.rollback_line", seconds=C.load_settings().rollback), "info")]
     return rows
 
 
@@ -96,6 +101,8 @@ def _run(stdscr, config, t, status: str = "") -> int:
                 status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
             status = _copies_setting(stdscr, t)
+        elif act == _keys.ROLLBACK_DELAY:
+            status = _rollback_setting(stdscr, t)
 
 
 def run(stdscr, config, t) -> int:
@@ -133,6 +140,32 @@ def _copies_setting(stdscr, t) -> str:
     except C.ConfigError as exc:
         return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
     if done:      # v0.47.0 — a journal not written, said after the change
+        return _chrome.done(" ".join([done] + [x.strip() for x in said]))
+    return _chrome.refused(" ".join(s.strip() for s in said))
+
+
+#: v0.48.0 (B-071) — the timed rollback's delays offered (30 to 600 s).
+ROLLBACK_CHOICES = (30, 60, 120, 180, 300, 600)
+
+
+def _rollback_setting(stdscr, t) -> str:
+    """t on the home: the delay before an sshd file reloaded comes back."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui.cron import _curses_choice_screen
+    now = C.load_settings().rollback
+    labels = [t("config_ui.rollback_choice", seconds=n) for n in ROLLBACK_CHOICES]
+    current = ROLLBACK_CHOICES.index(now) if now in ROLLBACK_CHOICES else 2
+    choice = _curses_choice_screen(stdscr, t, _title(t, t("config_ui.rollback_title")),
+                                   t("config_ui.rollback_prompt"), labels, current)
+    if choice is None or ROLLBACK_CHOICES[choice] == now:
+        return ""
+    said: "list[str]" = []
+    try:
+        done = C.set_rollback(ROLLBACK_CHOICES[choice], t, ask=_asker(stdscr, t), say=said.append)
+    except C.ConfigError as exc:
+        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+    if done:
         return _chrome.done(" ".join([done] + [x.strip() for x in said]))
     return _chrome.refused(" ".join(s.strip() for s in said))
 
@@ -299,21 +332,25 @@ def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
 
 
 def _file(stdscr, curses, t, has_color, f) -> str:
-    """One file: its lines, BOB's findings beside them; e edits, c copies."""
+    """One file: its lines, BOB's findings beside them; e edits, c copies;
+    i (an sshd or ssh file read) the knowledge base's panel of a line."""
     from bob import config_files as C
     from bob.tui import fixlog as _fl
     found = C.findings(f.tool, t)
     status = ""
     while True:
         head = [("  " + _file_row(t, f, len(str(f.path))).strip(), "info"), ("", "body")]
+        text = None
         if f.state != "readable":
             body = head + [("  " + t("config_files.state." + f.state), "warn")]
         else:
             try:
-                body = head + file_lines(t, f, C.read_text(f), found)
+                text = C.read_text(f)
+                body = head + file_lines(t, f, text, found)
             except C.ConfigError as exc:
                 body = head + [("  " + t(f"config_files.err.{exc.key}", **exc.vars), "warn")]
-        act = _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, _FILE_KEYS, has_color,
+        keys = _SSH_FILE_KEYS if text is not None and f.kind in ("sshd", "ssh") else _FILE_KEYS
+        act = _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, keys, has_color,
                         status, topic="config_file")
         status = ""
         if act == _keys.BACK:
@@ -323,6 +360,40 @@ def _file(stdscr, curses, t, has_color, f) -> str:
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.COPIES:
             status = _copies(stdscr, curses, t, has_color, f)
+        elif act == _keys.KNOWLEDGE and text is not None:
+            status = _knowledge(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.ASSIST and text is not None:
+            # v0.48.0 (B-071) — the assisted edit (bob/tui/ssh_assist.py).
+            from bob.tui import ssh_assist as SA
+            status = SA.assist(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        if act in (_keys.CONFIG_EDIT, _keys.COPIES, _keys.ASSIST):
+            # v0.48.0 — the findings measured again after a write (e, a copy
+            # restored, the form): measured on Ubuntu 26.04 (5 December 2026),
+            # "MaxAuthTries = 6" stayed beside the line just set to 5.
+            found = C.findings(f.tool, t)
+
+
+def _knowledge(stdscr, curses, t, has_color, f, text: str) -> str:
+    """v0.48.0 (B-070) — the number of a line, then the panel of the
+    directive it sets (bob/tui/ssh_knowledge.py)."""
+    from bob import manage_logs as ml
+    from bob import ssh_knowledge as K
+    from bob.tui import _chrome
+    from bob.tui import ssh_knowledge as SK
+    lines = text.splitlines()
+    typed = ml._context_input(stdscr, t, None, t("ssh_kb_ui.line_prompt", last=len(lines)))
+    if not typed or not typed.strip():
+        return ""
+    if not typed.strip().isdigit() or not 1 <= int(typed) <= len(lines):
+        return _chrome.refused(t("ssh_kb_ui.line_bad", typed=typed.strip(), last=len(lines)))
+    number = int(typed)
+    parsed = K.parse_line(lines[number - 1])
+    if parsed is None:
+        return _chrome.refused(t("ssh_kb_ui.line_empty", number=number))
+    side = "sshd" if f.kind == "sshd" else "ssh"
+    line = K.Line(str(f.path), number, lines[number - 1], parsed[0], parsed[1])
+    return SK.show(stdscr, curses, t, has_color, side, parsed[0], line)
 
 
 def _suspended(stdscr, curses, call):
@@ -360,13 +431,24 @@ def _edit(stdscr, curses, t, f, start: "bytes | None" = None) -> str:
         return _after(stdscr, curses, t, f, out, said)
 
 
+def _refusal_body(t, f, lines: "list[str]") -> "list[tuple[str, str]]":
+    """What the tool said of a text it refused; then, when its words leave the
+    cause obscure, what it means (``config_files.refusal_hint``)."""
+    from bob import config_files as C
+    body = [("  " + t("config_ui.refused_head", path=str(f.path)), "alert"), ("", "body")]
+    body += [("  " + ln, "verbatim") for ln in lines] or [("  " + t("config_ui.refused_silent"), "body")]
+    hint = C.refusal_hint(f.tool, lines, t)
+    if hint:
+        body += [("", "body"), ("  " + hint, "warn")]
+    body += [("", "body"), ("  " + t("config_ui.refused_nothing_written"), "info")]
+    return body
+
+
 def _refused(stdscr, curses, t, f, lines: "list[str]") -> bool:
     """What the tool said; True to edit the refused text again."""
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
-    body = [("  " + t("config_ui.refused_head", path=str(f.path)), "alert"), ("", "body")]
-    body += [("  " + ln, "verbatim") for ln in lines] or [("  " + t("config_ui.refused_silent"), "body")]
-    body += [("", "body"), ("  " + t("config_ui.refused_nothing_written"), "info")]
+    body = _refusal_body(t, f, lines)
     import curses as _c
     has_color = _c.has_colors()
     _fl._draw(stdscr, curses, t, _title(t, str(f.path)), _fl._wrap(body, stdscr.getmaxyx()[1]),
@@ -389,6 +471,12 @@ def _after(stdscr, curses, t, f, out, said: "list[str]") -> str:
     # v0.47.0 — what the write said (a journal not written) was dropped once
     # the file was written: it ends the status now.
     done = " ".join([done] + [x.strip() for x in said])
+    if f.kind == "sshd":
+        # v0.48.0 (B-071, the user, 5 December 2026) — every sshd file
+        # written here reloads with the timed rollback armed first.
+        import curses as _c
+        from bob.tui import ssh_assist as SA
+        return SA.guarded_reload(stdscr, curses, t, _c.has_colors(), f, done)
     command, note = C.reload_command(f.tool)
     if command and _chrome.ask_confirm(stdscr, curses, t, t("config_ui.reload_ask", command=" ".join(command))):
         reload_said: "list[str]" = []
@@ -473,9 +561,7 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
 
 def _refused_read(stdscr, curses, t, has_color, f, lines):
     from bob.tui import fixlog as _fl
-    body = [("  " + t("config_ui.refused_head", path=str(f.path)), "alert"), ("", "body")]
-    body += [("  " + ln, "verbatim") for ln in lines] or [("  " + t("config_ui.refused_silent"), "body")]
-    body += [("", "body"), ("  " + t("config_ui.refused_nothing_written"), "info")]
+    body = _refusal_body(t, f, lines)
     _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, _READ_KEYS, has_color, topic="config_copy")
 
 

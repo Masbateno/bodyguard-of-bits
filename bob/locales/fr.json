@@ -703,6 +703,7 @@
     "select_emails": "Adresses de notification"
   },
   "tui": {
+    "stopped_on_error": "BOB {screen} s'est arrêté sur l'erreur ci-dessous ; ce qu'il a écrit avant est dans les journaux de BOB (bob --manage-logs), sauf si leur propre écriture a échoué.",
     "confirm_below": "Confirmer la suppression ci-dessous",
     "confirm_delete": "Supprimer {names} ?",
     "confirm_suffix": "Appuyez sur y pour confirmer, sur toute autre touche pour annuler.",
@@ -768,7 +769,13 @@
       "key_comment": "commentaire",
       "passphrase": "phrase de passe",
       "agent": "agent",
-      "retire": "retirer"
+      "retire": "retirer",
+      "knowledge": "fiche",
+      "assist": "assistée",
+      "field_remove": "retirer",
+      "form_write": "écrire",
+      "rollback_now": "ancien texte maintenant",
+      "rollback_delay": "délai du retour"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "Cette question ne tient pas entière sur cet écran : rien de fait. Agrandissez le terminal, puis redemandez."
@@ -5300,7 +5307,16 @@
       "file_copies": "copies gardées de chaque fichier modifié : {value}",
       "file_path": "fichier principal de {tool} : {path}",
       "file_add": "fichier ajouté à {tool} : {path}",
-      "file_remove": "fichier retiré de {tool} : {path}"
+      "file_remove": "fichier retiré de {tool} : {path}",
+      "file_rollback_delay": "retour arrière minuté des fichiers de sshd : {value} s",
+      "file_rollback_armed": "retour arrière minuté armé : {path} ({value} s)",
+      "file_rollback_kept": "changement gardé, retour arrière désarmé : {path}",
+      "file_rollback": "ancien texte rendu : {path} ; rechargement {value} (code {outcome})",
+      "file_rollback_skipped": "retour arrière non fait : {path} a changé ou a été remplacé depuis que BOB l'a écrit",
+      "file_rollback_stale": "retour arrière non fait : armé il y a trop longtemps (un hôte mis en veille ?) : {path}",
+      "file_rollback_failed": "retour arrière échoué : {path} ({value})",
+      "file_rollback_unarmed": "retour arrière minuté impossible à armer : {path} ({value})",
+      "file_rollback_given": "ancien texte rendu aussitôt, aucun retour arrière armé : {path} (sshd non rechargé)"
     },
     "size": "{size} sur {ceiling} (au-delà, archivé — rien n'est coupé)",
     "size_absent": "pas encore créé",
@@ -5667,7 +5683,7 @@
     },
     "config_home": {
       "title": "Fichiers de configuration",
-      "body": "Les fichiers de configuration que BOB audite, ouverts et modifiés sans risque :\n- SSH (serveur et client), Bash (ses fichiers de démarrage : les vôtres, et ceux du système), APT (sources, préférences, configuration), Samba — les fichiers de configuration que BOB liste pour chacun, serveur et client. Entrée ou 1-4 en ouvre un.\n- Une modification se fait dans votre éditeur, sur une copie ; l'outil vérifie la copie (sshd -t, ssh -G, bash -n, sh -n, apt, testparm) et rien de ce qu'il refuse n'est écrit.\n- c : combien de copies garder de chaque fichier modifié (5 par défaut), les plus anciennes retirées au-delà — chacune écrite au journal admin.\nLes fichiers de root demandent sudo, et l'attribut d'équipe edit:<outil> ; vos propres fichiers (~/.bashrc, ~/.ssh/config…) ne sont qu'à vous."
+      "body": "Les fichiers de configuration que BOB audite, ouverts et modifiés sans risque :\n- SSH (serveur et client), Bash (ses fichiers de démarrage : les vôtres, et ceux du système), APT (sources, préférences, configuration), Samba — les fichiers de configuration que BOB liste pour chacun, serveur et client. Entrée ou 1-4 en ouvre un.\n- Une modification se fait dans votre éditeur, sur une copie ; l'outil vérifie la copie (sshd -t, ssh -G, bash -n, sh -n, apt, testparm) et rien de ce qu'il refuse n'est écrit.\n- c : combien de copies garder de chaque fichier modifié (5 par défaut), les plus anciennes retirées au-delà — chacune écrite au journal admin.\n- t : le délai du retour arrière minuté après qu'un fichier de sshd écrit ici — modifié, assisté ou restauré — a rechargé sshd (120 s par défaut, de 30 à 600).\nLes fichiers de root demandent sudo, et l'attribut d'équipe edit:<outil> ; vos propres fichiers (~/.bashrc, ~/.ssh/config…) ne sont qu'à vous."
     },
     "config_tool": {
       "title": "Les fichiers d'un outil",
@@ -5675,7 +5691,7 @@
     },
     "config_file": {
       "title": "Un fichier",
-      "body": "Les lignes du fichier, numérotées. ⚠ ou ✖ marque une ligne qui règle une directive qu'un constat de BOB nomme (un audit de cet outil, lancé maintenant) ; les constats suivent, avec la commande qui explique chacun (bob -e).\n- e le modifie (vérifié avant d'être écrit) ; c ses copies."
+      "body": "Les lignes du fichier, numérotées. ⚠ ou ✖ marque une ligne qui règle une directive qu'un constat de BOB nomme (un audit de cet outil, lancé maintenant) ; les constats suivent, avec la commande qui explique chacun (bob -e).\n- e le modifie (vérifié avant d'être écrit) ; c ses copies.\n- i (un fichier de sshd ou de ssh) : le numéro d'une ligne, puis la fiche de sa directive — ce qu'elle fait, ce que cet hôte applique, quelle ligne gagne.\n- a (un fichier de sshd ou de ssh) : la modification assistée — un formulaire rempli de ce que BOB a mesuré ; pour ssh, ses blocs Host."
     },
     "config_copies": {
       "title": "Copies",
@@ -5687,7 +5703,7 @@
     },
     "ssh_menu": {
       "title": "SSH",
-      "body": "SSH sur cette machine :\n- 1 Fichiers : les fichiers de configuration que lisent ssh et sshd (serveur, client, les vôtres), ouverts et modifiés sans risque.\n- 2 Vos clés : les clés de votre ~/.ssh — ce qu'est chacune, où elle sert ici et, quand BOB l'a créée, quand, par qui et pour quoi ; créées, changées et retirées ici.\n- 3 Clés autorisées sur ce compte : votre ~/.ssh/authorized_keys, ligne par ligne.\n- 4 Les clés de l'hôte : /etc/ssh/ssh_host_*, en lecture seule."
+      "body": "SSH sur cette machine :\n- 1 Fichiers : les fichiers de configuration que lisent ssh et sshd (serveur, client, les vôtres), ouverts et modifiés sans risque.\n- 2 Vos clés : les clés de votre ~/.ssh — ce qu'est chacune, où elle sert ici et, quand BOB l'a créée, quand, par qui et pour quoi ; créées, changées et retirées ici.\n- 3 Clés autorisées sur ce compte : votre ~/.ssh/authorized_keys, ligne par ligne.\n- 4 Les clés de l'hôte : /etc/ssh/ssh_host_*, en lecture seule.\n- 5 Base de connaissances : ce que fait chaque directive de sshd et de ssh, à côté de ce que cet hôte applique (mesuré à l'ouverture de sa fiche)."
     },
     "ssh_keys": {
       "title": "Vos clés",
@@ -5699,15 +5715,39 @@
     },
     "ssh_allowed": {
       "title": "Clés autorisées sur ce compte",
-      "body": "Les lignes de votre ~/.ssh/authorized_keys : chaque clé dont la partie privée se connecte ici sous ce compte.\n- 🔒 : des options restreignent la clé (from= les adresses d'où elle peut venir, command= la seule commande qu'elle lance, restrict…).\n- Entrée montre une ligne : sa clé, ses options, et à qui elle est quand BOB le sait (une de vos clés, ou une clé créée par BOB).\n- n ajoute une clé : une ligne de clé publique, les options d'abord s'il y en a ; d en retire une, après sa propre confirmation (et une seconde dans une session arrivée par SSH).\nChaque changement est vérifié par ssh-keygen avant d'être écrit ; l'ancien texte est gardé en copie (Fichiers, puis c). sshd peut lire un autre fichier (AuthorizedKeysFile) : non lu ici."
+      "body": "Les lignes de votre ~/.ssh/authorized_keys : chaque clé dont la partie privée se connecte ici sous ce compte.\n- 🔒 : des options restreignent la clé (from= les adresses d'où elle peut venir, command= la seule commande qu'elle lance, restrict…).\n- Entrée montre une ligne : sa clé, ses options, et à qui elle est quand BOB le sait (une de vos clés, ou une clé créée par BOB).\n- n ajoute une clé : une ligne de clé publique, les options d'abord s'il y en a ; d en retire une, après deux confirmations : la ligne, puis qu'une connexion avec cette clé — peut-être celle de cette session — ne reviendra pas.\nChaque changement est vérifié par ssh-keygen avant d'être écrit ; l'ancien texte est gardé en copie (Fichiers, puis c). sshd peut lire un autre fichier (AuthorizedKeysFile) : non lu ici."
     },
     "ssh_allowed_line": {
       "title": "Une clé autorisée",
-      "body": "Une ligne de ~/.ssh/authorized_keys : la clé, ses options, à qui elle est quand BOB le sait.\n- d la retire, après sa propre confirmation : qui se connecte avec cette clé ne le pourra plus."
+      "body": "Une ligne de ~/.ssh/authorized_keys : la clé, ses options, à qui elle est quand BOB le sait.\n- d la retire, après deux confirmations : qui se connecte avec cette clé ne le pourra plus — vous aussi, si cette session est arrivée avec elle."
     },
     "ssh_host": {
       "title": "Les clés de l'hôte",
       "body": "Les clés par lesquelles sshd identifie cette machine (/etc/ssh/ssh_host_*), en lecture seule.\n- Un client compare l'empreinte à la première connexion, puis la garde dans son known_hosts : donnez-la à ceux qui se connectent, par un autre canal, pour qu'ils la vérifient.\n- Les parties privées sont à root : non lues ici.\nNon mesuré : lesquelles sshd offre (HostKey). Les changer demande root : pas proposé ici."
+    },
+    "ssh_knowledge": {
+      "title": "Une directive",
+      "body": "La fiche d'une directive, en deux parties jamais mêlées.\n- Savoir général : ce que les pages de manuel d'OpenSSH disent qu'elle fait, son intérêt, ses dangers. Pas une mesure de cet hôte.\n- Mesuré ici, à l'ouverture de la fiche : la version installée ; son défaut (sshd -T, ou ssh -G, sur une configuration vide — sous un compte autre que root, sshd -T reçoit une clé d'hôte jetable, effacée ensuite) ; la valeur que sshd applique (sshd -T, quand ce compte peut lire chaque fichier) ; les lignes qui la règlent, dans l'ordre où le programme les lit, chacune dite gagnante, sans effet (et quelle ligne passe avant), additionnée, ou dans son bloc ; sur la ligne choisie, ce que sshd -t (ssh -G) en dit seule.\n- Les constats de BOB sur elle, avec la commande qui explique chacun (bob -e), et sa référence CIS.\nNon mesuré, et dit : ce qu'obtient une connexion ou une destination donnée."
+    },
+    "ssh_knowledge_index": {
+      "title": "Base de connaissances",
+      "body": "Les directives de la base de BOB : serveur (sshd_config) puis client (ssh_config). Entrée ouvre la fiche de l'une : ce qu'elle fait, puis ce que cet hôte applique, mesuré à ce moment.\nUne directive absente de cette liste a quand même sa fiche depuis la vue d'un fichier (i) : sa partie mesurée, et la page de manuel à lire."
+    },
+    "ssh_assist_form": {
+      "title": "Modification assistée",
+      "body": "Un formulaire pour ce fichier, rempli de ce que BOB a mesuré à son ouverture.\n- Chaque champ : ce que dit ce fichier, ce que sshd applique (sshd -T), le défaut de cette version.\n- Entrée change une valeur (vérifiée à la frappe) ; d retire la ligne du champ de ce fichier (le défaut, ou la ligne d'un autre fichier, s'applique alors) ; i ouvre la fiche de la directive.\n- w montre ce qui sera écrit, ce qui l'emportera et ce qui pourrait couper votre accès ; rien n'est écrit avant y sur cet écran.\n- Gardés tels quels : les commentaires, les Include, les blocs Match, les directives que le formulaire ne montre pas. Une directive nouvelle va avant le premier Match du fichier.\n- sshd : après l'écriture, son rechargement arme un retour arrière minuté, comme après e ou une copie restaurée (l'accueil de --manage-config, le délai)."
+    },
+    "ssh_assist_review": {
+      "title": "Ce qui sera écrit",
+      "body": "La différence entre le fichier et le texte généré par le formulaire ; puis ce qui l'emportera, calculé d'après les lignes lues (une ligne lue avant dans un autre fichier bat celle-ci : dit) ; puis ce qui pourrait couper votre accès.\n- ✖ refuse : rien ne peut être écrit (plus aucun moyen de se connecter, votre propre compte laissé dehors, clés seulement sans clé à vous).\n- ⚠ demande sa propre confirmation après y.\n- y écrit : root relit le fichier, l'outil vérifie le texte, une copie est gardée, le journal admin le trace. Esc revient au formulaire."
+    },
+    "ssh_assist_blocks": {
+      "title": "Blocs Host",
+      "body": "Les blocs Host de ce fichier de ssh. Pour une destination, ssh prend la première valeur obtenue, ~/.ssh/config avant /etc/ssh/ssh_config, bloc après bloc : un bloc avant Host * l'emporte sur lui.\n- Entrée ouvre le formulaire d'un bloc ; n en crée un, placé avant le premier Host * (ou à la fin).\n- Les blocs Match ne sont pas proposés : ils restent tels quels."
+    },
+    "ssh_assist_keep": {
+      "title": "Garder le changement ?",
+      "body": "sshd lit maintenant le nouveau texte ; l'ancien revient de lui-même à l'heure dite, sauf s'il est gardé.\n- Ouvrez une nouvelle connexion SSH à cet hôte, en gardant celle-ci ouverte, et vérifiez qu'elle se connecte.\n- y garde le changement (le retour arrière est désarmé) ; n remet l'ancien texte tout de suite et recharge sshd ; Esc quitte sans répondre : l'ancien texte revient à son heure.\n- Le retour arrière tourne à part de cette session (un minuteur systemd, ou un processus à lui) : une connexion coupée ne l'arrête pas ; un redémarrage de l'hôte pendant le délai l'annule, et le nouveau texte reste. Il ne rend qu'un fichier encore tel que BOB l'a écrit."
     }
   },
   "team_mail": {
@@ -5846,7 +5886,11 @@
       "private_key": "{path} est une clé privée : BOB ne l'ouvre jamais — son propriétaire, ses droits et les constats de l'audit disent ce que BOB en sait.",
       "not_listed": "{path} n'est pas parmi les fichiers que BOB liste pour {tool} : rien n'est fait.",
       "no_copy": "Aucune copie nommée {name} n'est gardée pour {path}.",
-      "reload_changed": "Le rechargement que root lancerait maintenant n'est pas celui affiché ({command}) : rien n'est lancé."
+      "reload_changed": "Le rechargement que root lancerait maintenant n'est pas celui affiché ({command}) : rien n'est lancé.",
+      "bad_rollback": "{value} : le délai du retour arrière va de {low} à {high} secondes.",
+      "rollback_unarmed_done": "Le retour arrière minuté n'a pas pu être armé ({reason}) : l'ancien texte est revenu, sshd non rechargé — rien n'a changé pour lui.",
+      "rollback_unarmed_skipped": "Le retour arrière minuté n'a pas pu être armé ({reason}), et le fichier a changé depuis que BOB l'a écrit : laissé tel quel, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière.",
+      "rollback_unarmed_failed": "Le retour arrière minuté n'a pas pu être armé ({reason}), ni l'ancien texte rendu : le nouveau texte reste, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière — voir le journal d'administration."
     },
     "done": {
       "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",
@@ -5854,9 +5898,13 @@
       "path": "{tool} : le fichier principal est désormais {path} — l'audit le lit aussi.",
       "path_default": "{tool} : le fichier principal est de nouveau celui de la distribution.",
       "added": "{path} ajouté à la liste.",
-      "removed": "{path} retiré de la liste."
+      "removed": "{path} retiré de la liste.",
+      "rollback": "Retour arrière minuté des fichiers de sshd : {seconds} s."
     },
     "reload_socket": "sshd tourne par connexion (ssh.socket) : la prochaine connexion lit le fichier, rien à recharger.",
+    "hint": {
+      "privsep_missing": "sshd ne tourne pas : le dossier dont il a besoin, {path}, n'existe pas encore, et sans lui sshd -t refuse tout texte. Une connexion SSH (un sshd lancé par son socket) ou le démarrage du service ssh le crée ; modifiez ensuite à nouveau. BOB ne le crée pas : c'est au gestionnaire de services de le faire."
+    },
     "reload_unknown": "Rechargez le serveur SSH pour qu'il lise le fichier.",
     "reload_not_running": "Samba ne tourne pas : il lira le fichier à son démarrage.",
     "reload_sources": "Lancez sudo apt update pour qu'apt lise les nouvelles sources.",
@@ -5925,7 +5973,11 @@
       "samba": "Configuration",
       "added": "Ajoutés ici"
     },
-    "service_reads_other": "{path} est le fichier audité ici, mais le service lit {used} (son unité systemd) : ce que vous changez ici ne l'atteint pas tant qu'il n'est pas démarré avec ce fichier."
+    "service_reads_other": "{path} est le fichier audité ici, mais le service lit {used} (son unité systemd) : ce que vous changez ici ne l'atteint pas tant qu'il n'est pas démarré avec ce fichier.",
+    "rollback_line": "Retour arrière minuté après le rechargement de sshd (tout fichier de sshd écrit ici) : {seconds} s (t le change).",
+    "rollback_title": "Retour arrière minuté",
+    "rollback_prompt": "Après le rechargement de sshd, combien de temps avant que l'ancien texte revienne, s'il n'est pas gardé ?",
+    "rollback_choice": "{seconds} s"
   },
   "ssh_keys_ui": {
     "born": "créé le {date} à {time}",
@@ -5974,7 +6026,8 @@
       "files": "Fichiers",
       "keys": "Vos clés",
       "allowed": "Clés autorisées sur ce compte",
-      "host": "Les clés de l'hôte"
+      "host": "Les clés de l'hôte",
+      "knowledge": "Base de connaissances"
     },
     "menu_keys_unread": "~/.ssh illisible",
     "menu_keys_count": "{count} clé(s)",
@@ -6093,6 +6146,534 @@
     "host_not_measured": "Non mesuré : lesquelles de ces clés sshd offre (ses lignes HostKey, lues avec root).",
     "retire_unsure": "Où elle est nommée n'a pas été lu en entier (voir plus haut).",
     "copy_before_kept": "Une copie de la clé telle qu'elle était est gardée dans {path}.",
-    "retire_in_agent": "Elle est chargée dans l'agent, où elle reste utilisable après le déplacement de ses fichiers : a sur sa fiche l'en retire (ssh-add -d)."
+    "retire_in_agent": "Elle est chargée dans l'agent, où elle reste utilisable après le déplacement de ses fichiers : a sur sa fiche l'en retire (ssh-add -d).",
+    "menu_knowledge_count": "{server} directives serveur et {client} client"
+  },
+  "ssh_kb": {
+    "sshd": {
+      "permitrootlogin": {
+        "what": "Si root peut se connecter par SSH, et comment : yes ; prohibit-password (ni mot de passe ni keyboard-interactive pour root : une clé, par exemple) ; forced-commands-only (une clé, et seulement si elle porte une option command=) ; no.",
+        "why": "Root a tous les droits : un mot de passe de root deviné, c'est toute la machine. prohibit-password ou no ne laissent rien à deviner ; forced-commands-only convient à une sauvegarde à distance lancée en root (l'exemple du manuel).",
+        "danger": "yes laisse entrer qui devine ou vole le mot de passe de root. no coupe une administration faite seulement en root : vérifiez qu'un autre compte se connecte et obtient root (sudo, doas) avant de recharger sshd."
+      },
+      "passwordauthentication": {
+        "what": "Si sshd accepte un mot de passe tapé à la connexion.",
+        "why": "Avec des clés seules, il ne reste aucun mot de passe à deviner, ni à réutiliser après une fuite ailleurs.",
+        "danger": "no ferme la porte à tout compte sans clé qui fonctionne. Avec UsePAM yes, KbdInteractiveAuthentication peut encore demander un mot de passe par PAM : le manuel dit de désactiver l'un des deux."
+      },
+      "kbdinteractiveauthentication": {
+        "what": "Si sshd accepte l'authentification keyboard-interactive : des questions posées par le serveur — avec PAM, souvent le mot de passe, parfois un code à usage unique. ChallengeResponseAuthentication est son ancien nom, encore accepté.",
+        "why": "C'est par elle que PAM ajoute un second facteur (un code à usage unique) à la connexion.",
+        "danger": "Avec UsePAM yes, elle demande un mot de passe comme PasswordAuthentication : laissée à yes quand PasswordAuthentication vaut no, les mots de passe restent acceptés."
+      },
+      "pubkeyauthentication": {
+        "what": "Si sshd accepte l'authentification par clé : une paire de clés, la partie publique dans les authorized_keys du compte.",
+        "why": "Une clé ne se devine pas, et une fuite sur un autre site ne la réutilise pas ; c'est elle qui permet de couper les mots de passe.",
+        "danger": "no empêche toute clé de se connecter : un compte qui n'a que des clés est fermé."
+      },
+      "permitemptypasswords": {
+        "what": "Quand les mots de passe sont acceptés, si un compte dont le mot de passe est vide peut se connecter.",
+        "why": "no, le défaut, empêche d'ouvrir par le réseau un compte au mot de passe vide.",
+        "danger": "yes ouvre tout compte au mot de passe vide à qui atteint le port."
+      },
+      "authenticationmethods": {
+        "what": "Les méthodes qu'une connexion doit réussir, dans l'ordre : une ou plusieurs listes séparées par des virgules (publickey,password …) ; any, le défaut, accepte une seule méthode, quelle qu'elle soit.",
+        "why": "Elle impose deux facteurs : publickey,keyboard-interactive demande une clé, puis un code ou un mot de passe.",
+        "danger": "Une méthode listée mais désactivée ailleurs (PasswordAuthentication no…) laisse une liste que personne ne peut réussir : le manuel dit que chaque méthode listée doit aussi être activée. Testez depuis une seconde session avant de fermer la première."
+      },
+      "maxauthtries": {
+        "what": "Le nombre de tentatives d'authentification permises par connexion ; les échecs au-delà de la moitié sont journalisés.",
+        "why": "Une valeur plus basse laisse chaque connexion d'un outil qui devine les mots de passe en essayer moins.",
+        "danger": "Trop basse, un client dont l'agent propose plusieurs clés peut être refusé avant que la bonne soit essayée : IdentitiesOnly, côté client, existe pour ce cas."
+      },
+      "logingracetime": {
+        "what": "Combien de temps sshd attend qu'une connexion s'authentifie avant de la fermer ; 0 : sans limite. Une durée : 90, 2m, 1m30s.",
+        "why": "Une durée plus courte libère plus tôt les places que tiennent les connexions pas encore authentifiées (MaxStartups).",
+        "danger": "0 laisse les connexions non authentifiées rester sans limite et remplir MaxStartups ; trop courte, elle coupe une personne qui tape une phrase de passe ou un code."
+      },
+      "hostbasedauthentication": {
+        "what": "Si une connexion est acceptée sur la foi de la machine cliente (sa clé d'hôte, avec /etc/hosts.equiv ou les .rhosts et .shosts du compte), sans clé ni mot de passe de la personne.",
+        "why": "Elle sert à des groupes de machines qui se font confiance.",
+        "danger": "Qui contrôle une machine de confiance, ou sa clé d'hôte, entre dans tous les comptes pour lesquels elle est de confiance."
+      },
+      "ignorerhosts": {
+        "what": "Pendant l'authentification par hôte, si les .rhosts et .shosts des comptes sont ignorés : yes (le défaut), shosts-only, no. /etc/hosts.equiv et /etc/ssh/shosts.equiv sont lus dans tous les cas.",
+        "why": "yes empêche chaque compte de décider seul des machines auxquelles il fait confiance.",
+        "danger": "no laisse le .rhosts d'un compte faire entrer les machines qu'il nomme, quand HostbasedAuthentication est active."
+      },
+      "strictmodes": {
+        "what": "Si sshd vérifie les droits et le propriétaire des fichiers et du dossier personnel du compte avant une connexion.",
+        "why": "Un fichier que d'autres peuvent écrire pourrait recevoir une clé : la vérification le refuse (le manuel : il arrive qu'on laisse des fichiers modifiables par tous).",
+        "danger": "no accepte une connexion par des authorized_keys où d'autres ont pu écrire."
+      },
+      "usepam": {
+        "what": "Si sshd passe par PAM : l'authentification avec KbdInteractiveAuthentication et PasswordAuthentication, et les modules de compte et de session de PAM pour toute méthode. Toutes les compilations ne l'ont pas.",
+        "why": "PAM applique les règles du système : verrouillage, limites, second facteur, traces de session.",
+        "danger": "Avec yes, le keyboard-interactive de PAM demande un mot de passe comme PasswordAuthentication : le manuel dit de désactiver l'un des deux."
+      },
+      "authorizedkeysfile": {
+        "what": "Les fichiers qui portent les clés publiques autorisées sur un compte : relatifs à son dossier personnel, jetons acceptés (%h, %u…), plusieurs séparés par des espaces ; none n'en lit aucun.",
+        "why": "Il peut placer les clés là où la personne ne peut pas écrire (/etc/ssh/authorized_keys/%u) : l'administrateur seul décide qui entre.",
+        "danger": "Une clé dans un fichier que sshd ne lit pas ne fait entrer personne. authorized_keys2 est lu aussi par défaut : une clé oubliée là ouvre encore le compte."
+      },
+      "allowusers": {
+        "what": "Quand elle est présente, seuls les comptes dont le nom correspond à l'un de ses motifs peuvent se connecter (USER, ou USER@HOST, l'hôte éventuellement une adresse en notation CIDR).",
+        "why": "Une courte liste de qui peut entrer ferme la porte à tous les autres comptes, y compris ceux créés plus tard.",
+        "danger": "Un compte oublié — le vôtre compris — ne peut plus se connecter : vérifiez avant de recharger sshd. DenyUsers est lu d'abord : un compte qu'il nomme reste refusé."
+      },
+      "allowgroups": {
+        "what": "Quand elle est présente, seuls les comptes dont le groupe principal ou secondaire correspond à l'un de ses motifs peuvent se connecter (des noms de groupe, pas des numéros).",
+        "why": "L'appartenance à un groupe (ssh-users, par exemple) décide de qui entre : ajouter quelqu'un, c'est l'ajouter au groupe.",
+        "danger": "Un compte hors de ces groupes — le vôtre compris — ne peut plus se connecter. DenyGroups est lu d'abord."
+      },
+      "denyusers": {
+        "what": "Les comptes dont le nom correspond à l'un de ses motifs sont refusés (USER, ou USER@HOST).",
+        "why": "Elle ferme la porte à un compte (un service, un compte partagé) pendant que les autres continuent d'entrer.",
+        "danger": "Un motif trop large refuse des comptes qui devraient entrer ; elle est lue avant AllowUsers, qui ne peut pas faire revenir un compte refusé."
+      },
+      "denygroups": {
+        "what": "Les comptes dont le groupe principal ou secondaire correspond à l'un de ses motifs sont refusés.",
+        "why": "Elle ferme la porte à tout un groupe (des comptes de service, par exemple) d'un coup.",
+        "danger": "Un groupe trop large refuse des comptes qui devraient entrer ; elle est lue avant AllowGroups."
+      },
+      "allowtcpforwarding": {
+        "what": "Si la redirection de ports TCP par SSH est permise : yes ou all (le défaut), no, local, remote.",
+        "why": "Une redirection fait d'un compte SSH un passage vers d'autres machines ou ports ; no le ferme pour les comptes qui n'en ont pas besoin.",
+        "danger": "Le manuel le dit : la couper n'améliore rien pour un compte qui a un shell, il peut installer son propre relais. Les tunnels en service s'arrêtent."
+      },
+      "disableforwarding": {
+        "what": "Coupe toutes les redirections d'un coup — X11, ssh-agent, TCP et sockets Unix — par-dessus les autres directives de redirection.",
+        "why": "Une ligne pour un compte restreint (sftp, une seule commande) au lieu de quatre.",
+        "danger": "Ce qui reposait sur une redirection (l'agent, des tunnels, X11) s'arrête."
+      },
+      "allowagentforwarding": {
+        "what": "Si un client peut transférer son ssh-agent vers ce serveur (ssh -A).",
+        "why": "no tient un agent transféré à l'écart de ce serveur, où quelqu'un avec assez de droits pourrait utiliser ses clés pendant la connexion.",
+        "danger": "Le manuel le dit : la couper n'améliore rien pour un compte qui a un shell. Les rebonds qui comptent sur l'agent (d'ici vers une troisième machine) s'arrêtent."
+      },
+      "gatewayports": {
+        "what": "Si les ports redirigés depuis un client (ssh -R) écoutent pour d'autres machines : no (le défaut : la boucle locale seulement), yes (toutes les adresses), clientspecified (le client choisit).",
+        "why": "no garde un port redirigé joignable depuis ce serveur seulement.",
+        "danger": "yes ou clientspecified exposent un service du client sur le réseau de ce serveur, au-delà de ce que permettait un pare-feu devant ce client."
+      },
+      "permittunnel": {
+        "what": "Si la redirection de périphériques tun (un VPN par SSH, ssh -w) est permise : no (le défaut), yes, point-to-point (couche 3), ethernet (couche 2).",
+        "why": "Un VPN rapide, sans autre logiciel.",
+        "danger": "Un tunnel relie des réseaux entiers par une seule connexion SSH."
+      },
+      "x11forwarding": {
+        "what": "Si des applications graphiques (X11) peuvent s'afficher sur l'écran du client (ssh -X).",
+        "why": "Une application graphique du serveur, sur votre écran.",
+        "danger": "Le manuel nomme le risque : l'écran du client peut être exposé à une attaque quand la redirection est demandée. La couper n'empêche pas un compte qui a un shell de rediriger X11 lui-même."
+      },
+      "permituserenvironment": {
+        "what": "Si sshd lit ~/.ssh/environment et les options environment= des authorized_keys : no (le défaut), yes, ou une liste de noms de variables (LANG,LC_*).",
+        "why": "Une variable fixée par clé ou par compte à la connexion.",
+        "danger": "Le manuel prévient : des variables comme LD_PRELOAD peuvent permettre à un compte de contourner des restrictions."
+      },
+      "forcecommand": {
+        "what": "Lance cette commande quoi que le client ait demandé (shell, commande, sous-système) ; la demande reste dans SSH_ORIGINAL_COMMAND. internal-sftp ne donne que sftp. Surtout utile dans un bloc Match.",
+        "why": "Elle cantonne un compte à un seul usage : une sauvegarde, un dépôt sftp.",
+        "danger": "Elle ne limite pas les redirections (TCP, agent, X11) : le manuel dit de les couper aussi (DisableForwarding)."
+      },
+      "chrootdirectory": {
+        "what": "Après la connexion, le dossier où la session est enfermée (chroot) ; chaque élément du chemin doit être un dossier de root, non modifiable par le groupe ni par les autres. none par défaut.",
+        "why": "Avec internal-sftp, un compte ne voit que ses propres fichiers.",
+        "danger": "Une session interactive y a besoin d'un shell et de périphériques ; une arborescence que d'autres processus peuvent modifier fait un enclos dangereux que sshd ne peut pas détecter (le manuel)."
+      },
+      "maxsessions": {
+        "what": "Le nombre de sessions (shell, connexion, sous-système) qu'une connexion peut ouvrir par multiplexage ; 1 coupe le multiplexage, 0 ne permet que les redirections.",
+        "why": "Elle limite ce qu'ouvre une connexion authentifiée.",
+        "danger": "1 casse la réutilisation d'une connexion que les clients règlent pour aller vite (ControlMaster) ; 0 refuse tout shell."
+      },
+      "maxstartups": {
+        "what": "La limite des connexions pas encore authentifiées : un nombre, ou start:rate:full — à partir de start, rate % des nouvelles refusées, toutes au-delà de full.",
+        "why": "Elle empêche un afflux de tentatives d'épuiser sshd.",
+        "danger": "Trop basse, des connexions légitimes sont refusées pendant un balayage ou une campagne d'essais ; trop haute, les connexions non authentifiées occupent davantage le serveur."
+      },
+      "clientaliveinterval": {
+        "what": "Après autant de secondes sans données du client, sshd lui demande une réponse par le canal chiffré ; 0 : jamais.",
+        "why": "Avec ClientAliveCountMax, une connexion morte (un client parti, un réseau coupé) est fermée au lieu de rester ouverte.",
+        "danger": "Ce n'est pas une limite d'inactivité : un client qui répond reste connecté, même si la personne ne fait rien."
+      },
+      "clientalivecountmax": {
+        "what": "Combien de demandes de réponse (ClientAliveInterval) peuvent rester sans réponse avant que sshd ferme la connexion ; 0 ne la ferme jamais.",
+        "why": "Un intervalle de 15 et le compte par défaut ferment une connexion morte après 45 secondes environ (l'exemple du manuel).",
+        "danger": "Des valeurs basses sur un réseau instable coupent des sessions qui se seraient rétablies."
+      },
+      "persourcepenalties": {
+        "what": "Refuse pendant un temps les connexions d'une plage d'adresses dont les clients ont fait planter sshd, échoué ou sauté l'authentification, dépassé LoginGraceTime… ; active par défaut dans les versions qui l'ont ; no la coupe.",
+        "why": "Elle ralentit les campagnes d'essais et les attaques qui font planter sshd, sans autre outil.",
+        "danger": "Des clients derrière une même adresse (le NAT d'une entreprise) partagent la pénalité : un script qui échoue peut faire refuser les autres un moment (PerSourcePenaltyExemptList)."
+      },
+      "port": {
+        "what": "Le port sur lequel sshd écoute. Plusieurs lignes s'additionnent : sshd écoute sur chacun.",
+        "why": "Un autre port amène moins de tentatives automatiques dans les journaux.",
+        "danger": "Il ne cache rien à un balayage : il réduit le bruit, il ne protège pas. Le pare-feu doit autoriser le nouveau port avant le rechargement de sshd, sinon la connexion suivante est refusée."
+      },
+      "listenaddress": {
+        "what": "Les adresses locales sur lesquelles sshd écoute (adresse, adresse:port, rdomain) ; toutes par défaut. Plusieurs lignes s'additionnent.",
+        "why": "N'écouter que sur une adresse interne garde SSH hors de l'interface publique.",
+        "danger": "Une adresse que la machine n'a plus (DHCP, interface renommée) ne laisse plus entrer depuis ce réseau."
+      },
+      "ciphers": {
+        "what": "Les chiffrements permis, séparés par des virgules ; +liste ajoute au défaut, -liste en retire, ^liste place en tête. La liste de la version : ssh -Q cipher.",
+        "why": "Retirer les vieux chiffrements (CBC, 3DES) empêche un client de les négocier.",
+        "danger": "Une liste écrite en entier la fige : elle ne suit plus les défauts qu'OpenSSH met à jour ; une liste trop courte refuse des clients plus anciens. -liste retire sans figer."
+      },
+      "macs": {
+        "what": "Les algorithmes d'authentification des messages (intégrité) permis ; mêmes formes +, - et ^. Le manuel : ceux en -etm (encrypt-then-MAC) sont les plus sûrs.",
+        "why": "Retirer les vieux algorithmes (MD5, SHA-1 sans -etm) empêche de les négocier.",
+        "danger": "Une liste écrite en entier la fige, comme pour Ciphers ; trop courte, des clients plus anciens sont refusés."
+      },
+      "kexalgorithms": {
+        "what": "Les algorithmes d'échange de clés que le serveur propose ; mêmes formes +, - et ^ ; le client choisit l'ordre. La liste de la version : ssh -Q kex.",
+        "why": "Retirer les vieux échanges (diffie-hellman-group1-sha1, ceux en -sha1) empêche de les négocier.",
+        "danger": "Une liste écrite en entier la fige : les versions récentes placent en tête des échanges hybrides post-quantiques (mlkem768x25519-sha256, mesuré dans les défauts des 10.x), une liste figée les manque."
+      },
+      "hostkeyalgorithms": {
+        "what": "Les algorithmes de signature de clé d'hôte que le serveur propose.",
+        "why": "Elle évite de proposer à un client une vieille signature (ssh-rsa, en SHA-1).",
+        "danger": "Un client qui connaît ce serveur par un type de clé retiré se voit proposer une autre clé, qu'il ne connaît pas : il redemande s'il faut faire confiance au serveur, ou refuse."
+      },
+      "loglevel": {
+        "what": "Ce que sshd écrit dans le journal : QUIET, FATAL, ERROR, INFO, VERBOSE, DEBUG (DEBUG1) à DEBUG3.",
+        "why": "VERBOSE donne plus de détails sur chaque authentification, pour retracer qui a essayé quoi.",
+        "danger": "Le manuel prévient : un niveau DEBUG viole la vie privée des utilisateurs et n'est pas recommandé."
+      },
+      "banner": {
+        "what": "Un fichier dont le texte est envoyé au client avant l'authentification ; none : pas de bannière.",
+        "why": "Un avertissement légal (accès non autorisé interdit) montré avant la connexion, que certaines politiques exigent.",
+        "danger": "Il est montré avant l'authentification, à n'importe qui : il ne devrait rien nommer d'utile à un attaquant (système, version, rôle de la machine)."
+      },
+      "include": {
+        "what": "Lit d'autres fichiers à cet endroit, dans l'ordre alphabétique de leurs noms (motifs glob) ; les chemins relatifs sont sous /etc/ssh. Permise dans un bloc Match.",
+        "why": "Des fichiers d'ajout (sshd_config.d/*.conf) gardent chaque changement dans un fichier à part.",
+        "danger": "La première valeur lue gagne : un fichier inclus en tête (le 50-cloud-init.conf de cloud-init, par exemple) passe avant la même directive écrite plus bas dans sshd_config — les lignes plus bas disent laquelle gagne."
+      },
+      "match": {
+        "what": "Ouvre un bloc dont les lignes ne s'appliquent qu'aux connexions qui remplissent chaque critère (User, Group, Host, Address, LocalAddress, LocalPort, RDomain, Version, ou All), jusqu'au Match suivant ou à la fin du fichier.",
+        "why": "Il restreint un groupe (sftp seulement), ouvre une plage d'adresses ou durcit un compte, sans toucher aux autres.",
+        "danger": "Tout ce qui suit un Match appartient au bloc, jusqu'à la fin du fichier : une ligne globale écrite dessous ne s'applique qu'à ce bloc. Seules certaines directives sont permises dans un bloc."
+      }
+    },
+    "ssh": {
+      "host": {
+        "what": "Ouvre une section pour les destinations qui correspondent à ses motifs (* pour toutes, ! pour exclure), jusqu'au Host ou Match suivant ; le motif est comparé au nom tapé sur la ligne de commande.",
+        "why": "Elle donne à un alias son adresse, son compte, son port et sa clé : ssh web au lieu de ssh -p 2222 ann@203.0.113.5.",
+        "danger": "La première valeur obtenue gagne : un Host * en tête fixe chaque valeur pour toutes les destinations, et les sections du dessous ne changent rien. Le manuel : les sections précises d'abord, les réglages généraux à la fin."
+      },
+      "match": {
+        "what": "Ouvre une section pour les destinations qui remplissent des critères (host, originalhost, user, localuser, exec, all…), jusqu'au Host ou Match suivant.",
+        "why": "Des conditions que Host ne sait pas exprimer : un compte local, un réseau où vous êtes (exec).",
+        "danger": "Match exec lance une commande à chaque connexion, sous votre compte : un script que d'autres peuvent modifier s'exécute avec vos droits."
+      },
+      "include": {
+        "what": "Lit d'autres fichiers à cet endroit (motifs glob) ; les chemins relatifs sont sous ~/.ssh pour votre fichier, /etc/ssh pour celui du système. Permise dans une section Host ou Match.",
+        "why": "Un fichier par projet ou par réseau.",
+        "danger": "La première valeur obtenue gagne : ce qu'un fichier inclus règle passe avant ce qui suit l'Include."
+      },
+      "hostname": {
+        "what": "Le vrai nom ou la vraie adresse où se connecter ; le nom tapé sinon. %h représente ce nom.",
+        "why": "Un alias court pour un nom long ou une adresse.",
+        "danger": "Une adresse fausse envoie la connexion vers une autre machine ; ssh montre alors une clé d'hôte inconnue : lisez l'empreinte avant de l'accepter."
+      },
+      "user": {
+        "what": "Le compte sous lequel se connecter sur la machine distante ; le nom de votre compte local sinon.",
+        "why": "Elle évite de taper compte@ à chaque fois.",
+        "danger": "Aucun en propre : le compte nommé doit porter votre clé, ou connaître votre mot de passe, sur le serveur."
+      },
+      "port": {
+        "what": "Le port distant où se connecter.",
+        "why": "Un serveur dont sshd écoute ailleurs, sans -p à chaque fois.",
+        "danger": "Aucun en propre : un mauvais port finit en connexion refusée ou en délai dépassé."
+      },
+      "identityfile": {
+        "what": "Un fichier de clé à utiliser : la clé privée, ou sa .pub quand la clé privée est dans l'agent. Plusieurs lignes s'additionnent, essayées dans l'ordre.",
+        "why": "Une clé par usage ou par serveur, la bonne proposée d'abord.",
+        "danger": "Sans IdentitiesOnly yes, les autres clés de l'agent sont proposées aussi : le serveur voit toutes vos clés, et peut fermer après son MaxAuthTries."
+      },
+      "identitiesonly": {
+        "what": "yes : ne proposer que les clés configurées (IdentityFile, ou les fichiers par défaut), même si l'agent en tient d'autres.",
+        "why": "Le cas du manuel : un agent qui tient beaucoup de clés. Le serveur ne voit que la clé qui lui est destinée.",
+        "danger": "Une clé qui n'existe que dans l'agent (un jeton matériel, une clé chargée d'ailleurs) n'est plus proposée si aucun IdentityFile ne la nomme (sa .pub suffit)."
+      },
+      "proxyjump": {
+        "what": "Atteint la destination par un ou plusieurs rebonds ([compte@]hôte[:port], séparés par des virgules), chaque saut fait par ssh lui-même ; none le désactive.",
+        "why": "Un bastion devant des machines internes, sans y transférer votre agent.",
+        "danger": "Les réglages de la destination ne s'appliquent pas au rebond (le manuel) : donnez-lui sa propre section Host. ProxyJump et ProxyCommand se font concurrence : le premier lu gagne."
+      },
+      "forwardagent": {
+        "what": "Si votre ssh-agent est transféré vers la machine distante : no, yes, un chemin de socket, ou $VARIABLE.",
+        "why": "Depuis ce serveur, atteindre une troisième machine avec les clés de votre agent, sans les copier.",
+        "danger": "Le manuel prévient : qui peut contourner les droits des fichiers sur l'hôte distant utilise vos clés par l'agent transféré pendant votre connexion — sans les lire. ProxyJump l'évite."
+      },
+      "forwardx11": {
+        "what": "Si les connexions X11 passent par le canal, DISPLAY réglé.",
+        "why": "Une application graphique du serveur, sur votre écran.",
+        "danger": "Le manuel prévient : qui peut contourner les droits des fichiers sur l'hôte distant atteint votre écran ; avec ForwardX11Trusted yes, l'espionnage du clavier devient possible."
+      },
+      "forwardx11trusted": {
+        "what": "yes : les clients X11 distants ont un accès complet à votre écran ; no : ils sont non fiables, restreints, et leur jeton expire après 20 minutes.",
+        "why": "Certaines applications échouent en clients non fiables.",
+        "danger": "yes donne aux applications de l'hôte distant de quoi observer votre écran et vos frappes."
+      },
+      "stricthostkeychecking": {
+        "what": "Ce que fait ssh d'une clé d'hôte inconnue, ou qui a changé : ask (demande pour une nouvelle, refuse une clé changée), accept-new (ajoute une nouvelle, refuse une clé changée), yes (n'en ajoute aucune lui-même, refuse les deux), no ou off (ajoute, et se connecte même à une clé changée).",
+        "why": "accept-new ou yes pour des scripts ; ask vous fait vérifier une empreinte la première fois.",
+        "danger": "no se connecte à une machine dont la clé a changé : le signe même d'une interception (homme du milieu) est ignoré."
+      },
+      "userknownhostsfile": {
+        "what": "Les fichiers qui gardent les clés d'hôte que vous avez acceptées, séparés par des espaces ; none les ignore.",
+        "why": "Un fichier à part par réseau (un labo, des machines éphémères).",
+        "danger": "/dev/null oublie toutes les clés : chaque connexion est une première, et une clé changée n'est jamais remarquée."
+      },
+      "hashknownhosts": {
+        "what": "yes : les noms et adresses ajoutés à known_hosts sont hachés. Les lignes existantes ne sont pas converties (ssh-keygen -H le fait).",
+        "why": "Un known_hosts qui fuit ne donne pas la liste des machines que vous atteignez.",
+        "danger": "Vous ne pouvez plus lire quelle ligne est quelle machine ; ssh-keygen -F nom en retrouve une."
+      },
+      "serveraliveinterval": {
+        "what": "Après autant de secondes sans données du serveur, ssh lui demande une réponse par le canal chiffré ; 0 : jamais.",
+        "why": "Elle maintient une session à travers un NAT ou un pare-feu qui coupe les connexions inactives, et remarque un serveur mort.",
+        "danger": "Aucun pour la sécurité ; avec un ServerAliveCountMax bas, un réseau instable ferme des sessions qui se seraient rétablies."
+      },
+      "serveralivecountmax": {
+        "what": "Combien de demandes de réponse (ServerAliveInterval) peuvent rester sans réponse avant que ssh ferme la connexion.",
+        "why": "Un intervalle de 15 et le compte par défaut : un serveur mort remarqué après 45 secondes environ (le manuel).",
+        "danger": "Trop bas sur un lien instable, la session se ferme pour rien."
+      },
+      "addkeystoagent": {
+        "what": "Si une clé utilisée depuis un fichier est ajoutée à l'agent en cours : no, yes, ask, confirm (chaque usage confirmé), ou une durée de vie (1h).",
+        "why": "La phrase de passe tapée une fois, pour la durée que vous choisissez.",
+        "danger": "yes garde la clé pour la durée par défaut de l'agent, sans limite sauf si l'agent a été lancé avec une : préférez une durée, ou confirm."
+      },
+      "passwordauthentication": {
+        "what": "Si ssh essaie l'authentification par mot de passe.",
+        "why": "no : un serveur qui ne demanderait qu'un mot de passe est refusé tout de suite, au lieu d'une invite où vous pourriez le taper.",
+        "danger": "no empêche de se connecter aux serveurs qui n'ont aucune de vos clés."
+      },
+      "controlmaster": {
+        "what": "Partage une connexion réseau entre les sessions : yes ou auto ouvrent un maître qui écoute sur ControlPath ; no en utilise un s'il existe ; ask et autoask demandent confirmation.",
+        "why": "Les sessions suivantes démarrent aussitôt, sans s'authentifier de nouveau.",
+        "danger": "Qui peut atteindre la socket de contrôle (ControlPath) ouvre des sessions sur le serveur sans s'authentifier : gardez-la dans un dossier où vous seul pouvez entrer."
+      },
+      "controlpersist": {
+        "what": "Avec ControlMaster, combien de temps la connexion maître reste en arrière-plan après la dernière session : no, yes ou 0 (jusqu'à sa fermeture), ou une durée.",
+        "why": "Les nouvelles sessions démarrent aussitôt pendant un temps.",
+        "danger": "La connexion reste ouverte après votre départ : pendant tout ce temps, une session s'ouvre de nouveau sans authentification."
+      }
+    }
+  },
+  "ssh_kb_ui": {
+    "title": "Base de connaissances",
+    "side": {
+      "sshd": "serveur (sshd_config)",
+      "ssh": "client (ssh_config)"
+    },
+    "head_doc": "Savoir général — {manual}, pas une mesure de cet hôte",
+    "not_in_base": "Pas encore dans la base de BOB : man {manual}. Ce qui est mesuré plus bas vaut quand même.",
+    "label": {
+      "what": "À quoi elle sert :",
+      "why": "Intérêt :",
+      "danger": "Dangers :",
+      "values": "Valeurs :",
+      "many": "Plusieurs lignes :",
+      "version": "Version :",
+      "default": "Défaut de cette version :",
+      "applied": "Valeur appliquée :"
+    },
+    "many": {
+      "first_sshd": "la première valeur lue gagne, une ligne plus loin est sans effet (dans un bloc Match, la première du bloc).",
+      "first_ssh": "la première valeur obtenue gagne, pour chaque destination (~/.ssh/config est lu avant /etc/ssh/ssh_config).",
+      "append_sshd": "chaque ligne s'ajoute à la liste.",
+      "append_ssh": "chaque ligne s'ajoute à la liste.",
+      "block_sshd": "une ligne de structure (un bloc, un fichier), pas une valeur.",
+      "block_ssh": "une ligne de structure (une section, un fichier), pas une valeur."
+    },
+    "head_measured": "Mesuré sur cet hôte, à l'instant",
+    "version_unknown": "{binary} -V n'a rien dit : version inconnue",
+    "default_not_printed": "{command} n'affiche rien pour elle : aucune valeur par défaut",
+    "default_recorded": "Relevé le 5 décembre 2026 pour la même version ({where}) : {value}",
+    "default_varies": "Ce défaut diffère selon la version ou la distribution (relevé le 5 décembre 2026, le paquet de chacune) :",
+    "not_printed": "(non affichée par cette version)",
+    "applied_not_printed": "sshd -T n'affiche rien pour elle : aucune",
+    "applied_client": "dépend de la destination : ssh -G <destination> l'affiche.",
+    "no_line": "Aucune ligne ne la règle : le défaut s'applique.",
+    "state": {
+      "overridden": "sans effet : {where} passe avant",
+      "adds": "s'ajoute à la liste",
+      "match_all": "Match all : passe avant la valeur globale, pour toute session",
+      "in_block": "dans « {block} » : pour ce que ce bloc prend",
+      "structure": "une ligne de structure",
+      "listed": "lue ici — si ses lignes s'additionnent ou si la première gagne n'est pas encore dans la base de BOB",
+      "wins": {
+        "sshd": "gagne : sshd l'applique à toute session qu'aucun bloc Match ne prend",
+        "ssh": "gagne, pour toute destination qu'aucune section lue avant ne prend"
+      },
+      "block_suffix": "(dans « {block} »)"
+    },
+    "unread": "Non lu par BOB : {path} — ses lignes ne sont pas connues",
+    "disagree": "sshd applique {applied} ; les lignes lues par BOB donnent {lines} : les deux diffèrent.",
+    "check": {
+      "accepted": "{tool} sur {where} seule : acceptée.",
+      "unknown": "{tool} sur {where} seule : inconnue de cette version — « {said} »",
+      "deprecated": "{tool} sur {where} seule : dépréciée — « {said} »",
+      "refused": "{tool} sur {where} seule : refusée — « {said} »",
+      "not_run": "{tool} non lancé sur {where} seule (un bloc ou un Include, jamais vérifiés seuls ; ou le programme manque)."
+    },
+    "head_bob": "Constats de BOB sur cette directive (un audit de SSH, lancé à l'instant) :",
+    "no_finding": "Aucun en ce moment.",
+    "cis": "CIS ({finding}) : {ref}",
+    "line_prompt": "Numéro de la ligne (1-{last})",
+    "line_bad": "« {typed} » n'est pas un numéro de ligne (1-{last}).",
+    "line_empty": "La ligne {number} ne règle aucune directive (vide ou commentaire).",
+    "index_intro": "Ce que fait chaque directive, et à côté ce que cet hôte applique, mesuré à l'ouverture de sa fiche. Entrée en ouvre une.",
+    "head_lines": {
+      "sshd": "Lignes qui la règlent, dans l'ordre où sshd les lit :",
+      "ssh": "Lignes qui la règlent, dans l'ordre où ssh les lit (~/.ssh/config, puis /etc/ssh/ssh_config) :"
+    },
+    "index_head": {
+      "sshd": "Serveur — sshd_config ({count} directives)",
+      "ssh": "Client — ssh_config ({count} directives)"
+    },
+    "line_not_read": {
+      "sshd": "{where} : ce fichier n'est pas lu par sshd (ni son fichier principal, ni un fichier qu'un Include nomme).",
+      "ssh": "{where} : ce fichier n'est pas lu par ssh (ni ~/.ssh/config, ni /etc/ssh/ssh_config, ni un fichier qu'un Include nomme)."
+    },
+    "not_measured": {
+      "privsep": "pas de mesure : sshd refuse -T ici : « {said} » (ce dossier apparaît une fois le service lancé).",
+      "failed": "pas de mesure : {said}",
+      "no_binary": "pas de mesure : le programme n'est pas installé.",
+      "no_keygen": "pas de mesure : ssh-keygen n'a pas pu créer la clé d'hôte jetable dont sshd -T a besoin.",
+      "no_config": "non mesuré : aucun sshd_config n'a été trouvé.",
+      "throwaway": "non montré : sshd -T afficherait la clé d'hôte jetable que BOB lui donne."
+    },
+    "never_measured": {
+      "sshd": "Non mesuré : ce qu'obtient une connexion donnée (les blocs Match dépendent de qui se connecte et d'où : sshd -T -C user=…,addr=… le demande à sshd).",
+      "ssh": "Non mesuré : ce qu'obtient une destination donnée (ssh -G <destination> l'affiche)."
+    },
+    "synonym": "{old} (ancien nom de {new})"
+  },
+  "ssh_assist_ui": {
+    "title": "Modification assistée",
+    "review": "Ce qui sera écrit",
+    "here": "ce fichier :",
+    "applied": "appliquée :",
+    "default": "défaut :",
+    "in_blocks": "{count} ligne(s) dans des blocs Match (lecture seule)",
+    "removed": "ligne retirée",
+    "group": {
+      "who": "Qui peut se connecter",
+      "how": "Comment ils se connectent",
+      "forwarding": "Redirections",
+      "limits": "Limites",
+      "listen": "Où sshd écoute",
+      "log": "Journal"
+    },
+    "read_only": "Pas proposées ici, en lecture seule : {names}. Une liste cryptographique écrite fige les défauts d'OpenSSH, qui suivent ses versions ; i sur un champ ouvre sa directive.",
+    "server_intro": "Chaque champ : ce que dit ce fichier, ce que sshd applique maintenant (sshd -T) et le défaut de cette version, mesurés à l'ouverture du formulaire. Entrée change une valeur, d retire la ligne du champ de ce fichier, w montre ce qui sera écrit — rien n'est écrit avant. Les lignes des blocs Match restent telles quelles.",
+    "client_intro": "Les blocs Host de ce fichier : ssh prend, pour chaque destination, la première valeur obtenue — un bloc placé avant Host * l'emporte sur lui. Entrée ouvre un bloc, n en crée un (placé avant Host *).",
+    "blocks_head": "Blocs Host",
+    "no_block": "Aucun bloc Host dans ce fichier : n en crée un.",
+    "user": "compte",
+    "block_head": "Host {patterns} — ligne 1 ses motifs (les destinations qu'il prend)",
+    "patterns_prompt": "Motifs du bloc Host (noms ou adresses, * et ?, ! exclut) : ",
+    "value_prompt": "{name} ({hint})",
+    "kind": {
+      "number": "un nombre",
+      "time": "une durée : 30, 30s, 2m, 1h30m",
+      "patterns": "des noms séparés par des espaces ; * et ?, ! exclut",
+      "text": "une valeur",
+      "list": "une liste"
+    },
+    "bad": {
+      "empty": "{name} : aucune valeur tapée.",
+      "one_value": "{name} ne prend qu'une valeur : « {value} ».",
+      "characters": "{name} : « {value} » contient un #, un guillemet ou un saut de ligne, que le fichier ne relirait pas tel que tapé.",
+      "not_a_choice": "{name} : « {value} » n'est pas une de ses valeurs.",
+      "not_a_number": "{name} : « {value} » n'est pas un nombre.",
+      "not_a_port": "{name} : « {value} » n'est pas un port (1-65535).",
+      "not_a_time": "{name} : « {value} » n'est pas une durée (30, 30s, 2m, 1h30m)."
+    },
+    "nothing_to_remove": "{name} : ce fichier ne la règle nulle part hors des blocs Match.",
+    "nothing_changed": "Rien n'a changé dans le formulaire.",
+    "drop_ask": "Quitter le formulaire ? Ses {count} changement(s) ne sont pas écrits.",
+    "review_head": "Ce que BOB écrira dans {path} (− retiré, + ajouté) :",
+    "no_change": "Le texte est le même : rien à écrire.",
+    "after_head": {
+      "sshd": "Ensuite, pour toute connexion hors des blocs Match :",
+      "ssh": "Ensuite :"
+    },
+    "after": {
+      "line": "{name} : {value} ({where})",
+      "default": "{name} : {value} (le défaut : aucune ligne ne la règle)",
+      "beaten": "{name} : {value} — {where} est lu avant et l'emporte : ce changement sera sans effet. Changez-la là-bas.",
+      "unknown": "{name} : inconnu — un fichier que lit sshd n'a pas pu être lu par BOB."
+    },
+    "after_computed": "Calculé d'après les lignes lues, pas mesuré : sshd -t vérifie le texte avant qu'il soit écrit.",
+    "risks_head": "Votre accès :",
+    "risk": {
+      "no_method": "Plus aucune connexion par mot de passe, keyboard-interactive ou clé (GSSAPI et l'authentification par hôte ne sont pas comptés) : refusé.",
+      "own_no_key": "Clés seulement, et {account} n'a aucune clé dans son authorized_keys : vous ne pourriez plus vous connecter. Refusé — ajoutez d'abord une clé (menu ssh, 3).",
+      "own_keys_unread": "Clés seulement : l'authorized_keys de {account} n'a pas pu être lu ; demandé à part.",
+      "others_unread": "Clés seulement : les clés des autres comptes n'ont pas été lues (root les lit) ; demandé à part.",
+      "others_no_key": "Clés seulement : ces comptes n'ont aucune clé et ne pourront plus se connecter par SSH : {accounts}. Demandé à part.",
+      "others_some_unread": "Clés seulement : les clés de ces comptes n'ont pas pu être lues : {accounts}. Demandé à part.",
+      "not_allowed_user": "AllowUsers {patterns} laisse dehors {account}, le compte sous lequel vous agissez : refusé.",
+      "not_allowed_group": "AllowGroups {patterns} ne nomme aucun groupe de {account} : refusé.",
+      "denied_user": "DenyUsers {patterns} prend {account}, le compte sous lequel vous agissez : refusé.",
+      "denied_group": "DenyGroups {patterns} prend un groupe de {account} : refusé.",
+      "root_session": "Vous agissez en root : PermitRootLogin no refuse votre prochaine connexion en root. Demandé à part.",
+      "port": "sshd écoutera sur {ports} : un pare-feu doit le laisser passer, et vos connexions le nommer (ssh -p). Un autre port réduit le bruit des balayages, il ne protège pas. Demandé à part.",
+      "listen": "sshd n'écoutera que sur {addresses} : une connexion par une autre adresse est refusée. Demandé à part."
+    },
+    "confirm": {
+      "own_keys_unread": "Clés seulement, alors que vos propres clés n'ont pas pu être lues : écrire quand même ?",
+      "others_unread": "Clés seulement, alors que les clés des autres comptes n'ont pas été lues : écrire quand même ?",
+      "others_no_key": "{accounts} ne pourront plus se connecter par SSH : écrire quand même ?",
+      "others_some_unread": "Les clés de {accounts} n'ont pas pu être lues : écrire quand même ?",
+      "root_session": "Votre prochaine connexion en root sera refusée : écrire quand même ?",
+      "port": "sshd sur {ports} — le pare-feu le laisse passer ?",
+      "listen": "sshd seulement sur {addresses} : écrire quand même ?"
+    },
+    "refused_risk": "Non écrit : un changement ci-dessus couperait votre accès (✖). Esc revient au formulaire.",
+    "review_foot": {
+      "root": "y l'écrit : root relit le fichier (un changement fait entre-temps n'est jamais écrasé), {checker} vérifie le texte, une copie de l'ancien texte est gardée, le journal admin le trace. Esc revient au formulaire.",
+      "own": "y l'écrit sous votre compte : le fichier est relu (un changement fait entre-temps n'est jamais écrasé), {checker} vérifie le texte, une copie de l'ancien texte est gardée. Esc revient au formulaire."
+    },
+    "not_measured": {
+      "privsep": "Non mesuré : sshd refuse -T ici (OpenSSH 9.6 sans /run/sshd) ; les colonnes disent —.",
+      "failed": "Non mesuré : sshd -T a échoué (un fichier que ce compte ne peut pas lire ?) ; les colonnes disent —.",
+      "no_binary": "Non mesuré : le programme n'est pas installé.",
+      "no_keygen": "Non mesuré : ssh-keygen manque (la clé d'hôte jetable).",
+      "no_config": "Non mesuré : aucun sshd_config n'a été trouvé.",
+      "throwaway": "Non mesuré."
+    },
+    "changed_meanwhile": "{path} a changé depuis que le formulaire l'a lu : rien d'écrit. Rouvrez le formulaire.",
+    "refused": "{path} non écrit — l'outil refuse le texte : {said}",
+    "reload_ask": "Recharger sshd ({command}) ? L'ancien texte revient dans {seconds} s, sauf si vous le gardez depuis une nouvelle connexion.",
+    "arm_ask": "sshd est lancé par son socket : la prochaine connexion lit ce fichier. Armer le retour arrière ({seconds} s) ?",
+    "not_reloaded": "sshd non rechargé : le fichier prend effet à son prochain rechargement ou redémarrage, sans retour arrière.",
+    "no_rollback": "Pas de retour arrière minuté : BOB ne sait pas recharger sshd ici.",
+    "reloaded": "sshd rechargé.",
+    "reload_failed": "Le rechargement de sshd a échoué (code {code} : {last}) ; le retour arrière reste armé.",
+    "reload_unknown": "La demande à root a échoué ({reason}) : BOB ne sait pas si le retour arrière minuté a été armé ni si sshd a été rechargé — systemctl list-timers 'bob-rollback-*' montre un minuteur encore armé.",
+    "socket_applies": "La prochaine connexion lit le nouveau texte (sshd lancé par son socket).",
+    "keep_ask": "Ouvrez MAINTENANT une NOUVELLE connexion SSH à cet hôte, en gardant celle-ci, et vérifiez qu'elle s'ouvre. y garde le changement ; n remet l'ancien texte tout de suite ; sans réponse, l'ancien texte revient à {deadline} ({seconds} s).",
+    "armed_how": {
+      "systemd": "Le retour arrière est un minuteur systemd à part : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : le nouveau texte reste.",
+      "detached": "Le retour arrière est un processus de sa propre session : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : le nouveau texte reste."
+    },
+    "kept": "{path} gardé : le retour arrière est désarmé.",
+    "too_late": "Trop tard : l'ancien texte de {path} est déjà revenu (journal admin).",
+    "now": {
+      "done": "L'ancien texte de {path} est revenu, sshd rechargé.",
+      "skipped": "{path} a changé depuis que BOB l'a écrit : non rendu (journal admin).",
+      "failed": "L'ancien texte de {path} n'a pas pu être rendu (journal admin) : les copies (c) le gardent.",
+      "gone": "Rien à rendre : le retour arrière a déjà eu lieu, ou a été gardé."
+    },
+    "left_armed": "Quitté sans réponse : l'ancien texte revient à {deadline}.",
+    "default_destination": "la destination tapée"
   }
 }

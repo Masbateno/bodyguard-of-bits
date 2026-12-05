@@ -148,30 +148,47 @@ def _manage_team(config) -> int:
     from bob import team_wizard
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return team_wizard.run(i18n.t)
+    return _screen_or(config, "team", "--manage-team", lambda: team_wizard.run(i18n.t))
+
+
+def _screen_or(config, first: str, name: str, fallback) -> int:
+    """The full screen *first* (F2-F6, Ctrl+G: v0.44.0, B-051); *fallback*
+    only when it could not start (no terminfo, a terminal curses refuses).
+
+    v0.48.0 — an error once the screen ran is never taken for a missing
+    terminal: measured on Ubuntu 26.04 (5 December 2026), a request root
+    refused, after an sshd file was written, ended in "editing needs a
+    terminal", exit 0. It goes to main's handler (Fatal error, exit 3),
+    after a line saying where what was written is traced."""
     import curses
     os.environ.setdefault("ESCDELAY", "25")
+    from bob.tui import switch
+    started = False
+
+    def screen(scr):
+        nonlocal started
+        started = True
+        return switch.run(scr, first, None, config, i18n.t)
     try:
-        from bob.tui import switch       # v0.44.0 (B-051) — F2-F5, Ctrl+G
-        return curses.wrapper(lambda scr: switch.run(scr, "team", None, config, i18n.t))
+        return curses.wrapper(screen)
     except (curses.error, OSError):
-        return team_wizard.run(i18n.t)
+        if started:
+            print(i18n.t("tui.stopped_on_error", screen=name), file=sys.stderr)
+            raise
+        return fallback()
 
 
 def _manage_config(config) -> int:
     """v0.45.0 (B-048) — ``--manage-config``: a full screen on a terminal; what
     it would list otherwise (editing needs a terminal)."""
     from bob.tui import config as config_tui
+
+    def text() -> int:
+        print("\n".join(config_tui.text_report(i18n.t)))
+        return EXIT_OK
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("\n".join(config_tui.text_report(i18n.t)))
-        return EXIT_OK
-    import curses
-    os.environ.setdefault("ESCDELAY", "25")
-    try:
-        from bob.tui import switch
-        return curses.wrapper(lambda scr: switch.run(scr, "config", None, config, i18n.t))
-    except (curses.error, OSError):
-        print("\n".join(config_tui.text_report(i18n.t)))
-        return EXIT_OK
+        return text()
+    return _screen_or(config, "config", "--manage-config", text)
 
 
 def _trace_config(op: str, value: str) -> None:

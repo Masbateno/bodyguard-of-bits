@@ -51,7 +51,9 @@ DEFAULT_LANG = "en"
 # A sanity bound on a shipped file, counted in characters. v0.25.0: 512 Ki
 # was crossed by fr.json (524 454 characters) and French stopped loading;
 # raised, and tests/test_v0250_locale_size_headroom.py keeps 25 % spare.
-_MAX_LOCALE_SIZE = 1024 * 1024
+# v0.48.0: 1 Mi — that guard saw fr.json pass 75 % (797 927 characters,
+# the SSH knowledge base and assisted edit); 2 Mi.
+_MAX_LOCALE_SIZE = 2 * 1024 * 1024
 
 
 # ---------------------------------------------------------------------------

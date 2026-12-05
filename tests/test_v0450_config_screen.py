@@ -130,16 +130,99 @@ def test_a_refused_text_is_said_and_never_written(ran, editor):
     assert any(f"{sshd()} not written: nothing was changed." in f for f in scr.frames)
 
 
-def test_the_reload_is_proposed_and_run_only_on_y(ran, editor, monkeypatch):
+def test_sshd_stopped_says_why_every_text_is_refused(ran, editor):
+    # v0.48.0 — measured on Ubuntu 26.04 (5 December 2026): ssh.service stopped
+    # behind ssh.socket, /run/sshd absent, sshd -t refused every text with a
+    # line of its own few would read.
     editor("Port 2222\n")
-    monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "ssh.service"], ""))
-    reloaded = []
-    monkeypatch.setattr(C, "run_reload", lambda tool, cmd, say=None: reloaded.append(cmd) or (0, ""))
+    ran["answer"] = (255, "Missing privilege separation directory: /run/sshd")
     scr = run("1", "1", "e", "n", ESC, ESC, "q")
-    assert reloaded == [] and any("Reload now: systemctl reload ssh.service?" in f for f in scr.frames)
+    refusal = next(f for f in scr.frames if "Missing privilege separation directory" in f)
+    joined = " ".join(refusal.split())
+    assert "sshd is not running: the folder it needs, /run/sshd, does not exist yet" in joined
+    assert "BOB does not create it: the service manager does." in joined
+    assert sshd().read_text() == "Port 22\nInclude sshd_config.d/*.conf\n"
+
+
+@pytest.mark.parametrize("tool, line, said", [
+    ("ssh", "Missing privilege separation directory: /run/sshd", "/run/sshd, does not exist yet"),
+    ("ssh", "Missing privilege separation directory: /var/empty", "/var/empty, does not exist yet"),
+    ("ssh", "line 1: Bad configuration option: Bogus", ""),
+    ("samba", "Missing privilege separation directory: /run/sshd", ""),
+])
+def test_the_refusal_hint_names_only_sshd_s_missing_folder(tool, line, said):
+    hint = C.refusal_hint(tool, [line], t)
+    assert (said in hint) if said else hint == ""
+
+
+def test_the_reload_is_proposed_and_run_only_on_y(ran, editor, monkeypatch):
+    # v0.48.0 (B-071, the user, 5 December 2026) — an sshd file edited with
+    # e reloads as the assisted edit does: the timed rollback armed first,
+    # then y keeps the change.
+    from bob import config_rollback as R
+    monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "ssh.service"], ""))
+    armed, reloaded = [], []
+    monkeypatch.setattr(R, "_start", lambda token, seconds: armed.append(seconds) or "systemd")
+    monkeypatch.setattr(C, "_run", lambda argv, *, err_only=False: (
+        reloaded.append(list(argv)) if "reload" in argv else None) or (0, ""))
+    editor("Port 2222\n")
+    scr = run("1", "1", "e", "n", ESC, ESC, "q")
+    assert reloaded == [] and armed == []
+    assert any("Reload sshd (systemctl reload ssh.service)? The former text comes back in 120 s" in f
+               for f in scr.frames)
     editor("Port 2200\n")
-    scr = run("1", "1", "e", "y", ESC, ESC, "q")
-    assert reloaded == [["systemctl", "reload", "ssh.service"]] and any("Reloaded." in f for f in scr.frames)
+    scr = run("1", "1", "e", "y", "y", ESC, ESC, "q")
+    assert reloaded == [["systemctl", "reload", "ssh.service"]] and armed == [120]
+    assert any("kept: the rollback is disarmed." in f for f in scr.frames)
+    # v0.48.0 (external review) — what does stop it is said too.
+    assert any("A reboot of the host during the delay cancels it" in f for f in scr.frames)
+    assert sshd().read_text() == "Port 2200\n"
+
+
+def test_a_service_other_than_sshd_is_reloaded_only_on_y(ran, editor, monkeypatch, tmp_path):
+    # v0.48.0 — sshd now goes through the timed rollback (above); the plain
+    # reload, asked and run only on y, still serves Samba.
+    smb = tmp_path / "etc" / "samba" / "smb.conf"
+    smb.parent.mkdir(parents=True)
+    smb.write_text("[global]\n")
+    monkeypatch.setattr(C, "_SMB_CONF", smb)
+    monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "smbd.service"], ""))
+    reloaded = []
+    monkeypatch.setattr(C, "_run", lambda argv, *, err_only=False: (
+        reloaded.append(list(argv)) if "reload" in argv else None) or (0, ""))
+    editor("[global]\\n   workgroup = A\\n")
+    scr = run("4", "e", "n", ESC, "q")
+    assert reloaded == []
+    assert any("Reload" in f and "systemctl reload smbd.service" in f for f in scr.frames)
+    editor("[global]\\n   workgroup = B\\n")
+    run("4", "e", "y", ESC, "q")
+    assert reloaded == [["systemctl", "reload", "smbd.service"]]
+    assert "workgroup = B" in smb.read_text()
+
+
+def test_a_copy_restored_for_sshd_reloads_with_the_rollback_too(ran, editor, monkeypatch):
+    from bob import config_rollback as R
+    monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "ssh.service"], ""))
+    armed = []
+    monkeypatch.setattr(R, "_start", lambda token, seconds: armed.append(seconds) or "systemd")
+    editor("Port 2222\n")
+    run("1", "1", "e", "n", ESC, ESC, "q")
+    scr = run("1", "1", "c", "r", "y", "y", "n", ESC, ESC, ESC, "q")
+    assert armed == [120]
+    assert any("The former text of" in f and "is back, sshd reloaded." in f for f in scr.frames)
+    assert sshd().read_text() == "Port 2222\n"          # n: the restore given back, the edit's text again
+
+
+def test_a_bash_file_reloads_nothing_and_arms_nothing(ran, monkeypatch):
+    from bob import config_rollback as R
+    monkeypatch.setattr(R, "_start", lambda token, seconds: pytest.fail("a rollback armed for bash"))
+
+    class Out:
+        kind, copy, lines = "written", "", []
+
+    class F:
+        tool, path, kind = "bashrc", "/x/.bashrc", "bash"
+    assert screen._after(None, None, t, F, Out, []).startswith("✔")
 
 
 def test_a_file_shows_its_lines_with_the_findings_beside_them(monkeypatch):
@@ -150,6 +233,20 @@ def test_a_file_shows_its_lines_with_the_findings_beside_them(monkeypatch):
     shown = next(f for f in scr.frames if "Port 22" in f and "sshd listens" in f)
     assert "1 ⚠ Port 22" in shown and "bob -e ssh.default_port" in shown
     assert "BOB's findings about the lines marked (1):" in shown
+
+
+def test_the_findings_are_measured_again_after_a_write(ran, editor, monkeypatch):
+    # v0.48.0 — measured on Ubuntu 26.04 (5 December 2026): "MaxAuthTries = 6"
+    # stayed beside the line just set to 5, the audit read when the view opened.
+    from bob.scoring import Finding, FindingLevel
+    monkeypatch.setattr(C, "reload_command", lambda tool: (["systemctl", "reload", "ssh.service"], ""))
+    monkeypatch.setattr(C, "findings", lambda tool, t: [
+        Finding(FindingLevel.WARN, f"sshd listens on Port {sshd().read_text().split()[1]}", key="ssh.default_port")])
+    editor("Port 2222\n")
+    scr = run("1", "1", ENTER, "e", "n", ESC, ESC, ESC, "q")
+    after = [f for f in scr.frames if "1 ⚠ Port 2222" in f]
+    assert after and all("sshd listens on Port 2222" in f for f in after)
+    assert not any("sshd listens on Port 22 " in f or f.rstrip().endswith("sshd listens on Port 22") for f in after)
 
 
 def test_copies_are_viewed_compared_and_restored(ran, editor):
@@ -275,3 +372,56 @@ def test_a_main_file_the_service_does_not_read_is_said(monkeypatch, tmp_path):
     monkeypatch.setattr(C, "service_reads", lambda tool, _show=None: C._SSHD_CONFIG if tool == "ssh" else None)
     shown = "".join(run("1", "1", ESC, ESC, "q").frames[2].split())          # long paths wrap mid-word
     assert f"{alt}isthefileauditedhere,buttheservicereads{C._SSHD_CONFIG}" in shown
+
+
+def _terminal(monkeypatch):
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
+
+
+@pytest.mark.parametrize("which", ["config", "team"])
+def test_an_error_once_the_screen_ran_is_never_taken_for_a_missing_terminal(monkeypatch, capsys, which):
+    # v0.48.0 — measured on Ubuntu 26.04 (5 December 2026): root refused a
+    # request after an sshd file was written; --manage-config printed
+    # "editing needs a terminal" and ended with 0.
+    import curses
+
+    import bob.__main__ as M
+    from bob import team_wizard
+    from bob.tui import config as config_tui
+    from bob.tui import switch
+    _terminal(monkeypatch)
+    fallback = []
+    monkeypatch.setattr(config_tui, "text_report", lambda t: fallback.append(1) or ["TEXT"])
+    monkeypatch.setattr(team_wizard, "run", lambda t: fallback.append(1) or 0)
+    # curses is this file's fake module (_english): no wrapper of its own.
+    monkeypatch.setattr(curses, "wrapper", lambda fn: fn(object()), raising=False)
+
+    def lost(*a, **kw):
+        raise OSError(0, "CollectorGone: the root collector ended")
+    monkeypatch.setattr(switch, "run", lost)
+    entry = M._manage_config if which == "config" else M._manage_team
+    with pytest.raises(OSError, match="CollectorGone"):
+        entry(None)
+    assert fallback == []
+    assert f"BOB --manage-{which} stopped on the error below" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("which", ["config", "team"])
+def test_a_screen_that_cannot_start_falls_back(monkeypatch, capsys, which):
+    import curses
+
+    import bob.__main__ as M
+    from bob import team_wizard
+    from bob.tui import config as config_tui
+    _terminal(monkeypatch)
+    fallback = []
+    monkeypatch.setattr(config_tui, "text_report", lambda t: fallback.append(1) or ["TEXT"])
+    monkeypatch.setattr(team_wizard, "run", lambda t: fallback.append(1) or 0)
+
+    def cannot(fn):
+        raise curses.error("setupterm: could not find terminal")
+    monkeypatch.setattr(curses, "wrapper", cannot, raising=False)
+    entry = M._manage_config if which == "config" else M._manage_team
+    assert entry(None) == 0 and fallback == [1]
+    assert "stopped on the error below" not in capsys.readouterr().err

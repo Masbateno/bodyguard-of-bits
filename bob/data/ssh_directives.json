@@ -1,0 +1,1135 @@
+{
+ "_about": "v0.48.0 (B-070). Directives of the knowledge base (texts: ssh_kb.<side>.<name> in the locales) and the compiled-in defaults measured on 5 December 2026 (sshd -T -f /dev/null -h <throwaway key>, ssh -G -F /dev/null), each distribution's own package in a container; null = not printed by that version.",
+ "measured_on": "2026-12-05",
+ "sshd": [
+  {
+   "name": "PermitRootLogin",
+   "kind": "choice",
+   "values": [
+    "yes",
+    "prohibit-password",
+    "forced-commands-only",
+    "no"
+   ],
+   "findings": [
+    "ssh.permit_root_login"
+   ],
+   "value_synonyms": {
+    "without-password": "prohibit-password"
+   }
+  },
+  {
+   "name": "PasswordAuthentication",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.password_auth"
+   ]
+  },
+  {
+   "name": "KbdInteractiveAuthentication",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "aliases": [
+    "ChallengeResponseAuthentication"
+   ]
+  },
+  {
+   "name": "PubkeyAuthentication",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.pubkey_auth_disabled"
+   ]
+  },
+  {
+   "name": "PermitEmptyPasswords",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.permit_empty_passwords"
+   ]
+  },
+  {
+   "name": "AuthenticationMethods",
+   "kind": "text"
+  },
+  {
+   "name": "MaxAuthTries",
+   "kind": "number",
+   "findings": [
+    "ssh.max_auth_tries"
+   ]
+  },
+  {
+   "name": "LoginGraceTime",
+   "kind": "time",
+   "findings": [
+    "ssh.login_grace_time"
+   ]
+  },
+  {
+   "name": "HostbasedAuthentication",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.host_based_auth"
+   ]
+  },
+  {
+   "name": "IgnoreRhosts",
+   "kind": "choice",
+   "values": [
+    "yes",
+    "shosts-only",
+    "no"
+   ],
+   "findings": [
+    "ssh.ignore_rhosts_disabled"
+   ]
+  },
+  {
+   "name": "StrictModes",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.strict_modes_disabled"
+   ]
+  },
+  {
+   "name": "UsePAM",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "AuthorizedKeysFile",
+   "kind": "text"
+  },
+  {
+   "name": "AllowUsers",
+   "kind": "patterns",
+   "many": "append",
+   "findings": [
+    "ssh.no_allow_users"
+   ]
+  },
+  {
+   "name": "AllowGroups",
+   "kind": "patterns",
+   "many": "append",
+   "findings": [
+    "ssh.no_allow_users"
+   ]
+  },
+  {
+   "name": "DenyUsers",
+   "kind": "patterns",
+   "many": "append"
+  },
+  {
+   "name": "DenyGroups",
+   "kind": "patterns",
+   "many": "append"
+  },
+  {
+   "name": "AllowTcpForwarding",
+   "kind": "choice",
+   "values": [
+    "yes",
+    "all",
+    "no",
+    "local",
+    "remote"
+   ],
+   "findings": [
+    "ssh.allow_tcp_forwarding"
+   ]
+  },
+  {
+   "name": "DisableForwarding",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "AllowAgentForwarding",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "GatewayPorts",
+   "kind": "choice",
+   "values": [
+    "no",
+    "yes",
+    "clientspecified"
+   ]
+  },
+  {
+   "name": "PermitTunnel",
+   "kind": "choice",
+   "values": [
+    "no",
+    "yes",
+    "point-to-point",
+    "ethernet"
+   ]
+  },
+  {
+   "name": "X11Forwarding",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.x11.forwarding.server"
+   ]
+  },
+  {
+   "name": "PermitUserEnvironment",
+   "kind": "text",
+   "findings": [
+    "ssh.permit_user_env"
+   ]
+  },
+  {
+   "name": "ForceCommand",
+   "kind": "text"
+  },
+  {
+   "name": "ChrootDirectory",
+   "kind": "text"
+  },
+  {
+   "name": "MaxSessions",
+   "kind": "number"
+  },
+  {
+   "name": "MaxStartups",
+   "kind": "text"
+  },
+  {
+   "name": "ClientAliveInterval",
+   "kind": "time"
+  },
+  {
+   "name": "ClientAliveCountMax",
+   "kind": "number"
+  },
+  {
+   "name": "PerSourcePenalties",
+   "kind": "text"
+  },
+  {
+   "name": "Port",
+   "kind": "number",
+   "many": "append"
+  },
+  {
+   "name": "ListenAddress",
+   "kind": "text",
+   "many": "append"
+  },
+  {
+   "name": "Ciphers",
+   "kind": "list",
+   "findings": [
+    "ssh.weak_ciphers"
+   ]
+  },
+  {
+   "name": "MACs",
+   "kind": "list",
+   "findings": [
+    "ssh.weak_macs"
+   ]
+  },
+  {
+   "name": "KexAlgorithms",
+   "kind": "list",
+   "findings": [
+    "ssh.weak_kex"
+   ]
+  },
+  {
+   "name": "HostKeyAlgorithms",
+   "kind": "list"
+  },
+  {
+   "name": "LogLevel",
+   "kind": "choice",
+   "values": [
+    "QUIET",
+    "FATAL",
+    "ERROR",
+    "INFO",
+    "VERBOSE",
+    "DEBUG",
+    "DEBUG1",
+    "DEBUG2",
+    "DEBUG3"
+   ]
+  },
+  {
+   "name": "Banner",
+   "kind": "text"
+  },
+  {
+   "name": "Include",
+   "kind": "text",
+   "many": "block"
+  },
+  {
+   "name": "Match",
+   "kind": "text",
+   "many": "block"
+  }
+ ],
+ "ssh": [
+  {
+   "name": "Host",
+   "kind": "patterns",
+   "many": "block"
+  },
+  {
+   "name": "Match",
+   "kind": "text",
+   "many": "block"
+  },
+  {
+   "name": "Include",
+   "kind": "text",
+   "many": "block"
+  },
+  {
+   "name": "HostName",
+   "kind": "text"
+  },
+  {
+   "name": "User",
+   "kind": "text"
+  },
+  {
+   "name": "Port",
+   "kind": "number"
+  },
+  {
+   "name": "IdentityFile",
+   "kind": "text",
+   "many": "append"
+  },
+  {
+   "name": "IdentitiesOnly",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "ProxyJump",
+   "kind": "text"
+  },
+  {
+   "name": "ForwardAgent",
+   "kind": "text",
+   "findings": [
+    "ssh.client_forward_agent"
+   ]
+  },
+  {
+   "name": "ForwardX11",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ],
+   "findings": [
+    "ssh.x11.forwarding.client"
+   ]
+  },
+  {
+   "name": "ForwardX11Trusted",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "StrictHostKeyChecking",
+   "kind": "choice",
+   "values": [
+    "yes",
+    "accept-new",
+    "no",
+    "off",
+    "ask"
+   ],
+   "findings": [
+    "ssh.client_strict_host_no"
+   ]
+  },
+  {
+   "name": "UserKnownHostsFile",
+   "kind": "text",
+   "findings": [
+    "ssh.client_known_hosts_devnull"
+   ]
+  },
+  {
+   "name": "HashKnownHosts",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "ServerAliveInterval",
+   "kind": "time"
+  },
+  {
+   "name": "ServerAliveCountMax",
+   "kind": "number"
+  },
+  {
+   "name": "AddKeysToAgent",
+   "kind": "text"
+  },
+  {
+   "name": "PasswordAuthentication",
+   "kind": "yesno",
+   "values": [
+    "yes",
+    "no"
+   ]
+  },
+  {
+   "name": "ControlMaster",
+   "kind": "choice",
+   "values": [
+    "yes",
+    "no",
+    "ask",
+    "auto",
+    "autoask"
+   ]
+  },
+  {
+   "name": "ControlPersist",
+   "kind": "text"
+  }
+ ],
+ "recorded": [
+  {
+   "where": "Debian 12",
+   "ssh_version": "OpenSSH_9.2p1 Debian-2+deb12u10",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": null,
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_dsa ~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Debian 13",
+   "ssh_version": "OpenSSH_10.0p2 Debian-7+deb13u4",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Ubuntu 24.04",
+   "ssh_version": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": null,
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_dsa ~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Linux Mint 22.3",
+   "ssh_version": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": null,
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_dsa ~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Ubuntu 26.04",
+   "ssh_version": "OpenSSH_10.2p1 Ubuntu-2ubuntu3.8",
+   "sshd": {
+    "permitrootlogin": "prohibit-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Fedora 43",
+   "ssh_version": "OpenSSH_10.0p2",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "no",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Fedora 44",
+   "ssh_version": "OpenSSH_10.2p1",
+   "sshd": {
+    "permitrootlogin": "prohibit-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,mlkem768nistp256-sha256,mlkem1024nistp384-sha384,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "no",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "openSUSE Leap 16.0",
+   "ssh_version": "OpenSSH_10.0p2",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "no",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Alpine 3.22",
+   "ssh_version": "OpenSSH_10.0p2",
+   "sshd": {
+    "permitrootlogin": "without-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": null,
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90 authfail:5 noauth:1 grace-exceeded:10 refuseconnection:10 max:600 min:15 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa ~/.ssh/id_xmss",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "no",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Alpine 3.24",
+   "ssh_version": "OpenSSH_10.3p1",
+   "sshd": {
+    "permitrootlogin": "prohibit-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": null,
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90.000000 authfail:5.000000 noauth:1.000000 invaliduser:5.000000 grace-exceeded:10.000000 refuseconnection:10.000000 max:600.000000 min:15.000000 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,webauthn-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,webauthn-sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_rsa",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "no",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  },
+  {
+   "where": "Kali Rolling",
+   "ssh_version": "OpenSSH_10.6p2 Debian-1",
+   "sshd": {
+    "permitrootlogin": "prohibit-password",
+    "passwordauthentication": "yes",
+    "kbdinteractiveauthentication": "yes",
+    "pubkeyauthentication": "yes",
+    "permitemptypasswords": "no",
+    "authenticationmethods": "any",
+    "maxauthtries": "6",
+    "logingracetime": "120",
+    "hostbasedauthentication": "no",
+    "ignorerhosts": "yes",
+    "strictmodes": "yes",
+    "usepam": "no",
+    "authorizedkeysfile": ".ssh/authorized_keys .ssh/authorized_keys2",
+    "allowusers": null,
+    "allowgroups": null,
+    "denyusers": null,
+    "denygroups": null,
+    "allowtcpforwarding": "yes",
+    "disableforwarding": "no",
+    "allowagentforwarding": "yes",
+    "gatewayports": "no",
+    "permittunnel": "no",
+    "x11forwarding": "no",
+    "permituserenvironment": "no",
+    "forcecommand": "none",
+    "chrootdirectory": "none",
+    "maxsessions": "10",
+    "maxstartups": "10:30:100",
+    "clientaliveinterval": "0",
+    "clientalivecountmax": "3",
+    "persourcepenalties": "crash:90.000000 authfail:5.000000 noauth:1.000000 invaliduser:5.000000 grace-exceeded:10.000000 refuseconnection:10.000000 max:600.000000 min:15.000000 max-sources4:65536 max-sources6:65536 overflow:permissive overflow6:permissive",
+    "port": "22",
+    "listenaddress": "0.0.0.0:22 [::]:22",
+    "ciphers": "chacha20-poly1305@openssh.com,aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr",
+    "macs": "umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1",
+    "kexalgorithms": "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521",
+    "hostkeyalgorithms": "ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp256-cert-v01@openssh.com,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,webauthn-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-256-cert-v01@openssh.com,ssh-mldsa44-ed25519-cert,ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,sk-ssh-ed25519@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com,webauthn-sk-ecdsa-sha2-nistp256@openssh.com,rsa-sha2-512,rsa-sha2-256,ssh-mldsa44-ed25519",
+    "loglevel": "INFO",
+    "banner": "none"
+   },
+   "ssh": {
+    "port": "22",
+    "identityfile": "~/.ssh/id_ecdsa ~/.ssh/id_ecdsa_sk ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_sk ~/.ssh/id_mldsa44_ed25519 ~/.ssh/id_rsa",
+    "identitiesonly": "no",
+    "proxyjump": null,
+    "forwardagent": "no",
+    "forwardx11": "no",
+    "forwardx11trusted": "yes",
+    "stricthostkeychecking": "ask",
+    "hashknownhosts": "no",
+    "serveraliveinterval": "0",
+    "serveralivecountmax": "3",
+    "addkeystoagent": "false",
+    "passwordauthentication": "yes",
+    "controlmaster": "false",
+    "controlpersist": "no"
+   }
+  }
+ ]
+}
