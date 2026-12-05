@@ -25,13 +25,16 @@ Dernière mise à jour : 5 décembre 2026.
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | B-070 | Pour chaque directive de sshd et de ssh : à quoi elle sert, son intérêt, ses dangers et sa valeur par défaut, à côté de la valeur que l'hôte applique vraiment. | 0.48.0 |
-| 🟢 ÉVOLUTION | B-071 | Dans la vue d'un fichier de --manage-config, une touche de modification assistée : un formulaire prérempli de ce que BOB a mesuré génère le fichier depuis les réponses de l'utilisateur (SSH d'abord, les autres outils ensuite). | 0.48.0 |
 | 🟢 ÉVOLUTION | B-060 | Pouvoir lancer depuis BOB toute commande qu'il propose, toujours après confirmation ; ne pas le permettre est l'exception, avec sa raison. | 0.49.0 |
 | 🟢 ÉVOLUTION | B-063 | Une sixième entrée dans --bob-tui pour lancer les audits de façon interactive, et y appliquer les correctifs après confirmation. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-072 | À la création de l'équipe, choisir le nom de son groupe ; le renommer depuis l'écran « L'équipe » plutôt que depuis une cinquième entrée du menu. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-073 | Dans « Les maîtres et leur courriel », la ligne « Résumé quotidien à » ne s'affiche que si le choix d'envoi comporte un résumé quotidien. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-074 | Partout où Espace marque une ligne, la coche ✔ est toujours affichée en plus de la couleur ; règle écrite dans les conventions. | 0.49.0 |
+| 🟢 ÉVOLUTION | B-075 | Les libellés des touches dans les bandeaux disent sur quoi elles agissent (« a ajouter une note » plutôt que « a add »). | 0.49.0 |
 | 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.50.0 |
 | 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.50.0 |
 | 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | pending |
+| 🟢 ÉVOLUTION | B-076 | Un écran qui liste les services installés et dit s'ils tournent, avec une bascule simple pour les démarrer, les arrêter ou les redémarrer ; systemd d'abord, puis ses équivalents (OpenRC…). | pending |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
