@@ -681,7 +681,7 @@ group — a master names another, which the declaration keeps as a
 
 ```bash
 sudo groupadd bobteam                   # or x on the page of the refusal (0.46.0)
-sudo bob --team group bobteam           # or --manage-team, fifth choice
+sudo bob --team group bobteam           # or --manage-team: c on the team's screen
 ```
 
 On the screen, what the change did — or why it was refused, with the command
@@ -851,8 +851,9 @@ wizard: `--manage-logs`, `--manage-cron` (where `--install-cron` opens since v0.
 | `PgUp` / `PgDn` | Page |
 | `g` / `G` | Jump to top / bottom |
 | `Enter` | Select (on `--manage-cron`'s list: edit the job, announced "edit", v0.44.0) |
-| `F2` / `F3` / `F4` / `F5` | Open `--manage-logs` / `--manage-cron` / `--manage-team` / `--explain`, from a wizard's first page only (v0.44.0) |
-| `Ctrl+G` | `bob --bob-tui`, the menu of those four (v0.44.0) |
+| `F2` … `F7` | Open `--manage-team` / `--manage-cron` / `--manage-logs` / `--manage-config` / `--explain` / the audit run from BOB, from a wizard's first page only (v0.44.0; this order since v0.45.0, F7 since v0.49.0) |
+| `Ctrl+G` | `bob --bob-tui`, the menu of those six (v0.44.0) |
+| `t` | On that menu: every key of every screen, in one table (v0.49.0) |
 
 **Text fields.** Where a screen asks you to type something — a job name, an
 e-mail address, a time — the prompt sits on the reserved line and the banner

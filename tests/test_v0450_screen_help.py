@@ -150,7 +150,7 @@ def test_the_screen_keys_the_help_names_are_the_screens_own():
     from bob.tui import journals
     body = _locale("en")["screen_help"]["journals"]["body"]
     named = set(re.findall(r"(?:^|\. |\n)([a-z]) [a-z]+s ", body))
-    glyphs = {_keys._GLYPH[a] for a in journals._LIST_KEYS if a in _keys._GLYPH}
+    glyphs = {_keys._glyph(a) for a in journals._LIST_KEYS if _keys.base(a) in _keys._GLYPH}
     assert named and named <= glyphs, named - glyphs
 
 

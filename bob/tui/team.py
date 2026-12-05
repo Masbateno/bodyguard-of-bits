@@ -22,22 +22,26 @@ from bob._privilege import with_privilege
 from bob.tui import _keys
 
 #: The landing screen: five choices (v0.46.0: the team's group); q exits, l switches language.
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(5), _keys.HELP) + _keys.LANDING_EXIT
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.HELP) + _keys.LANDING_EXIT
 #: v0.45.0 (B-045, B-049) — the masters and their mail: Enter changes the row
 #: under the cursor (your address, when, the summary's time), n names a
 #: master, d removes the one under the cursor, t hands your role over.
-_MASTERS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.DELETE, _keys.HANDOVER,
+_MASTERS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "master"),
+                                    _keys.labelled(_keys.DELETE, "master"), _keys.HANDOVER,
                                     _keys.TEST_MAIL, _keys.HELP) + _keys.NESTED_EXIT
 #: v0.45.0 (B-045, asked by the user, 29 November 2026) — a master's address
 #: chosen in their address book, the one of --manage-cron: Enter chooses, n adds.
-_ADDRESS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.TEST_MAIL, _keys.HELP) + _keys.NESTED_EXIT
+_ADDRESS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "address"), _keys.TEST_MAIL, _keys.HELP) \
+    + _keys.NESTED_EXIT
 #: The team, like the report list of --manage-logs (the convention of every
 #: list, asked by the user): Enter opens a member, Space marks one, a marks
 #: all, d removes (the marked ones, else a selection — 2, 1,3, 2-4, all), n
 #: adds an account. Once something is marked: Space, d, u (unmark).
-_TEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.DELETE,
-                                 _keys.NEW, _keys.HELP) + _keys.NESTED_EXIT
-_TEAM_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.DELETE, _keys.UNMARK, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.49.0 (B-072) — c: the team's group under another name.
+_TEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.labelled(_keys.DELETE, "member"),
+                                 _keys.labelled(_keys.NEW, "member"), _keys.RENAME_GROUP, _keys.HELP) + _keys.NESTED_EXIT
+_TEAM_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.labelled(_keys.DELETE, "marked_members"), _keys.UNMARK,
+                                        _keys.HELP) + _keys.NESTED_EXIT
 #: Adding accounts: Space marks, a marks all, Enter takes the marked ones (else
 #: the current one); once something is marked, u unmarks.
 _PICK_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.HELP) + _keys.NESTED_EXIT
@@ -125,11 +129,11 @@ def _home_rows(t) -> "list[tuple[str, str]]":
     # v0.45.0 (B-045, B-049) — the masters and their mail, fourth.
     masters = (t("team_tui.home_masters", masters=", ".join(team.masters(decl)),
                  when=t(f"team.mail_when.{team.mail_when(decl)}")) if decl else t("team_tui.home_masters_none"))
-    # v0.46.0 (B-066) — the team's group, fifth: its name, changed by a master.
+    # v0.49.0 (B-072, asked by the user, 5 December 2026) — the team's group
+    # is no longer a fifth choice: shown and renamed (c) on the team's screen.
     return [(f"1  {_TEAM_ICON} {first}", kind), (f"2  {_RECORD_ICON} {recorded}", "body"),
             (f"3  {_NOTEPAD_ICON} {t('team_tui.home_notepads')}", "body"),
-            (f"4  {_MAIL_ICON} {masters}", "body"),
-            (f"5  {_GROUP_ICON} {t('team_tui.home_group', group=team.group_name(decl))}", "body")]
+            (f"4  {_MAIL_ICON} {masters}", "body")]
 
 
 def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 0) -> str:
@@ -151,7 +155,7 @@ def _home(stdscr, curses, t, config, has_color, status: str = "", cursor: int = 
         if act == _keys.LANG:
             _keys.toggle_language(config)
         elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
-            cursor = _fl._move(curses, act, ch, cursor, [0, 1, 2, 3, 4], 5)
+            cursor = _fl._move(curses, act, ch, cursor, [0, 1, 2, 3], 4)
         elif act == _keys.SELECT or (act and act.startswith("pick:")):
             choice = cursor if act == _keys.SELECT else ch - ord("1")
             return _CHOICES[choice]
@@ -176,9 +180,12 @@ def _checks(stdscr, curses, t, has_color, title: str, items: "list[tuple[str, st
     while True:
         h, w = stdscr.getmaxyx()
         body = []
+        # v0.49.0 (B-074) — a ticked box: ✔ and the colour of what turns on.
         if all_label:
-            body.append((f"  [{'x' if set(keys) <= ticked else ' '}] {all_label}", "body"))
-        body += [(f"  [{'x' if key in ticked else ' '}] {label}", "body") for key, label in items]
+            every = set(keys) <= ticked
+            body.append((f"  [{'✔' if every else ' '}] {all_label}", "on" if every else "body"))
+        body += [(f"  [{'✔' if key in ticked else ' '}] {label}", "on" if key in ticked else "body")
+                 for key, label in items]
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _CHECK_KEYS, w))
         _fl._draw(stdscr, curses, t, title, body, _CHECK_KEYS, has_color,
                   _fl._follow(cursor, 0, body_h), cursor, status)
@@ -274,7 +281,9 @@ def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False
         h, w = stdscr.getmaxyx()
         keys = _PICK_MARKED_KEYS if marked else _PICK_KEYS
         body = [("  " + head, "body"), ("", "body")]
-        body += [(f"{' ✓' if n in marked else '  '}{i:>2}  {_names.mark(n)}", "body") for i, n in enumerate(names, 1)]
+        # v0.49.0 (B-074) — a marked row: ✔ and the marks' colour.
+        body += [(f"{' ✔' if n in marked else '  '}{i:>2}  {_names.mark(n)}", "marked" if n in marked else "body")
+                 for i, n in enumerate(names, 1)]
         body += [("  " + t("team_tui.other_account"), "ok")]
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
         _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, cursor, "")
@@ -340,7 +349,16 @@ def _team(stdscr, curses, t, has_color) -> None:
             if act == _keys.BACK:
                 return
             if act == _keys.SELECT and _chrome.ask_confirm(stdscr, curses, t, t("team_tui.confirm_init")):
+                # v0.49.0 (B-072, decided with the user, 5 December 2026) — the
+                # group's name asked at once (Enter: bob); Esc creates nothing.
+                typed = _input(stdscr, t, t("team_tui.init_group_prompt", group=team.GROUP))
+                if typed is None:
+                    status = _chrome.info(t("team_wizard.cancelled"))
+                    continue
                 status = _command(stdscr, curses, t, ["init"])
+                chosen = typed.strip()
+                if chosen and chosen != team.GROUP and _loaded() is not None:
+                    status = _group(stdscr, curses, t, has_color, chosen) or status
             continue
         members = sorted(decl.members)
         marked &= set(members)
@@ -365,11 +383,16 @@ def _team(stdscr, curses, t, has_color) -> None:
             kind = "ok" if ln == t("team.group.ok", group=team.group_name(decl)) else "warn"
             said += _fl._wrap([("  " + ln, kind)], w)
         body = said + [("", "body")] if gap.get("personal") else []
+        # v0.49.0 (B-072) — the team's group, above the masters; c renames it.
+        body += [(f"  {_GROUP_ICON} " + t("team_tui.team_group_row", group=team.group_name(decl)), "info"),
+                 ("", "body")]
         body += [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
         first = len(body)                        # where the members' rows start
         # Numbered, a mark before the number: the convention of every list.
-        body += [(f"{' ✓' if m in marked else '  '}{i:>2}  {_names.cell(m, 18)} "
-                  f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}", "body")
+        # v0.49.0 (B-074) — a marked row: ✔ and the marks' colour.
+        body += [(f"{' ✔' if m in marked else '  '}{i:>2}  {_names.cell(m, 18)} "
+                  f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}",
+                  "marked" if m in marked else "body")
                  for i, m in enumerate(members, 1)]
         if not members:
             body.append(("  " + t("team_wizard.no_members"), "body"))
@@ -423,6 +446,8 @@ def _team(stdscr, curses, t, has_color) -> None:
                 status = _member(stdscr, curses, t, has_color, picked)
         elif act == _keys.RUN and runnable:
             status = _run_group(stdscr, curses, t, has_color, runnable, prefix)
+        elif act == _keys.RENAME_GROUP:
+            status = _group(stdscr, curses, t, has_color)
         elif act == _keys.DELETE and members:
             if marked:
                 status = _remove(stdscr, curses, t, sorted(marked))
@@ -473,20 +498,24 @@ def _recorded(stdscr, curses, t, has_color) -> str:
     return ""
 
 
-_CHOICES = ("team", "recorded", "notepads", "masters", "group")
+_CHOICES = ("team", "recorded", "notepads", "masters")
 #: v0.46.0 (B-066) — what the change of the group did, on a screen of its own.
 _RESULT_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 
 
-def _group(stdscr, curses, t, has_color) -> str:
+def _group(stdscr, curses, t, has_color, name: "str | None" = None) -> str:
     """v0.46.0 (B-066) — the team's group under another name: typed on the
     context row (Esc: nothing done), carried out by ``--team group`` — a
     master's, checked by root. What it did, or why not, on a screen of its
     own, wrapped, commands whole, until Esc: on the status line it was cut at
-    the edge (measured on the real Mint, 4 December 2026)."""
+    the edge (measured on the real Mint, 4 December 2026).
+
+    v0.49.0 (B-072) — *name*: the one typed when the team was created. A
+    group x creates is not given to the team unasked (0.46.0): c does it."""
     from bob import team
     from bob.tui import fixlog as _fl
-    name = _input(stdscr, t, t("team_tui.group_prompt", group=team.group_name()))
+    if name is None:
+        name = _input(stdscr, t, t("team_tui.group_prompt", group=team.group_name()))
     if not name or not name.strip():
         return ""
     ctx = _Context(stdscr, curses, t)
@@ -513,7 +542,7 @@ def _group(stdscr, curses, t, has_color) -> str:
     title = "  bob --manage-team    " + t("team_tui.group_title")
     runnable, prefix = _runnable(to_run)
     keys = _with_run(_RESULT_KEYS) if runnable else _RESULT_KEYS
-    act = _fl._read(stdscr, curses, t, title, body, keys, has_color, topic="team_home")
+    act = _fl._read(stdscr, curses, t, title, body, keys, has_color, topic="team")
     if act == _keys.RUN and runnable:
         return _run_group(stdscr, curses, t, has_color, runnable, prefix)
     return ""
@@ -744,9 +773,14 @@ def _masters(stdscr, curses, t, has_color) -> str:
         body = [(f"  ★ {_names.cell(m, 16)} " + (t("team.mail_of", address=decl.mail[m]) if m in decl.mail
                  else t("team_tui.no_address")) + (f"  {t('team_tui.you')}" if m == me else ""), "ok")
                 for m in masters]
+        # v0.49.0 (B-073, asked by the user, 5 December 2026) — the time
+        # row only for a choice that sends a daily summary; the time recorded
+        # is kept as it is.
+        summary = team.has_summary(decl)
         body += [("", "body"),
-                 ("  " + t("team_tui.mail_when_row", when=t(f"team.mail_when.{team.mail_when(decl)}")), "body"),
-                 ("  " + t("team_tui.mail_at_row", at=team.mail_at(decl)), "body"), ("", "body")]
+                 ("  " + t("team_tui.mail_when_row", when=t(f"team.mail_when.{team.mail_when(decl)}")), "body")]
+        body += [("  " + t("team_tui.mail_at_row", at=team.mail_at(decl)), "body")] if summary else []
+        body += [("", "body")]
         h, w = stdscr.getmaxyx()
         # The rows after the last one selectable are wrapped; those above keep
         # one line each, so the cursor's index stays the row's.
@@ -754,7 +788,7 @@ def _masters(stdscr, curses, t, has_color) -> str:
         tail += [(text, "warn") for text in team.mail_file_lines(decl, t)]
         tail += [("", "body"), ("  " + t("team_tui.masters_rules", count=team.MAX_MASTERS), "info")]
         body += _fl._wrap(tail, w)
-        rows = list(range(len(masters))) + [len(masters) + 1, len(masters) + 2]
+        rows = list(range(len(masters))) + [len(masters) + 1] + ([len(masters) + 2] if summary else [])
         cursor = cursor if cursor in rows else rows[0]
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _MASTERS_KEYS, w))
         _fl._draw(stdscr, curses, t, title, body, _MASTERS_KEYS, has_color, 0, cursor, status)
@@ -836,8 +870,6 @@ def _run(stdscr, config, t, status: str = "") -> int:
             status = _notepads.run(stdscr, curses, t, has_color)
         elif choice == "masters":
             status = _masters(stdscr, curses, t, has_color)
-        elif choice == "group":
-            status = _group(stdscr, curses, t, has_color)
 
 
 def run(stdscr, config, t) -> int:

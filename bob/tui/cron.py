@@ -94,10 +94,11 @@ _CONFIRM_KEYS  = (_keys.CONFIRM,) + _keys.NESTED_EXIT
 _INPUT_KEYS    = (_keys.SUBMIT,) + _keys.NESTED_EXIT
 # v0.45.0 (asked by the user, 29 November 2026) — e: a test message to the
 # address under the cursor (bob/mail_probe.py), wherever an address is chosen.
-_EMAIL_KEYS    = _keys.NAVIGATION + (_keys.TOGGLE, _keys.NEW, _keys.SELECT, _keys.TEST_MAIL,
+_EMAIL_KEYS    = _keys.NAVIGATION + (_keys.TOGGLE, _keys.labelled(_keys.NEW, "address"), _keys.SELECT, _keys.TEST_MAIL,
                                      _keys.HELP) + _keys.NESTED_EXIT
 _STORE_KEYS    = _keys.NAVIGATION + (
-    _keys.TOGGLE, _keys.ALL, _keys.NEW, _keys.DELETE, _keys.TEST_MAIL, _keys.HELP,
+    _keys.TOGGLE, _keys.ALL, _keys.labelled(_keys.NEW, "address"), _keys.labelled(_keys.DELETE, "address"), _keys.TEST_MAIL,
+    _keys.HELP,
 ) + _keys.NESTED_EXIT
 _EDIT_KEYS     = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
 _CHOICE_KEYS   = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(9), _keys.HELP) + _keys.NESTED_EXIT
@@ -105,7 +106,8 @@ _CHOICE_KEYS   = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(9), _keys.HELP) + 
 # --manage-logs; v0.16.3 shipped the dispatch without the hint, so the
 # screen did something it never advertised.
 _MANAGE_KEYS   = _keys.NAVIGATION + (
-    _keys.EDIT, _keys.TOGGLE, _keys.ALL, _keys.DELETE, _keys.NEW, _keys.BOOK, _keys.HELP,
+    _keys.EDIT, _keys.TOGGLE, _keys.ALL, _keys.labelled(_keys.DELETE, "job"), _keys.labelled(_keys.NEW, "job"), _keys.BOOK,
+    _keys.HELP,
 ) + _keys.LANDING_EXIT
 
 

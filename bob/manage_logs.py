@@ -1304,15 +1304,15 @@ _HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(3), _keys.HELP) + _key
 #: Enter browses the selected directory, c changes/adds the write directory,
 #: d forgets a tracked (non-current) directory (its files are kept).
 _DIR_KEYS = _keys.NAVIGATION + (
-    _keys.SELECT, _keys.CHANGE, _keys.DELETE, _keys.CEILING, _keys.HELP,
+    _keys.SELECT, _keys.CHANGE, _keys.labelled(_keys.DELETE, "folder"), _keys.CEILING, _keys.HELP,
 ) + _keys.NESTED_EXIT
 
 #: The per-directory report list is nested: Esc goes back to the picker.
 _LIST_KEYS = _keys.NAVIGATION + (
-    _keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.DELETE, _keys.HELP,
+    _keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.labelled(_keys.DELETE, "report"), _keys.HELP,
 ) + _keys.NESTED_EXIT
 _MARKED_KEYS = _keys.NAVIGATION + (
-    _keys.TOGGLE, _keys.DELETE, _keys.UNMARK, _keys.HELP,
+    _keys.TOGGLE, _keys.labelled(_keys.DELETE, "marked"), _keys.UNMARK, _keys.HELP,
 ) + _keys.NESTED_EXIT
 
 
@@ -1829,9 +1829,10 @@ def _browse_dir(stdscr, browse_dir: Path, user_config, config, t) -> None:
                     size_kb, mtime = 0, "?"
                 is_cursor = (idx == cursor)
                 is_marked = idx in marked
-                ind = ("→✓" if (is_cursor and is_marked) else
+                # v0.49.0 (B-074) — ✔, the mark of every list.
+                ind = ("→✔" if (is_cursor and is_marked) else
                        "→ " if is_cursor else
-                       " ✓" if is_marked else
+                       " ✔" if is_marked else
                        "  ")
                 num_col = f"[{idx + 1:2}]"
                 suffix = f"  {size_kb:4} {size_label}  {mtime}"

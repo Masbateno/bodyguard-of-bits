@@ -101,14 +101,15 @@ def test_the_landing_screen_lists_the_four_tools_and_the_copies():
                   "3  📦 APT (sources, preferences, configuration)", "4  🗂 Samba (smb.conf)"):
         assert label in shown
     assert "Copies of the files edited: 5 per file" in shown and "c copies" in shown and "h help" in shown
-    assert "F2-F6 ^G screens" in shown
+    assert "F2-F7 ^G screens" in shown
 
 
 def test_a_tool_lists_its_files_include_followed():
     scr = run("1", "1", ESC, ESC, "q")      # v0.47.0: ssh opens a menu, 1 its files
     shown = scr.frames[2]
     assert str(sshd()) in shown and "main file" in shown and "50-x.conf" in shown and "included" in shown
-    assert "e edit" in shown and "c copies" in shown and "p path" in shown
+    assert "e edit file" in shown and "c copies" in shown and "p tool's path" in shown          # B-075
+    assert "n add file" in shown and "d remove file" in shown
     assert "sshd -t for the server, ssh -G for the client" in " ".join(shown.split())
 
 
@@ -277,7 +278,7 @@ def test_h_says_what_each_screen_is_for():
 
 def test_the_menu_of_every_wizard_has_its_own_entry_and_f6():
     from bob.tui import switch
-    assert switch.TARGETS == ("team", "cron", "logs", "config", "explain") and switch._FKEY["config"] == "F5"
+    assert switch.TARGETS == ("team", "cron", "logs", "config", "explain", "audit") and switch._FKEY["config"] == "F5"
     rows = [text for text, _kind in switch._entries(t, None)]
     assert rows[3] == "  4  F5  Configuration files (--manage-config)"
     assert ("KEY_F5", "config") in screen._keys.SWITCH_KEYS and ("KEY_F6", "explain") in screen._keys.SWITCH_KEYS

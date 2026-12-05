@@ -43,12 +43,19 @@ def _is_root() -> bool:
 
 
 def _attrs(curses, has_color: bool) -> dict:
-    from bob.tui._palette import ACCENT, CONTEXT_ERROR, CONTEXT_INFO, CONTEXT_OK, PROFILE, VERBATIM
+    from bob.tui._palette import (ACCENT, CONTEXT_ERROR, CONTEXT_INFO, CONTEXT_OK, POSITIVE, PROFILE, VERBATIM,
+                                  marked_attr)
+    # v0.49.0 (B-074, asked by the user, 5 December 2026) — a row marked by
+    # Space ("marked": the marks' red, as --manage-cron and --manage-logs) and a
+    # box ticked by Space ("on": the green of what adds or turns on), each
+    # beside its ✔ — the colour never carries the state alone.
     if not has_color:
         return {"alert": curses.A_BOLD, "warn": curses.A_BOLD, "ok": curses.A_NORMAL,
                 "info": curses.A_NORMAL, "logo": curses.A_BOLD,
-                "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "title": curses.A_BOLD}
+                "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "title": curses.A_BOLD,
+                "marked": marked_attr(curses, False), "on": curses.A_BOLD}
     return {"alert": curses.color_pair(CONTEXT_ERROR) | curses.A_BOLD,
+            "marked": marked_attr(curses, True), "on": curses.color_pair(POSITIVE) | curses.A_BOLD,
             "warn": curses.color_pair(ACCENT) | curses.A_BOLD,
             "ok": curses.color_pair(CONTEXT_OK) | curses.A_BOLD,
             # v0.44.0 (the user, 27 November 2026) — a line that only informs,

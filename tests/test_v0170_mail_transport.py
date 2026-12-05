@@ -273,7 +273,7 @@ class TestTheNoticeReachesTheScreenWhole:
         fake = types.SimpleNamespace(
             has_colors=lambda: False,
             color_pair=lambda n: 0,
-            A_BOLD=0, A_REVERSE=0, A_NORMAL=0, A_DIM=0,
+            A_BOLD=0, A_REVERSE=0, A_NORMAL=0, A_DIM=0, A_UNDERLINE=0,
             error=type("error", (Exception,), {}),
         )
         import sys as _sys

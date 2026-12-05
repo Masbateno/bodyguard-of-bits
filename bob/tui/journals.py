@@ -12,7 +12,8 @@ from __future__ import annotations
 from bob.tui import _keys
 
 #: The list of journals: Enter opens one; p sets their ceiling (v0.44.0, B-050).
-_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CEILING, _keys.DELETE, _keys.HELP) + _keys.NESTED_EXIT
+_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CEILING, _keys.labelled(_keys.DELETE, "archives"), _keys.HELP) \
+    + _keys.NESTED_EXIT
 #: One journal, read-only.
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 

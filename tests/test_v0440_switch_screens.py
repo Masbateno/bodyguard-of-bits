@@ -142,7 +142,7 @@ def test_only_landing_screens_announce_them():
     assert _keys.SCREENS in _keys.LANDING_EXIT and _keys.SCREENS not in _keys.NESTED_EXIT
     landing = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.LANDING_EXIT, width=200))
     nested = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.NESTED_EXIT, width=200))
-    assert "F2-F6 ^G screens" in landing and "F2-F6" not in nested
+    assert "F2-F7 ^G screens" in landing and "F2-F7" not in nested
 
 
 # --- the switcher --------------------------------------------------------------------

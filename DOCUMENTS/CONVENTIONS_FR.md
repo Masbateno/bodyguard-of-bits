@@ -213,6 +213,20 @@ touche ne faisait alors ce qu'elle disait. *Gardé :* en boîte noire, écran pa
 écran — le bandeau dessiné est celui des actions de l'écran, et toute touche hors
 de celles-ci laisse l'écran inchangé.
 
+**Le libellé d'une touche nomme ce sur quoi elle agit** (v0.49.0, B-075,
+demandé par l'user le 5 décembre 2026). « a ajouter » dans le journal de
+`--fix --apply` en disait trop peu : on lit « a ajouter une note ». Chaque
+libellé a été revu dans un tableau, mesuré en 80 colonnes dans les deux langues,
+accepté par l'user avant tout changement ; quatre bandeaux ont pris une ligne de
+plus (les notes et l'aperçu en français, les copies et les blocs-notes en
+anglais). `n` et `d`, qui servent sur de nombreux écrans, sont libellés écran
+par écran (`_keys.labelled(DELETE, "job")` : la touche, son glyphe et son action
+inchangés, son libellé `tui.keys.delete_job`) — `n nouvelle tâche`, `d retirer
+le membre`, `d oublier le dossier` sur les dossiers de `--manage-logs`, où
+« supprimer » disait le contraire de ce que fait la touche (le dossier est
+oublié, ses fichiers gardés). *Gardé :* aucun écran n'annonce un `n` ou un `d`
+nu ; chaque libellé qu'un écran annonce existe dans les deux langues.
+
 **Une liste de numéros se lit d'une seule façon** (v0.39.0, décidé avec
 l'utilisateur, 19 novembre 2026 ; `bob/selection.py`). Partout où BOB demande des
 entrées par numéro — notes, rapports, tâches cron, adresses — il lit `all`, un
@@ -272,11 +286,22 @@ l'image qui suit Entrée est le même écran, ses cases relues.
 **Une liste marque comme toutes les listes** (la liste des rapports de
 `--manage-logs`, v0.32.0 ; `--manage-team`, v0.43.0). Les entrées sont
 numérotées ; Espace en marque une, `a` les marque toutes ; dès qu'une est
-marquée, `u` retire les marques et le bandeau le dit ; un ✓ devant le numéro
-montre la marque. `d` agit sur les entrées marquées — sans marque, il demande
-lesquelles, lues comme toute sélection (`2`, `1,3`, `2-4`, `all`) — et confirme
-en les nommant. Entrée sur une liste de choix prend les marquées, sinon celle
-sous le curseur.
+marquée, `u` retire les marques et le bandeau le dit ; un ✔ devant le numéro,
+en plus de la couleur, montre la marque. `d` agit sur les entrées marquées —
+sans marque, il demande lesquelles, lues comme toute sélection (`2`, `1,3`,
+`2-4`, `all`) — et confirme en les nommant. Entrée sur une liste de choix prend
+les marquées, sinon celle sous le curseur.
+
+**Partout où Espace marque une ligne, le ✔ est affiché, jamais la couleur
+seule** (v0.49.0, demandé par l'utilisateur le 5 décembre 2026). Une ligne
+marquée d'une liste : ` ✔` devant son numéro, la ligne dans le rouge des marques
+(`marked_attr`). Une case cochée : `[✔]`, la ligne dans le vert de ce qui
+allume. Sans couleur, la marque est soulignée, la case en gras — le ✔ est là
+dans tous les cas. Trouvé en le faisant : quatre façons coexistaient (`[x]`,
+`✓` sans couleur, `✓` coloré, `✔`). L'écran des droits d'un bloc-notes n'en
+fait pas partie : Espace y fait tourner trois droits écrits en toutes lettres.
+*Gardé :* plus aucun `✓` dans BOB ; chaque écran qui marque donne à sa ligne
+le type marqué ou coché.
 
 **Au retour, la sélection reste sur l'entrée quittée** (v0.43.0, demandé par
 l'user le 23 novembre 2026). Échap depuis un écran ouvert depuis une liste
@@ -288,21 +313,23 @@ l'équipe de `--manage-team`, l'accueil et la liste des dossiers de
 journaux, les sélecteurs de `--explain` et les listes de `--manage-cron` le
 faisaient. *Gardé :* les quatre corrigés.
 
-**F2 à F6 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
+**F2 à F7 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
 par l'user le 23 novembre 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
-`--manage-logs`, F5 `--manage-config`, F6 `--explain` — l'ordre du menu, les
+`--manage-logs`, F5 `--manage-config`, F6 `--explain`, F7 l'audit lancé depuis
+BOB (0.49.0, F2 à F6 inchangées) — l'ordre du menu, les
 touches le suivent (0.45.0, décidé par l'user le 29 novembre 2026 ; en 0.44.0 F2
 était `--manage-logs` et F4 `--manage-team`), depuis l'écran d'accueil de chacun d'eux —
 **et de là seulement** (l'user, le 27 novembre 2026, le même jour : ni depuis
 les écrans sous un écran d'accueil, ni depuis une saisie en cours). Basculer
 remplace l'assistant. Les touches sont annoncées sur les écrans d'accueil
-(« F2-F6 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
+(« F2-F7 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
 et n'agissent que là où elles sont annoncées. Un assistant
 que la session ne peut pas ouvrir (`--manage-logs` et `--manage-cron` exigent
 root, comme leurs commandes ; les rapports avant un premier audit) est dit sur
 un écran à part, et Échap ramène à l'assistant où la touche a été pressée.
 Mesuré par l'user : les cinq touches arrivent jusqu'à curses dans un terminal
-local, en `ssh -t`, dans tmux, et dans tmux puis ssh. *Gardé :* les touches,
+local, en `ssh -t`, dans tmux, et dans tmux puis ssh ; F7 mesurée dans tmux
+(0.49.0). *Gardé :* les touches,
 l'annonce sur les seuls écrans d'accueil, l'aiguilleur (`bob/tui/switch.py`),
 le menu touche par touche, les écrans sous un écran d'accueil et les deux
 saisies de texte, où elles ne font rien.
@@ -310,9 +337,13 @@ saisies de texte, où elles ne font rien.
 **`bob --bob-tui`, le menu de tous les assistants ; Échap sur un écran d'accueil
 l'ouvre** (v0.44.0, demandé par l'user le 27 novembre 2026 — une exception à
 « Échap remonte d'une étape », décidée en connaissance de cause et écrite ici).
-Le menu liste les quatre assistants avec leurs touches : les flèches et Entrée,
-un chiffre, ou F2-F6 en ouvrent un ; l'assistant qu'on vient de quitter est
-marqué et sélectionné. Certains préfèrent les touches de fonction, d'autres les
+Le menu liste les six assistants avec leurs touches : les flèches et Entrée,
+un chiffre, ou F2-F7 en ouvrent un ; l'assistant qu'on vient de quitter est
+marqué et sélectionné. `t` y montre (v0.49.0, demandé par l'user le 5 décembre
+2026) toutes les touches de tous les écrans, sous leur assistant — lues dans les
+mêmes tuples que les bandeaux, donc le tableau et un bandeau ne peuvent pas se
+contredire (*gardé :* les touches d'un écran laissées hors du tableau font
+échouer un balayage). Certains préfèrent les touches de fonction, d'autres les
 flèches, Entrée et Échap seulement : avec ce menu, les deux circulent librement
 entre tous les assistants. Ctrl+G l'ouvre de partout ; **Échap sur l'écran
 d'accueil de n'importe quel assistant l'ouvre aussi, quelle que soit la façon
@@ -354,6 +385,20 @@ pour chacune qui retire un compte ; elles passent par le propre sudo ou doas de
 la personne, jamais par un droit que BOB donnerait ; le groupe est relu ensuite,
 et chaque commande inscrite au journal d'équipe par root. La création d'un
 compte (`useradd`) reste dite : son mot de passe n'est pas décidé (B-064).
+
+**L'écran d'audit lance ce qu'il montre** (v0.49.0, B-060, décidé par l'user le
+5 décembre 2026). Sur les correctifs du dernier rapport (F7), une lecture — une
+commande qui ne change rien (`stat`, `getcap`, `smartctl`…) — se lance avec
+`x` : ses étapes montrées, `y`, puis sur le terminal par le sudo ou le doas de
+la personne, arrêtée à la première qui échoue, rien de journalisé. Un
+changement fait d'étapes jointes par `&&` passe par `--fix --apply
+--fix-only`, une étape après l'autre, chacune demandée et journalisée, jamais
+sous `-y`. Une commande est toujours une liste d'arguments, jamais donnée à un
+shell (`fixes.plan`) : celle qui demande un shell (un autre opérateur, une
+accolade, `$`, `~`, un motif), un éditeur, ou qui peut couper l'accès à l'hôte
+(le pare-feu, un groupe retiré) n'est pas lancée, et la raison est dite à côté.
+*Gardé :* chaque raison, l'ordre des étapes, l'arrêt au premier échec, le sudo
+ou le doas, rien sous `-y`.
 
 **Les blocs-notes de l'équipe : BOB pose lui-même leurs ACL** (v0.45.0, B-052,
 décidé par l'user le 27 novembre 2026 — **une exception à « comptes et sudoers

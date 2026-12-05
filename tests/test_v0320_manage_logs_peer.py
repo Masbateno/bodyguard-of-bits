@@ -28,6 +28,7 @@ class _FakeCurses:
     A_REVERSE = 1 << 1
     A_NORMAL = 0
     A_DIM = 1 << 2
+    A_UNDERLINE = 1 << 3          # v0.49.0 (B-074): a marked row without colour
     KEY_UP, KEY_DOWN, KEY_PPAGE, KEY_NPAGE, KEY_ENTER = 1001, 1002, 1003, 1004, 1005
     KEY_LEFT, KEY_RIGHT = 1006, 1007
     COLOR_BLACK, COLOR_RED, COLOR_GREEN, COLOR_YELLOW = 0, 1, 2, 3
@@ -149,7 +150,7 @@ class TestTheKeys:
         finally:
             i18n.init("en")
         assert all(len(x) <= 78 for x in lines)
-        label = {"en": "←/→ older/newer", "fr": "←/→ plus ancien/récent"}[lang]
+        label = {"en": "←/→ older/newer report", "fr": "←/→ rapport plus ancien/récent"}[lang]   # B-075
         assert any(label in x for x in lines)
 
 

@@ -149,8 +149,9 @@ def run(monkeypatch, *items, actor="alice"):
     return scr
 
 
-def declare(co=(), mail=None, **members):
+def declare(co=(), mail=None, when="", at="", **members):
     decl = team.Declaration(master="alice", co_masters=list(co), mail=dict(mail or {}),
+                            mail_when=when, mail_at=at,
                             members={k: list(v) for k, v in members.items()})
     digest = team.write(decl)
     J.append("team", "team", op="init", account="alice", attributes=[], digest=digest,
@@ -297,3 +298,31 @@ def test_e_in_the_address_book_tests_the_address_under_the_cursor(monkeypatch, b
     scr = run(monkeypatch, "4", ENTER, "e", DOWN, "e", ESC, ESC, "q")
     assert sent == ["ops@example.com"] and team.load().mail == {}
     assert any("put the cursor on an address to test it" in f for f in scr.frames)
+
+
+# --- v0.49.0 (B-073, asked by the user, 5 December 2026) — the time row only
+# for a sending choice that includes a daily summary --------------------------
+
+
+@pytest.mark.parametrize("when, shown", [("each", False), ("off", False), ("first", True), ("summary", True)])
+def test_the_summary_time_row_shows_only_for_a_choice_with_a_summary(monkeypatch, when, shown):
+    declare(when=when, at="07:30")
+    frame = run(monkeypatch, "4", ESC, "q").frames[1]
+    assert "When: " + i18n.t(f"team.mail_when.{when}") in frame
+    assert ("Daily summary at: 07:30" in frame) is shown
+
+
+def test_the_cursor_does_not_stop_on_a_hidden_time_row(monkeypatch):
+    declare(when="each")
+    # Two steps down from the only master stay on "When": Enter opens its choice.
+    scr = run(monkeypatch, "4", DOWN, DOWN, ENTER, ESC, ESC, "q")
+    assert any("Mail the masters:" in f for f in scr.frames)
+    assert not any("Daily summary at" in f for f in scr.frames)
+
+
+def test_the_time_recorded_is_kept_and_shown_again_with_a_summary(monkeypatch):
+    declare(when="each", at="07:30")
+    scr = run(monkeypatch, "4", DOWN, ENTER, "2", ESC, "q")       # 2: the first of the day, and a summary
+    decl = team.load()
+    assert decl.mail_when == "" and decl.mail_at == "07:30"        # "first" is the default, written as ""
+    assert "Daily summary at: 07:30" in scr.frames[-2]

@@ -62,5 +62,7 @@ def test_the_french_banner_wraps_to_a_third_line_rather_than_overflow():
         lines = _keys.footer_lines(i18n.t, ml._preview_keys("full", peers=True), 78)
     finally:
         i18n.init("en")
+    # v0.49.0 (B-075, accepted by the user, 5 December 2026): « tout déplier »,
+    # « calcul du score », « rapport plus ancien/récent » — still three lines.
     assert len(lines) == 3 and all(len(x) <= 78 for x in lines)
-    assert any("←/→ plus ancien/récent" in x for x in lines) and any("Esc retour" in x for x in lines)
+    assert any("←/→ rapport plus ancien/récent" in x for x in lines) and any("Esc retour" in x for x in lines)

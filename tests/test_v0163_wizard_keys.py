@@ -372,7 +372,7 @@ class TestAScreenNeverActsOnAKeyItDoesNotAdvertise:
         assert fn is not None, f"{where} no longer exists"
         body = ast.unparse(fn)
 
-        declared = set(_declared_sets()[_SCREEN_OF[where]])
+        declared = {_keys.base(a) for a in _declared_sets()[_SCREEN_OF[where]]}
         # UNMARK is offered only once something is marked; the screen may hold
         # its dispatch unconditionally, so accept it wherever TOGGLE is.
         if _keys.TOGGLE in declared:

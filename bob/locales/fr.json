@@ -722,60 +722,81 @@
       "page": "page",
       "edge": "début/fin",
       "select": "choisir",
-      "edit": "modifier",
+      "edit": "modifier la tâche",
       "back": "retour",
       "quit": "quitter",
       "toggle": "marquer",
       "all": "tout",
       "unmark": "tout démarquer",
       "delete": "supprimer",
-      "change": "dossier",
+      "change": "dossier des rapports",
       "summary": "synthèse",
       "full": "vue complète",
       "submit": "valider",
       "confirm": "confirmer",
       "new": "nouveau",
       "create": "créer",
-      "peer": "plus ancien/récent",
+      "peer": "rapport plus ancien/récent",
       "notes": "notes",
       "annotate": "annoter",
       "compare": "comparer",
       "history": "historique",
       "numbers": "numéros",
-      "note_add": "ajouter",
-      "note_edit": "modifier",
-      "note_withdraw": "retirer",
-      "note_purge": "purger",
-      "note_journal": "journal",
+      "note_add": "ajouter une note",
+      "note_edit": "modifier la note",
+      "note_withdraw": "retirer la note",
+      "note_purge": "purger la note",
+      "note_journal": "journal des notes",
       "complete": "compléter",
       "pick": "par numéro",
       "removed": "lignes retirées",
-      "breakdown": "calcul",
-      "expand": "tout",
-      "ceiling": "seuil",
+      "breakdown": "calcul du score",
+      "expand": "tout déplier",
+      "ceiling": "plafond de taille",
       "screens": "écrans",
       "home": "menu BOB",
       "root": "relancer avec root",
-      "notepad_edit": "modifier",
+      "notepad_edit": "modifier le bloc-notes",
       "perms": "permissions",
       "help": "aide",
-      "handover": "transmettre",
+      "handover": "transmettre le rôle",
       "test_mail": "courriel d'essai",
-      "config_edit": "modifier",
+      "config_edit": "modifier le fichier",
       "copies": "copies",
-      "restore": "restaurer",
-      "path": "chemin",
+      "restore": "restaurer une copie",
+      "path": "chemin de l'outil",
       "run": "lancer",
-      "key_comment": "commentaire",
+      "key_comment": "commentaire de la clé",
       "passphrase": "phrase de passe",
-      "agent": "agent",
-      "retire": "retirer",
-      "knowledge": "fiche",
-      "assist": "assistée",
-      "field_remove": "retirer",
-      "form_write": "écrire",
+      "agent": "agent SSH",
+      "retire": "retirer la clé",
+      "knowledge": "fiche de la directive",
+      "assist": "modification assistée",
+      "field_remove": "retirer la ligne",
+      "form_write": "ce qui sera écrit",
       "rollback_now": "ancien texte maintenant",
-      "rollback_delay": "délai du retour"
+      "rollback_delay": "délai du retour",
+      "rename_group": "renommer le groupe",
+      "delete_folder": "oublier le dossier",
+      "delete_report": "supprimer le rapport",
+      "delete_marked": "supprimer les marqués",
+      "new_file": "ajouter un fichier",
+      "delete_file": "retirer le fichier",
+      "new_address": "nouvelle adresse",
+      "delete_address": "supprimer l'adresse",
+      "new_job": "nouvelle tâche",
+      "delete_job": "supprimer la tâche",
+      "delete_archives": "supprimer des archives",
+      "new_key": "nouvelle clé",
+      "new_allowed": "autoriser une clé",
+      "delete_allowed": "ne plus autoriser",
+      "new_master": "ajouter un maître",
+      "delete_master": "retirer le maître",
+      "new_member": "ajouter des membres",
+      "delete_member": "retirer le membre",
+      "delete_marked_members": "retirer les marqués",
+      "new_block": "nouveau bloc",
+      "key_table": "touches"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "Cette question ne tient pas entière sur cet écran : rien de fait. Agrandissez le terminal, puis redemandez."
@@ -909,6 +930,7 @@
     "count": "{count} correction(s) automatique(s) disponible(s)",
     "apply_prompt": "Appliquer cette correction ? [y/N]",
     "applied": "Appliqué",
+    "only_absent": "Absents de cet audit (corrigés depuis, ou plus mesurés) : {keys}.",
     "manual": "manuel — appliquez la commande manuellement",
     "skipped_unsafe_shell": "syntaxe shell non sûre dans la commande",
     "auto_mode_banner": "-y : {count} correctif(s) vont être appliqués sans vous demander, l'un après l'autre.",
@@ -933,7 +955,11 @@
     "journal_written": "{count} commande(s) inscrite(s) dans {path} — à lire avec bob --manage-logs",
     "native_refused": "Refusé : {account} ne peut pas tout lancer en root (ses règles {tool}), donc BOB ne modifie pas le noyau pour lui",
     "sudo_once": "sudo demande une fois le mot de passe que ses règles exigent — le vôtre, ou celui de root sur certains systèmes comme openSUSE — pour les commandes ci-dessous :",
-    "doas_each": "doas peut demander votre mot de passe pour chaque commande ci-dessous — qu'il le redemande dépend de ses règles ; une commande qui dépasse son délai ne peut pas être arrêtée par BOB (doas la lance en root à sa place)."
+    "doas_each": "doas peut demander votre mot de passe pour chaque commande ci-dessous — qu'il le redemande dépend de ses règles ; une commande qui dépasse son délai ne peut pas être arrêtée par BOB (doas la lance en root à sa place).",
+    "step": "{message} — étape {n} sur {total}",
+    "step_skipped": "Non lancée : l'étape d'avant n'a pas été appliquée.",
+    "steps_note": "Dont {count} en {steps} étapes, chacune demandée ; une étape non appliquée arrête les suivantes.",
+    "done_summary_commands": "{applied} commande(s) sur {total} appliquée(s)."
   },
   "risk_context": {
     "not_running": "ne tourne pas — risque propre au service, pas une exposition mesurée",
@@ -1357,6 +1383,7 @@
       "min_level": "Constats de niveau ≥ : warn | alert (le contexte de run reste)",
       "fix": "Aperçu des correctifs (à blanc — rien n'est exécuté)",
       "apply": "Exécute les correctifs en interactif (requiert --fix)",
+      "fix_only": "Seuls les correctifs de ces constats (--fix)",
       "yes": "Applique tout sans demander, sans relecture (requiert --fix --apply)",
       "webhook": "Envoie le résultat en JSON vers URL après l'audit",
       "webhook_format": "Format webhook : auto (défaut), generic ou slack",
@@ -1389,7 +1416,7 @@
       "journals": "Journaux : voir ; on|off CAT ; show NOM ; max-size TAILLE (root)",
       "manage_team": "L'équipe pas à pas : tout ce que font --team et --journals",
       "log_max_size": "Seuil de rétention des rapports : 50M, 500K, 2G ou off",
-      "bob_tui": "Le menu de tous les assistants : flèches et Entrée, ou F2-F6",
+      "bob_tui": "Le menu de tous les assistants : flèches et Entrée, ou F2-F7",
       "bob_tui_start": "Le menu, ouvert sur : team, cron, logs, config ou explain",
       "manage_config": "Config (SSH, Bash, APT, Samba) : modifier, vérifié avant, copies"
     },
@@ -5258,6 +5285,7 @@
     "refused": "Refusé : {account} ne peut lancer que certaines commandes en root (ses règles sudo ou doas n'accordent pas toutes les commandes), le périmètre déclaré est donc appliqué (la tentative est écrite au journal d'équipe).",
     "mail_of": "courriels à {address}",
     "mail_line": "Courriels aux maîtres : {when} ; résumé quotidien à {at}.",
+    "mail_line_no_summary": "Courriels aux maîtres : {when}.",
     "mail_when": {
       "each": "chaque action hors périmètre",
       "first": "la première du jour, et un résumé quotidien",
@@ -5454,8 +5482,9 @@
     "mail_pick_not_added": "{address} non ajoutée à votre carnet d'adresses : {reason}",
     "mail_test_none": "{account} n'a pas d'adresse : aucun message d'essai à envoyer.",
     "mail_test_no_address_row": "Cette ligne est « aucune adresse » : placez le curseur sur une adresse pour l'essayer.",
-    "home_group": "Le groupe de l'équipe : {group} — il lit les rapports et les journaux partagés",
     "group_prompt": "Nouveau nom du groupe de l'équipe (aujourd'hui {group})",
+    "init_group_prompt": "Nom du groupe de l'équipe (Entrée : {group})",
+    "team_group_row": "Le groupe de l'équipe : {group} — il lit les rapports et les journaux partagés ; c le renomme",
     "group_title": "Le groupe de l'équipe",
     "run_title": "Le groupe de l'équipe : ses commandes",
     "run_how": "x les lance l'une après l'autre par {tool}, dans le terminal : il demande le mot de passe que ses règles exigent — BOB n'en lit aucun. La première qui échoue arrête les suivantes ; le groupe est ensuite relu.",
@@ -5468,7 +5497,7 @@
     "run_failed": "{command} — terminée avec le code {code}",
     "run_not_run": "Non lancées :",
     "run_next_login": "Un compte ajouté prend le groupe à sa prochaine connexion : une session déjà ouverte garde ses groupes.",
-    "run_created": "Le groupe {group} existe désormais : le cinquième choix le donne à l'équipe.",
+    "run_created": "Le groupe {group} existe désormais : c sur l'écran de l'équipe le donne à l'équipe.",
     "run_now": "Le groupe, relu :"
   },
   "switch": {
@@ -5488,7 +5517,8 @@
     "r_hint": "r relance le menu par {tool}",
     "confirm_relaunch": "Relancer avec root : {command} ?",
     "paused": "BOB en pause — {command} : {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un.",
-    "paused_root": "BOB en pause — en cours : {command}"
+    "paused_root": "BOB en pause — en cours : {command}",
+    "audit": "Lancer un audit, et appliquer ses correctifs (F7)"
   },
   "notepads": {
     "team": "le bloc-notes de l'équipe",
@@ -5547,7 +5577,7 @@
     "title": "aide — {screen}",
     "hub": {
       "title": "Les assistants de BOB",
-      "body": "Les cinq assistants, un seul menu, dans cet ordre (F2 à F6) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n\nDepuis le premier écran d'un assistant, F2 à F6 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu par sudo ou doas."
+      "body": "Les six entrées, un seul menu, dans cet ordre (F2 à F7) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n- Lancer un audit : l'audit de la ligne de commande, lancé d'ici, puis les correctifs choisis dans son rapport.\n\nDepuis le premier écran d'un assistant, F2 à F7 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu par sudo ou doas.\n\nt : toutes les touches de tous les écrans, en un tableau."
     },
     "needs_root": {
       "title": "Cet assistant demande root",
@@ -5555,11 +5585,11 @@
     },
     "team_home": {
       "title": "L'équipe",
-      "body": "--manage-team : qui peut faire quoi avec BOB sur cette machine, si plusieurs personnes l'utilisent.\n- L'équipe : son maître, ses membres et leurs attributs (leur périmètre déclaré).\n- Ce qui est enregistré : quelles actions BOB écrit dans ses journaux.\n- Blocs-notes : un partagé par l'équipe, un par membre.\n- Les maîtres et leurs courriels : qui dirige l'équipe, et les courriels qu'ils en reçoivent.\n- Le groupe de l'équipe : le groupe Linux qui lit les rapports et les journaux partagés — bob, sauf si un maître en nomme un autre.\n\nUne équipe est facultative : sans elle, BOB travaille pour qui le lance, sans périmètre. Les changements demandent sudo et sont écrits au journal d'équipe."
+      "body": "--manage-team : qui peut faire quoi avec BOB sur cette machine, si plusieurs personnes l'utilisent.\n- L'équipe : son maître, ses membres et leurs attributs (leur périmètre déclaré), et son groupe : le groupe Linux qui lit les rapports et les journaux partagés — bob, sauf si un maître en nomme un autre (c).\n- Ce qui est enregistré : quelles actions BOB écrit dans ses journaux.\n- Blocs-notes : un partagé par l'équipe, un par membre.\n- Les maîtres et leurs courriels : qui dirige l'équipe, et les courriels qu'ils en reçoivent.\n\nUne équipe est facultative : sans elle, BOB travaille pour qui le lance, sans périmètre. Les changements demandent sudo et sont écrits au journal d'équipe."
     },
     "team": {
       "title": "Les membres de l'équipe",
-      "body": "Les maîtres (★, trois au plus, gérés dans « Les maîtres et leurs courriels ») ont tous les attributs ; chaque membre a ceux affichés. Entrée change les attributs d'un membre ; n ajoute des comptes ; marquez-en avec Espace, puis d les retire. Un attribut est un périmètre déclaré : une action de BOB hors de lui est demandée et écrite au journal d'équipe — et refusée pour un membre dont les règles sudo ou doas n'accordent pas toutes les commandes.\n\nLes attributs :\n- audit : lancer un audit.\n- note : les notes sur les rapports d'audit (dans --manage-logs) — pas les blocs-notes ; note-autres : les notes des autres comptes.\n- purge : supprimer des rapports ; config : configuration et audits programmés ; equipe : changer l'équipe.\n- archives : supprimer les plus anciennes archives des journaux ; fix:<domaine> : --fix --apply sur un domaine du score.\n\nSous la liste : le groupe Linux de l'équipe comparé à cette déclaration, avec les commandes pour les accorder ; x les montre telles qu'elles partiront, par votre sudo ou doas, puis demande — une fois de plus pour chacune qui retire un compte."
+      "body": "Les maîtres (★, trois au plus, gérés dans « Les maîtres et leurs courriels ») ont tous les attributs ; chaque membre a ceux affichés. Entrée change les attributs d'un membre ; n ajoute des comptes ; marquez-en avec Espace, puis d les retire ; c donne un autre nom au groupe de l'équipe, affiché au-dessus des maîtres (le groupe doit exister : sinon, x le crée, puis c le donne à l'équipe). Un attribut est un périmètre déclaré : une action de BOB hors de lui est demandée et écrite au journal d'équipe — et refusée pour un membre dont les règles sudo ou doas n'accordent pas toutes les commandes.\n\nLes attributs :\n- audit : lancer un audit.\n- note : les notes sur les rapports d'audit (dans --manage-logs) — pas les blocs-notes ; note-autres : les notes des autres comptes.\n- purge : supprimer des rapports ; config : configuration et audits programmés ; equipe : changer l'équipe.\n- archives : supprimer les plus anciennes archives des journaux ; fix:<domaine> : --fix --apply sur un domaine du score.\n\nSous la liste : le groupe Linux de l'équipe comparé à cette déclaration, avec les commandes pour les accorder ; x les montre telles qu'elles partiront, par votre sudo ou doas, puis demande — une fois de plus pour chacune qui retire un compte."
     },
     "member": {
       "title": "Les attributs d'un membre",
@@ -5748,6 +5778,22 @@
     "ssh_assist_keep": {
       "title": "Garder le changement ?",
       "body": "sshd lit maintenant le nouveau texte ; l'ancien revient de lui-même à l'heure dite, sauf s'il est gardé.\n- Ouvrez une nouvelle connexion SSH à cet hôte, en gardant celle-ci ouverte, et vérifiez qu'elle se connecte.\n- y garde le changement (le retour arrière est désarmé) ; n remet l'ancien texte tout de suite et recharge sshd ; Esc quitte sans répondre : l'ancien texte revient à son heure.\n- Le retour arrière tourne à part de cette session (un minuteur systemd, ou un processus à lui) : une connexion coupée ne l'arrête pas ; un redémarrage de l'hôte pendant le délai l'annule, et le nouveau texte reste. Il ne rend qu'un fichier encore tel que BOB l'a écrit."
+    },
+    "audit_home": {
+      "title": "Lancer un audit",
+      "body": "Un audit, celui de la ligne de commande, lancé d'ici (F7).\n- Profil, Sections, Exhaustif, Langue de l'audit : ce que l'audit suivant demande ; les défauts de la ligne de commande (aucun donné, toutes, non). Sa langue est celle de l'écran (l) tant qu'Entrée ne choisit pas le français ou l'anglais pour l'audit seul : sa sortie et son rapport. Un profil choisi est gardé pour les audits suivants, comme --profile ; les sections toujours actives (pare-feu, services, ports…) tournent quoi qu'on coche.\n- Lancer l'audit : la commande exacte d'abord (sudo bob -d …, par votre propre sudo ou doas : un audit est à root), puis x et y. BOB se met en pause ; l'audit tourne sur le terminal comme en ligne de commande — Ctrl+C l'arrête — et Entrée revient à BOB, sur le rapport qu'il a écrit, dans l'aperçu de --manage-logs.\n- Dernier rapport : le plus récent que BOB voit, ouvert dans cet aperçu.\n- Ses correctifs : ceux que --fix --apply lance, à choisir (Entrée).\n\nRien ne part sans sa commande montrée et y."
+    },
+    "audit_sections": {
+      "title": "Les sections de l'audit",
+      "body": "Espace coche une section, Entrée prend les cases cochées : l'audit suivant ne lit que ces sections (--check). Toutes les cases cochées, c'est toutes. Les sections toujours actives (pare-feu, services, ports…) ne sont pas listées : elles tournent quoi qu'on coche, et un audit d'une partie de l'hôte n'est pas un point de la tendance du score."
+    },
+    "audit_fixes": {
+      "title": "Les correctifs du dernier rapport",
+      "body": "Les correctifs que BOB applique une fois demandés, tels que le dernier rapport les a trouvés. Espace en marque un, a les marque tous, u retire les marques ; x applique les marqués (sinon celui sous le curseur).\n\nAppliqués par bob --fix --apply --fix-only=CLÉ,… : un audit refait d'abord — ce que le rapport a trouvé peut avoir changé, le numéro d'une règle de pare-feu avec — puis les commandes des seuls constats choisis, chacune montrée et demandée une par une (y/n), écrite au journal des correctifs (--manage-logs). Une commande faite d'étapes jointes par && (« en N étapes ») tourne une étape après l'autre, chacune demandée et journalisée ; une étape non appliquée arrête les suivantes. -y n'est jamais donné ici. Un constat qui n'est plus trouvé est dit.\n\nLes lectures (depuis la 0.49.0) : des commandes qui ne changent rien (stat, getcap, smartctl…). x lance celle sous le curseur : ses étapes montrées, y, puis sur le terminal par votre propre sudo ou doas, arrêtées à la première qui échoue ; Entrée revient ici. Rien n'est journalisé.\n\nDessous : ce que BOB ne lance pas, et pourquoi — une commande qui peut couper l'accès à cet hôte (le pare-feu, un groupe retiré), une qui demande un shell (un opérateur autre que &&, une accolade, $, ~, un motif), un éditeur, ou aucune commande."
+    },
+    "key_table": {
+      "title": "Le tableau des touches",
+      "body": "Toutes les touches de tous les écrans, sous leur assistant : la même liste que le bandeau de chaque écran montre en bas, lue au même endroit, donc les deux ne peuvent pas se contredire. Une touche n'agit que sur les écrans où elle figure — t, ici, ouvre ce tableau ; ailleurs, elle peut faire autre chose.\n\nFlèches, PgUp/PgDn, g/G font défiler ; Échap revient au menu."
     }
   },
   "team_mail": {
@@ -5767,6 +5813,7 @@
       "error": "il n'a pas pu être remis à sendmail"
     },
     "footer": "Envoyé par BOB sur {host}. Courriels aux maîtres : {when} ; résumé quotidien à {at}. Pour le changer : sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Chaque courriel est écrit au journal d'équipe (bob --team-journal).",
+    "footer_no_summary": "Envoyé par BOB sur {host}. Courriels aux maîtres : {when}. Pour le changer : sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Chaque courriel est écrit au journal d'équipe (bob --team-journal).",
     "attempt": {
       "subject": "[BOB {host}] {account} : hors du périmètre déclaré — {action}",
       "body": "Sur {host}, {account} a demandé à BOB {action}, hors du périmètre que l'équipe déclare pour ce compte (attribut {attribute}).\nCe qu'il en est advenu : {outcome}.\n\nBOB n'empêche rien à un compte qui peut tout lancer en root : il demande, et écrit la réponse au journal d'équipe.",
@@ -6675,5 +6722,84 @@
     },
     "left_armed": "Quitté sans réponse : l'ancien texte revient à {deadline}.",
     "default_destination": "la destination tapée"
+  },
+  "audit_tui": {
+    "title": "Lancer un audit",
+    "row_profile": "Profil : {profile}",
+    "profile_saved": "aucun donné — celui gardé : {profile}",
+    "profile_detected": "aucun donné — le choix de BOB (desktop sur un hôte graphique, server sinon)",
+    "row_sections": "Sections : {sections}",
+    "sections_all": "toutes",
+    "sections_some": "{count} choisie(s) : {names}",
+    "row_exhaustive": "Exhaustif (--exhaustive) : {value}",
+    "row_lang": "Langue de l'audit (--french / --english) : {lang}",
+    "lang_en": "anglais",
+    "lang_fr": "français",
+    "yes": "oui",
+    "no": "non",
+    "row_run": "Lancer l'audit",
+    "row_report": "Dernier rapport : {name} ({folder}) — Entrée l'ouvre",
+    "row_no_report": "Aucun rapport encore : un audit lancé ici en écrit un.",
+    "row_no_fixes": "Ses correctifs : aucun avant un rapport.",
+    "row_fixes": "Ses correctifs : {auto} à appliquer, {reads} à lire, {other} non lancé(s) — Entrée pour choisir",
+    "row_fixes_unkept": "Ses correctifs : non gardés avec ce rapport (écrit avant la 0.49.0, ou son état n'a pas pu être écrit).",
+    "row_fixes_none": "Ses correctifs : aucun dans ce rapport.",
+    "how": "L'audit tourne sur le terminal, BOB en pause, par {tool} : comme en ligne de commande — son avancement, sa durée, Ctrl+C l'arrête. Entrée revient ensuite ici, sur le rapport qu'il a écrit.",
+    "how_root": "L'audit tourne sur le terminal, BOB en pause : comme en ligne de commande — son avancement, sa durée, Ctrl+C l'arrête. Entrée revient ensuite ici, sur le rapport qu'il a écrit.",
+    "no_privilege": "Ni sudo ni doas sur cet hôte : un audit demande root — lancez-le en root en ligne de commande (bob -d).",
+    "profile_none": "Aucun donné (celui gardé, ou le choix de BOB)",
+    "profile_prompt": "Le profil de l'audit :",
+    "profile_kept": "Un profil choisi ici est gardé pour les audits suivants, comme --profile.",
+    "sections_title": "Les sections de l'audit",
+    "sections_none": "Aucune section cochée : cochez-en une au moins, ou toutes.",
+    "sections_set": "Sections : {sections}.",
+    "command_title": "La commande, avant qu'elle parte",
+    "confirm": "Lancer {command} ?",
+    "what_runs": "BOB se met en pause ; {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un ; l'audit tourne alors comme en ligne de commande et écrit son rapport (-d). Entrée revient à BOB.",
+    "what_runs_root": "BOB se met en pause ; l'audit tourne comme en ligne de commande et écrit son rapport (-d). Entrée revient à BOB.",
+    "code": {
+      "0": "rien à signaler",
+      "1": "des avertissements",
+      "2": "des alertes",
+      "3": "une erreur technique",
+      "4": "cible manquée, ou quelque chose n'a pas pu être lu",
+      "other": "code {code}"
+    },
+    "no_report": "La commande a fini avec le code {code} ({meaning}) sans écrire de rapport que BOB voie.",
+    "ended": "L'audit a fini avec le code {code} ({meaning}) : {name}.",
+    "fixes_title": "Les correctifs de {name}",
+    "fixes_head": "{count} correctif(s) que --fix --apply lance, une fois demandé(s). Espace marque ; x applique les marqués (sinon celui sous le curseur) à partir d'un audit refait, chaque commande demandée à nouveau.",
+    "fixes_none": "Aucun que BOB lance.",
+    "fixes_other": "{count} que BOB ne lance pas :",
+    "fixes_manual": "pas de commande : à la main",
+    "fixes_no_key": "Ces correctifs ne portent pas de clé de constat : appliquez-les avec bob --fix --apply.",
+    "fix_what_runs": "Un audit refait d'abord, puis les commandes de ce(s) {count} constat(s) seulement, chacune demandée une par une (y/n) et écrite au journal des correctifs ; -y n'est jamais donné. BOB se met en pause ; {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un.",
+    "fix_what_runs_root": "Un audit refait d'abord, puis les commandes de ce(s) {count} constat(s) seulement, chacune demandée une par une (y/n) et écrite au journal des correctifs ; -y n'est jamais donné. BOB se met en pause pendant ce temps.",
+    "not_started": "La commande n'a pas pu partir : {reason}",
+    "back_to_bob": "— Code {code}. Entrée : retour à BOB —",
+    "fixes_steps": "(en {count} étapes, chacune demandée)",
+    "fixes_reads": "{count} lecture(s) — elles ne changent rien : x lance celle sous le curseur sur le terminal, par votre propre sudo ou doas, chaque étape montrée d'abord.",
+    "read_not_marked": "Une lecture ne se marque pas : x la lance seule.",
+    "read_what_runs": "BOB se met en pause ; les {count} étape(s) tournent sur le terminal l'une après l'autre, arrêtées à la première qui échoue ; elles ne changent rien et rien n'est journalisé. {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un. Entrée revient à BOB.",
+    "read_what_runs_root": "BOB se met en pause ; les {count} étape(s) tournent sur le terminal l'une après l'autre, arrêtées à la première qui échoue ; elles ne changent rien et rien n'est journalisé. Entrée revient à BOB.",
+    "reason": {
+      "access": "BOB ne la lance pas : elle peut couper l'accès à cet hôte — lancez-la vous-même, un retour prêt",
+      "interactive": "BOB ne la lance pas : elle ouvre un éditeur",
+      "quoting": "BOB ne la lance pas : ses guillemets ne se lisent pas",
+      "shell": "BOB ne la lance pas : il lui faut un shell (un opérateur autre que &&, une accolade)",
+      "expansion": "BOB ne la lance pas : un shell en développerait une partie ($, un accent grave, ~, *, ?, [ ] ou { } hors guillemets)"
+    },
+    "code_read": {
+      "ok": "La lecture s'est terminée avec le code 0.",
+      "failed": "La lecture s'est arrêtée avec le code {code}."
+    }
+  },
+  "key_table": {
+    "title": "Toutes les touches, écran par écran",
+    "intro": "Toutes les touches qu'annoncent les écrans de BOB, sous chaque assistant et chaque écran, comme leurs bandeaux les donnent. Une touche n'agit que sur les écrans où elle figure.",
+    "fields": "Non listées : une saisie en cours (Entrée valide, Échap revient, Tab complète un chemin) et une confirmation, qui dit comment y répondre : {confirm}",
+    "col_screen": "Écran",
+    "col_key": "Touche",
+    "col_action": "Action"
   }
 }

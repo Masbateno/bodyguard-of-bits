@@ -130,8 +130,8 @@ def declare(**members):
 
 
 def test_create_the_team_on_the_screen(monkeypatch):
-    scr = run(monkeypatch, ENTER, ENTER, "y", ESC, "q")
-    assert team.load().master == "alice"
+    scr = run(monkeypatch, ENTER, ENTER, "y", ENTER, ESC, "q")     # v0.49.0: Enter at the group's name keeps bob
+    assert team.load().master == "alice" and team.load().group == ""
     assert any("No team declared" in f for f in scr.frames)
 
 
@@ -228,7 +228,7 @@ def test_marked_members_are_removed_together(monkeypatch):
     declare(m1=["audit"], m2=["audit"], m3=["audit"])
     scr = run(monkeypatch, ENTER, " ", DOWN, DOWN, " ", "d", "y", ESC, "q")
     assert sorted(team.load().members) == ["m2"]
-    assert any(" ✓ 1  m1" in f for f in scr.frames)
+    assert any(" ✔ 1  m1" in f for f in scr.frames)
 
 
 def test_a_marks_all_and_u_unmarks(monkeypatch):
@@ -255,7 +255,7 @@ def test_the_all_row_ticks_every_attribute_then_none(monkeypatch):
     declare(m1=["audit"])
     scr = run(monkeypatch, ENTER, ENTER, " ", ENTER, ESC, ESC, "q")
     assert team.load().members["m1"] == list(team.ATTRIBUTES)
-    assert any("[x] all attributes" in f for f in scr.frames)
+    assert any("[✔] all attributes" in f for f in scr.frames)
     run(monkeypatch, ENTER, ENTER, " ", ENTER, ESC, ESC, "q")
     assert team.load().members["m1"] == []
 
@@ -267,4 +267,49 @@ def test_what_is_recorded_has_an_all_row_too(monkeypatch):
     assert J.load_settings().off == set(J.CATEGORIES)
     scr = run(monkeypatch, "2", " ", ENTER, ESC, "q")        # and back on
     assert J.load_settings().off == set()
-    assert any("[x] all categories" in f for f in scr.frames)
+    assert any("[✔] all categories" in f for f in scr.frames)
+
+
+# --- v0.49.0 (B-074, asked by the user, 5 December 2026) — wherever Space
+# marks a row, ✔ is shown and the row takes its colour ------------------------
+
+
+def drawn(monkeypatch):
+    """Every body handed to the screens' drawing, (text, kind) per row."""
+    from bob.tui import fixlog
+    seen: "list[list[tuple[str, str]]]" = []
+    real = fixlog._draw
+
+    def draw(stdscr, curses, t, title, body, *rest, **kw):
+        seen.append(list(body))
+        return real(stdscr, curses, t, title, body, *rest, **kw)
+    monkeypatch.setattr(fixlog, "_draw", draw)
+    return seen
+
+
+def test_a_marked_member_shows_the_tick_in_the_marks_colour(monkeypatch):
+    monkeypatch.setattr(team, "_account_exists", lambda n: True)
+    declare(m1=["audit"], m2=["audit"])
+    seen = drawn(monkeypatch)
+    run(monkeypatch, ENTER, " ", ESC, "q")
+    rows = [row for body in seen for row in body if "m1" in row[0] or "m2" in row[0]]
+    marked = [kind for text, kind in rows if text.startswith(" ✔ 1  ")]
+    plain = [kind for text, kind in rows if text.startswith("   2  ")]
+    assert marked and set(marked) == {"marked"} and plain and set(plain) == {"body"}
+
+
+def test_a_ticked_box_shows_the_tick_in_green(monkeypatch):
+    monkeypatch.setattr(team, "_account_exists", lambda n: True)
+    declare(m1=["audit"])
+    seen = drawn(monkeypatch)
+    run(monkeypatch, ENTER, ENTER, ESC, ESC, "q")             # m1's attributes: audit ticked
+    boxes = [row for body in seen for row in body if row[0].startswith("  [")]
+    assert ("  [✔] audit", "on") in [(text[:11], kind) for text, kind in boxes]
+    assert {kind for text, kind in boxes if text.startswith("  [ ]")} == {"body"}
+    assert any(text.startswith("  [ ] all attributes") for text, _kind in boxes)
+
+
+def test_the_all_box_ticked_is_green_too(monkeypatch):
+    seen = drawn(monkeypatch)
+    run(monkeypatch, "2", ESC, "q")                           # every category recorded: all ticked
+    assert ("  [✔] all categories", "on") in [(text, kind) for body in seen for text, kind in body]

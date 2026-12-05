@@ -329,9 +329,9 @@ def test_a_folder_not_roots_is_left(reports, monkeypatch):
     assert S.regroup(os.getegid(), 1500) == (0, []) and changed == []
 
 
-# --- --manage-team: the fifth choice ----------------------------------------------------------------------
+# --- --manage-team: c on the team's screen (the fifth choice until 0.49.0, B-072) ------------------------
 
-def test_the_fifth_choice_names_the_group_through_the_command(host, monkeypatch):
+def test_c_on_the_team_screen_names_the_group_through_the_command(host, monkeypatch):
     import sys
     from tests.test_v0450_masters_screen import ENTER, ESC, _Curses, _Screen, keys
     from bob.tui import team as screen
@@ -340,13 +340,15 @@ def test_the_fifth_choice_names_the_group_through_the_command(host, monkeypatch)
     monkeypatch.setattr("bob.manage_logs._init_colors_ml", lambda: False)
     host({"bob": (900, []), "bobteam": (1500, [])}, {"bob": 900})
     _declare()
-    scr = _Screen(keys("5", "bobteam", ENTER, ESC, "q"))
+    scr = _Screen(keys("1", "c", "bobteam", ENTER, ESC, ESC, "q"))
     assert screen.run(scr, None, i18n.t) == 0
-    assert "5  ⚑ " + i18n.t("team_tui.home_group", group="bob") in scr.frames[0]
+    assert "5  " not in scr.frames[0]                                  # four choices on the landing screen
+    assert "⚑ " + i18n.t("team_tui.team_group_row", group="bob") in scr.frames[1]
+    assert "c " + i18n.t("tui.keys.rename_group") in scr.frames[1]
     assert team.load().group == "bobteam"
-    assert i18n.t("team_tui.home_group", group="bobteam") in scr.frames[-1]
+    assert "⚑ " + i18n.t("team_tui.team_group_row", group="bobteam") in scr.frames[-2]
     # v0.46.0 — what it did, on a page of its own: the status line cut it at the edge (real Mint).
-    result = scr.frames[-2]
+    result = scr.frames[-3]
     assert i18n.t("team_tui.group_title") in result and "✔ The team's group is now bobteam (was bob)." in result
     assert "    sudo usermod -aG bobteam alice" in result
 
@@ -360,9 +362,60 @@ def test_a_refusal_shows_whole_with_its_command(host, monkeypatch):
     monkeypatch.setattr("bob.manage_logs._init_colors_ml", lambda: False)
     host({"bob": (900, [])}, {"bob": 900})
     _declare()
-    scr = _Screen(keys("5", "nope", ENTER, ESC, "q"))
+    scr = _Screen(keys("1", "c", "nope", ENTER, ESC, ESC, "q"))
     assert screen.run(scr, None, i18n.t) == 0
-    result = scr.frames[-2]
+    result = scr.frames[-3]
     assert "✖ The group nope does not exist" in result and "To create it:" in result and "\n      sudo groupadd nope" in result
     assert result.count("groupadd") == 1
     assert team.load().group == ""
+
+
+# --- v0.49.0 (B-072, asked by the user, 5 December 2026) — the group's name at the team's creation ---------
+
+def _creation(host, monkeypatch, *items):
+    import sys
+    from tests.test_v0450_masters_screen import _Curses, _Screen, keys
+    from bob.tui import team as screen
+    monkeypatch.setitem(sys.modules, "curses", _Curses)
+    monkeypatch.setattr(screen._keys, "complete_escape", lambda s, c, ch: ch)
+    monkeypatch.setattr("bob.manage_logs._init_colors_ml", lambda: False)
+    monkeypatch.setattr(team, "_actor", lambda: "alice")
+    scr = _Screen(keys(*items))
+    assert screen.run(scr, None, i18n.t) == 0
+    return scr
+
+
+def test_the_creation_asks_the_group_s_name_and_gives_it(host, monkeypatch):
+    from tests.test_v0450_masters_screen import ENTER, ESC
+    host({"bob": (900, []), "bobteam": (1500, [])}, {"bob": 900})
+    scr = _creation(host, monkeypatch, "1", ENTER, "y", "bobteam", ENTER, ESC, ESC, "q")
+    assert any(i18n.t("team_tui.init_group_prompt", group="bob") in f for f in scr.frames)
+    decl = team.load()
+    assert decl.master == "alice" and decl.group == "bobteam"
+    assert "✔ The team's group is now bobteam (was bob)." in scr.frames[-3]
+
+
+def test_esc_at_the_group_s_name_creates_nothing(host, monkeypatch):
+    from tests.test_v0450_masters_screen import ENTER, ESC
+    host({"bob": (900, [])}, {"bob": 900})
+    scr = _creation(host, monkeypatch, "1", ENTER, "y", ESC, ESC, "q")
+    assert team.load() is None
+    assert i18n.t("team_wizard.cancelled") in scr.frames[-2]
+
+
+def test_a_group_s_name_that_does_not_exist_creates_the_team_and_says_how_to_make_it(host, monkeypatch):
+    from tests.test_v0450_masters_screen import ENTER, ESC
+    host({"bob": (900, [])}, {"bob": 900})
+    scr = _creation(host, monkeypatch, "1", ENTER, "y", "nope", ENTER, ESC, ESC, "q")
+    decl = team.load()
+    assert decl.master == "alice" and decl.group == ""                 # the team stands, under bob
+    result = scr.frames[-3]
+    assert "✖ The group nope does not exist" in result and "\n      sudo groupadd nope" in result
+
+
+def test_c_does_not_take_r_from_the_root_relaunch():
+    from tests.test_v0450_masters_screen import _Curses
+    from bob.tui import _keys
+    from bob.tui import team as screen
+    assert _keys.conflicts(screen._TEAM_KEYS + (_keys.ROOT,)) == []
+    assert _keys.resolve(_Curses, ord("c"), screen._TEAM_KEYS) == _keys.RENAME_GROUP

@@ -280,7 +280,7 @@ sudo bob --output-dir /var/reports --format json
 **Cron scheduling:**
 ```
 sudo bob --install-cron           # interactive wizard
-sudo bob --bob-tui                # every wizard in one menu (F2-F6, Ctrl+G, Esc)
+sudo bob --bob-tui                # every wizard in one menu (F2-F7, Ctrl+G, Esc)
 sudo bob --manage-config          # SSH, Bash, APT, Samba config files: edit, checked first, copies
 sudo bob --manage-cron            # manage installed jobs
 ```

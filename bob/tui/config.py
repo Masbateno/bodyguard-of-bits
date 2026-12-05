@@ -17,11 +17,12 @@ from bob.tui import _keys
 
 _HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.COPIES, _keys.ROLLBACK_DELAY, _keys.HELP) \
     + _keys.LANDING_EXIT
-_TOOL_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.NEW, _keys.DELETE,
+_TOOL_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.labelled(_keys.NEW, "file"),
+                                 _keys.labelled(_keys.DELETE, "file"),
                                  _keys.HELP) + _keys.NESTED_EXIT
 #: ssh and samba: p moves the main file (the audit follows).
-_TOOL_PATH_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.PATH, _keys.NEW,
-                                      _keys.DELETE, _keys.HELP) + _keys.NESTED_EXIT
+_TOOL_PATH_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.PATH,
+                                      _keys.labelled(_keys.NEW, "file"), _keys.labelled(_keys.DELETE, "file"), _keys.HELP) + _keys.NESTED_EXIT
 _FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.COPIES, _keys.HELP) + _keys.NESTED_EXIT
 #: v0.48.0 (B-070) — an sshd or ssh file read: i, the panel of a line.
 _SSH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.KNOWLEDGE, _keys.HELP) \

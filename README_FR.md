@@ -282,7 +282,7 @@ sudo bob --output-dir /var/reports --format json
 **Planification cron :**
 ```
 sudo bob --install-cron           # assistant interactif
-sudo bob --bob-tui                # tous les assistants dans un menu (F2-F6, Ctrl+G, Échap)
+sudo bob --bob-tui                # tous les assistants dans un menu (F2-F7, Ctrl+G, Échap)
 sudo bob --manage-config          # fichiers de SSH, Bash, APT, Samba : modifier, vérifié avant, copies
 sudo bob --manage-cron            # gérer les jobs installés
 ```

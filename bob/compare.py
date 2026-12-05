@@ -777,7 +777,7 @@ def state_path(report: Path) -> Path:
 
 
 def save_report_state(report: Path, baseline: AuditBaseline, history_line: dict,
-                      breakdown: "dict | None" = None) -> None:
+                      breakdown: "dict | None" = None, fixes: "list[dict] | None" = None) -> None:
     """Write *report*'s state beside it, as the report itself is written (0600,
     handed to the invoking user, the directory checked). Best effort: the audit
     is not lost for a state that could not be written. Since 0.40.0 it also
@@ -787,6 +787,9 @@ def save_report_state(report: Path, baseline: AuditBaseline, history_line: dict,
     data["history"] = history_line
     if breakdown is not None:
         data["breakdown"] = breakdown
+    # v0.49.0 (B-063) — its fixes (bob.fixes.fix_state), for --bob-tui's audit screen.
+    if fixes is not None:
+        data["fixes"] = fixes
     # v0.45.0 (B-055 step 3, option A chosen by the user, 28 November 2026) —
     # in the team's folder, like the report: 0640, the group bob kept (setgid
     # gives it); handed to the caller's own group, the team could not read it.
@@ -799,6 +802,24 @@ def save_report_state(report: Path, baseline: AuditBaseline, history_line: dict,
             chown_to_sudo_user(dest)
     except OSError as exc:
         logger.debug("save_report_state: could not write %s: %s", dest, exc)
+
+
+def load_report_fixes(report: Path) -> "list[dict] | None":
+    """v0.49.0 (B-063) — *report*'s fixes as its state keeps them; None when
+    the state holds none (written before 0.49.0, or not written at all)."""
+    try:
+        raw = json.loads(read_text_capped(state_path(report)))
+    except (OSError, ValueError):
+        return None
+    fixes = raw.get("fixes") if isinstance(raw, dict) else None
+    if not isinstance(fixes, list):
+        return None
+    keep = []
+    for entry in fixes:
+        if (isinstance(entry, dict) and entry.get("kind") in ("auto", "steps", "read", "diag", "manual")
+                and all(isinstance(entry.get(k), str) for k in ("key", "message", "cmd"))):
+            keep.append({k: entry[k] for k in ("key", "message", "cmd", "kind")})
+    return keep
 
 
 def load_report_state(report: Path) -> "tuple[AuditBaseline | None, dict | None]":

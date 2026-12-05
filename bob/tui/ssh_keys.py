@@ -19,11 +19,12 @@ from bob.tui import _keys
 #: v0.48.0 (B-070) — 5, the knowledge base of the directives.
 _MENU_ITEMS = ("files", "keys", "allowed", "host", "knowledge")
 _MENU_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(_MENU_ITEMS)), _keys.HELP) + _keys.NESTED_EXIT
-_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.HELP) + _keys.NESTED_EXIT
+_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "key"), _keys.HELP) + _keys.NESTED_EXIT
 _HOST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 _HOST_SHEET_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
-_ALLOWED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.DELETE, _keys.HELP) + _keys.NESTED_EXIT
-_ALLOWED_SHEET_KEYS = _keys.NAVIGATION + (_keys.DELETE, _keys.HELP) + _keys.NESTED_EXIT
+_ALLOWED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "allowed"), _keys.labelled(_keys.DELETE, "allowed"),
+                                    _keys.HELP) + _keys.NESTED_EXIT
+_ALLOWED_SHEET_KEYS = _keys.NAVIGATION + (_keys.labelled(_keys.DELETE, "allowed"), _keys.HELP) + _keys.NESTED_EXIT
 _SHEET_KEYS = _keys.NAVIGATION + (_keys.KEY_COMMENT, _keys.PASSPHRASE, _keys.AGENT, _keys.RETIRE, _keys.HELP) \
     + _keys.NESTED_EXIT
 _KIND_NAME = {"ed25519": "Ed25519", "ed25519-sk": "Ed25519-SK", "ecdsa": "ECDSA", "ecdsa-sk": "ECDSA-SK",

@@ -181,6 +181,9 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     # v0.46.0 (B-060) — and x, which runs the team group's commands, likewise.
     from bob.tui import team as team_screen
     monkeypatch.setattr(team_screen, "OFFER_RUN", False)
+    # v0.49.0 (B-063) — and the audit screen's sudo or doas, likewise.
+    from bob.tui import audit as audit_screen
+    monkeypatch.setattr(audit_screen, "OFFER_RUN", False)
     # The same for what is recorded (bob/journals.py): the host's settings
     # would switch journals off under the suite.
     from bob import journals

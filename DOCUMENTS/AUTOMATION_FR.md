@@ -695,7 +695,7 @@ d'une ligne `team-group:` :
 
 ```bash
 sudo groupadd bobteam                   # ou x sur la page du refus (0.46.0)
-sudo bob --team group bobteam           # ou --manage-team, cinquième choix
+sudo bob --team group bobteam           # ou --manage-team : c sur l'écran de l'équipe
 ```
 
 À l'écran, ce que le changement a fait — ou pourquoi il a été refusé, avec la
@@ -877,8 +877,9 @@ depuis la v0.44.0), `--manage-team`, `--explain`.
 | `PgUp` / `PgDn` | Page |
 | `g` / `G` | Aller au début / à la fin |
 | `Entrée` | Choisir (sur la liste de `--manage-cron` : modifier la tâche, annoncé « modifier », v0.44.0) |
-| `F2` / `F3` / `F4` / `F5` | Ouvrir `--manage-logs` / `--manage-cron` / `--manage-team` / `--explain`, depuis la première page d'un assistant seulement (v0.44.0) |
-| `Ctrl+G` | `bob --bob-tui`, le menu de ces quatre (v0.44.0) |
+| `F2` … `F7` | Ouvrent `--manage-team` / `--manage-cron` / `--manage-logs` / `--manage-config` / `--explain` / l'audit lancé depuis BOB, depuis la première page d'un assistant seulement (v0.44.0 ; cet ordre depuis la v0.45.0, F7 depuis la v0.49.0) |
+| `Ctrl+G` | `bob --bob-tui`, le menu de ces six (v0.44.0) |
+| `t` | Sur ce menu : toutes les touches de tous les écrans, en un tableau (v0.49.0) |
 
 **Les champs de saisie.** Quand un écran demande de taper quelque chose — un
 nom de tâche, une adresse e-mail, une heure — l'invite occupe la ligne réservée

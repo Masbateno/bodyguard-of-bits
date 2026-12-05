@@ -195,6 +195,19 @@ screen's banner, none of whose keys did what it said meanwhile. *Guarded:*
 black-box, screen by screen — the banner drawn is the banner of the screen's
 actions, and every key outside them leaves the screen unchanged.
 
+**A key's label names what it acts on** (v0.49.0, B-075, asked by the user, 5
+December 2026). "a add" in the journal of `--fix --apply` said too little: it
+reads "a add note". Every label was reviewed in a table, measured at 80 columns
+in both languages, accepted by the user before any change; four banners took a
+line more (the notes and the preview in French, the copies and the notepads in
+English). `n` and `d`, which serve on many screens, are labelled screen by
+screen (`_keys.labelled(DELETE, "job")`: the key, its glyph and its action
+unchanged, its label `tui.keys.delete_job`) — `n new job`, `d remove member`,
+`d forget folder` on `--manage-logs`'s folders, where "delete" said the
+opposite of what the key does (the folder is forgotten, its files kept).
+*Guarded:* no screen announces a bare `n` or `d`; every label a screen
+announces exists in both languages.
+
 **A list of numbers is read one way** (v0.39.0, decided with the user, 19
 November 2026; `bob/selection.py`). Wherever BOB asks for entries by number —
 notes, reports, cron jobs, addresses — it reads `all`, a number, a range `a-b`,
@@ -249,10 +262,20 @@ the same screen, its boxes read back.
 **A list marks the way every list marks** (the report list of
 `--manage-logs`, v0.32.0; `--manage-team`, v0.43.0). Entries are numbered;
 Space marks one, `a` marks all; once something is marked, `u` unmarks and the
-banner says so; a ✓ before the number shows a mark. `d` acts on the marked
-entries — with none marked, it asks which, read as every selection is read
-(`2`, `1,3`, `2-4`, `all`) — and confirms naming them. Enter on a list of
-choices takes the marked ones, else the one under the cursor.
+banner says so; a ✔ before the number, in addition to the colour, shows a
+mark. `d` acts on the marked entries — with none marked, it asks which, read as
+every selection is read (`2`, `1,3`, `2-4`, `all`) — and confirms naming them.
+Enter on a list of choices takes the marked ones, else the one under the cursor.
+
+**Wherever Space marks a row, ✔ is shown, never the colour alone** (v0.49.0,
+asked by the user, 5 December 2026). A marked row of a list: ` ✔` before its
+number, the row in the marks' red (`marked_attr`). A ticked box: `[✔]`, the row
+in the green of what turns on. Without colour the mark is underlined, the box
+bold — the ✔ is there either way. Found while doing this: four ways lived side
+by side (`[x]`, `✓` without colour, `✓` coloured, `✔`). The notepad rights
+screen is not one of them: Space there cycles three rights written in words.
+*Guarded:* no `✓` left in BOB; each screen that marks hands its row the
+marked or ticked kind.
 
 **Coming back, the selection stays on the entry just left** (v0.43.0, asked
 by the user, 23 November 2026). Esc from a screen opened from a list returns to
@@ -263,30 +286,34 @@ and team list, `--manage-logs`'s landing screen and folder list did not
 (fixed); the report list, the journals, `--explain`'s pickers and
 `--manage-cron`'s lists did. *Guarded:* each of the four fixed.
 
-**F2 to F6 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
+**F2 to F7 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
 the user, 23 November 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
-`--manage-logs`, F5 `--manage-config`, F6 `--explain` — the menu's order, the
+`--manage-logs`, F5 `--manage-config`, F6 `--explain`, F7 the audit run from
+BOB (0.49.0, F2 to F6 unmoved) — the menu's order, the
 keys following it (0.45.0, decided by the user, 29 November 2026; in 0.44.0 F2
 was `--manage-logs` and F4 `--manage-team`), from the landing screen of any of them —
 **and from there only** (the user, 27 November 2026, the same day: not from
 the screens below a landing one, nor from a field being typed). Switching
-replaces the wizard. The keys are announced on the landing screens ("F2-F6 ^G
+replaces the wizard. The keys are announced on the landing screens ("F2-F7 ^G
 screens", carried by `LANDING_EXIT` alone in `bob/tui/_keys.py`) and act only
 where they are announced. A
 wizard the session cannot open (`--manage-logs` and `--manage-cron` need root,
 as their own commands do; the reports before a first audit) is said on a
 screen of its own, and Esc returns to the wizard the key was pressed in.
 Measured by the user: the five keys reach curses in a local terminal, over
-`ssh -t`, in tmux, and in tmux over ssh. *Guarded:* the keys, the
+`ssh -t`, in tmux, and in tmux over ssh; F7 measured in tmux (0.49.0). *Guarded:* the keys, the
 announcement on landing screens only, the switcher (`bob/tui/switch.py`), the
 menu key by key, the screens below a landing one and both text fields, where
 they do nothing.
 
 **`bob --bob-tui`, the menu of every wizard; Esc on a landing screen opens it**
 (v0.44.0, asked by the user, 27 November 2026 — an exception to "Esc goes
-back one step", decided knowingly and written here). The menu lists the four
-wizards with their keys: the arrows and Enter, a digit, or F2-F6 open one; the
-wizard just left is marked and selected. Some prefer the function keys, others
+back one step", decided knowingly and written here). The menu lists the six
+wizards with their keys: the arrows and Enter, a digit, or F2-F7 open one; the
+wizard just left is marked and selected. `t` there (v0.49.0, asked by the user,
+5 December 2026) shows every key of every screen, under its wizard — read from
+the very tuples the banners are drawn from, so the table and a banner cannot
+disagree (*guarded:* a screen's keys left out of it fail a sweep). Some prefer the function keys, others
 the arrows, Enter and Esc alone: with this menu, both move freely between every
 wizard. Ctrl+G opens it from anywhere; **Esc on any wizard's landing screen
 opens it too, however the wizard was opened** (directly by its command, or from
@@ -326,6 +353,19 @@ account out; they run through the person's own sudo or doas, never a right BOB
 gives; the group is read again after, and each command written to the team
 journal by root. Creating an account (`useradd`) stays said: its password is not
 decided (B-064).
+
+**The audit screen runs what it shows** (v0.49.0, B-060, decided by the user, 5
+December 2026). On the fixes of the last report (F7), a read — a command that
+changes nothing (`stat`, `getcap`, `smartctl`…) — runs with `x`: its steps
+shown, `y`, then on the terminal through the person's own sudo or doas,
+stopping at the first that fails, nothing journaled. A change made of steps
+joined by `&&` runs through `--fix --apply --fix-only`, one step after the
+other, each asked and journaled, never under `-y`. A command is always a list
+of arguments, never given to a shell (`fixes.plan`): one that needs a shell
+(another operator, a brace, `$`, `~`, a pattern), an editor, or one that can
+cut the access to the host (the firewall, a group withdrawn) is not run, and
+why is said beside it. *Guarded:* each reason, the order of the steps, the
+stop at the first failure, the sudo or doas, nothing under `-y`.
 
 **The team's notepads: BOB sets their ACLs itself** (v0.45.0, B-052, decided by
 the user, 27 November 2026 — **an exception to "accounts and sudoers said, never

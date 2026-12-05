@@ -120,7 +120,7 @@ def test_without_cron_d_nor_crontab_a_new_job_is_refused_and_said(cron_host, mon
 
 def test_the_list_announces_n():
     from bob.tui import cron
-    assert _keys.NEW in cron._MANAGE_KEYS
+    assert _keys.NEW in map(_keys.base, cron._MANAGE_KEYS)
     assert "n new" in " ".join(_keys.footer_lines(_t, cron._MANAGE_KEYS, width=200))
 
 

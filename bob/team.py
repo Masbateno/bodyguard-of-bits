@@ -66,6 +66,8 @@ MAX_MASTERS = 3
 #: first of the day and a daily summary (the default), the summary only, never.
 MAIL_WHEN = ("each", "first", "summary", "off")
 MAIL_WHEN_DEFAULT = "first"
+#: v0.49.0 (B-073) — the choices that send a daily summary: only they have a time.
+MAIL_WHEN_SUMMARY = ("first", "summary")
 MAIL_AT_DEFAULT = "23:59"
 #: Words of the declaration that are not accounts.
 _RESERVED = ("master", "mail-when", "mail-at", "team-group")
@@ -197,6 +199,11 @@ def masters(decl: Declaration) -> "list[str]":
 
 def mail_when(decl: Declaration) -> str:
     return decl.mail_when or MAIL_WHEN_DEFAULT
+
+
+def has_summary(decl: Declaration) -> bool:
+    """v0.49.0 (B-073) — whether the sending choice includes a daily summary."""
+    return mail_when(decl) in MAIL_WHEN_SUMMARY
 
 
 def mail_at(decl: Declaration) -> str:
@@ -879,7 +886,10 @@ def show(t) -> "list[str]":
         mine = perimeter(decl, account)
         lines.append(t("team.you", account=account,
                        attributes=", ".join(mine) if mine else t("team.no_attributes")))
-    lines += ["", t("team.mail_line", when=t(f"team.mail_when.{mail_when(decl)}"), at=mail_at(decl))]
+    # v0.49.0 (B-073) — a time only for a choice that sends a summary.
+    when = t(f"team.mail_when.{mail_when(decl)}")
+    lines += ["", t("team.mail_line", when=when, at=mail_at(decl)) if has_summary(decl)
+              else t("team.mail_line_no_summary", when=when)]
     lines += ["", t("team.limits")]
     return lines
 

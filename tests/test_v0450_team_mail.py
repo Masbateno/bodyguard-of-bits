@@ -772,3 +772,31 @@ def test_what_the_summary_prints_names_the_master_never_the_address(as_, mailed,
     lines = team_mail.summary(t, _paris(f"{DAY}T23:59:10+01:00"), _boots_fn=lambda: [], _booted_fn=lambda: None)
     assert mailed and all("@" not in line for line in lines)
     assert any("mail handed to sendmail for alice" in line for line in lines)
+
+
+# --- v0.49.0 (B-073) — the team's text view gives a time only with a summary --
+
+
+@pytest.mark.parametrize("when, line", [
+    ("each", "Mails to the masters: each action outside a perimeter."),
+    ("off", "Mails to the masters: none."),
+    ("first", "Mails to the masters: the first of the day, and a daily summary; daily summary at 07:30."),
+    ("summary", "Mails to the masters: a daily summary only; daily summary at 07:30."),
+])
+def test_the_text_view_gives_the_summary_time_only_with_a_summary(as_, when, line):
+    declare(when=when, at="07:30")
+    as_("alice")
+    shown = team.show(t)
+    assert line in shown
+
+
+@pytest.mark.parametrize("when, said", [
+    ("each", "Mails to the masters: each action outside a perimeter. To change it"),
+    ("first", "Mails to the masters: the first of the day, and a daily summary; daily summary at 07:30. To change it"),
+])
+def test_a_mail_s_footer_gives_the_summary_time_only_with_a_summary(as_, mailed, when, said):
+    declare(mail={"alice": "alice@example.com"}, when=when, at="07:30", dave=["audit"])
+    _outside(as_)
+    body = mailed[0][2]
+    assert said in body
+    assert ("daily summary at" in body) is (when == "first")

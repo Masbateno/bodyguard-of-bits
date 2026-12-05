@@ -8,7 +8,8 @@ with shortcut keys". Decided with the user (27 November 2026):
   wizards, in the user's order — F2 ``--manage-team``, F3 ``--manage-cron``,
   F4 ``--manage-logs``, F5 ``--manage-config``, F6 ``--explain``. Measured by the
   user: all five reach curses in a local terminal, over ``ssh -t``, in tmux,
-  and in tmux over ssh.
+  and in tmux over ssh. v0.49.0 (B-063): F7, an audit run from BOB
+  (bob/tui/audit.py); F7 measured in tmux.
 - Switching *replaces* the current wizard: Esc then climbs back to the new
   wizard's landing screen, as it always does; to go back, switch again.
 - (27 November 2026) ``bob --bob-tui`` is the menu of every wizard: arrows and
@@ -42,13 +43,16 @@ from bob.tui import _keys
 #: the team, the scheduled audits, the reports, the configuration files, the
 #: findings explained — F2 to F6 following it (decided by the user: in 0.44.0
 #: F2 was the reports, F4 the team).
-TARGETS = ("team", "cron", "logs", "config", "explain")
-_FKEY = {"team": "F2", "cron": "F3", "logs": "F4", "config": "F5", "explain": "F6"}
+#: v0.49.0 (B-063, decided with the user, 30 November 2026) — a sixth: an
+#: audit run, read and its fixes applied, on F7 (F2 to F6 do not move).
+TARGETS = ("team", "cron", "logs", "config", "explain", "audit")
+_FKEY = {"team": "F2", "cron": "F3", "logs": "F4", "config": "F5", "explain": "F6", "audit": "F7"}
 _COMMAND = {"logs": "bob --manage-logs", "cron": "bob --manage-cron",
-            "team": "bob --manage-team", "explain": "bob --explain", "config": "bob --manage-config"}
+            "team": "bob --manage-team", "explain": "bob --explain", "config": "bob --manage-config",
+            "audit": "bob --bob-tui=audit"}
 #: As their own commands: these two pass the audit's root gate (bob/__main__.py).
 NEEDS_ROOT = frozenset({"logs", "cron"})
-_HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)),
+_HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)), _keys.KEY_TABLE,
                                  _keys.HELP, _keys.SCREENS, _keys.LANG, _keys.QUIT)
 _SAID_KEYS = (_keys.HELP, _keys.BACK)
 #: v0.45.0 (B-058) — the same screen, when the menu can be relaunched as root.
@@ -252,6 +256,9 @@ def _launch(target: str, stdscr, user_config, config, t) -> int:
     if target == "config":
         from bob.tui import config as config_tui
         return config_tui.run(stdscr, config, t)
+    if target == "audit":
+        from bob.tui import audit as audit_tui
+        return audit_tui.run(stdscr, config, t)
     from bob import explain
     explain._explain_wizard(stdscr, explain._host_texts(t))
     return 0
@@ -378,6 +385,10 @@ def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
             return None
         if act == _keys.LANG:
             _keys.toggle_language(config)
+        elif act == _keys.KEY_TABLE:
+            # v0.49.0 (asked by the user, 5 December 2026) — every key, screen by screen.
+            from bob.tui import key_table
+            key_table.show(stdscr, curses, t, has_color)
         elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
             cursor = _fl._move(curses, act, ch, cursor, list(range(len(TARGETS))), len(TARGETS))
         elif act == _keys.SELECT:

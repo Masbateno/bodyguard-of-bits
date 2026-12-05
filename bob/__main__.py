@@ -1171,8 +1171,9 @@ def _run(argv=None) -> int:
                 from bob.compare import save_report_state
                 from bob.history import history_entry
                 # v0.40.0 (B-032) — and the computation --breakdown prints.
+                from bob.fixes import fix_state
                 save_report_state(report.path, curr_baseline, history_entry(**_history_args),
-                                  breakdown_state(engine))
+                                  breakdown_state(engine), fix_state(engine.findings, config))
                 # v0.43.0 (B-050) — the reports' ceiling, when one is set.
                 from bob.manage_logs import apply_ceiling_after_report
                 apply_ceiling_after_report(report.path, user_config, t)

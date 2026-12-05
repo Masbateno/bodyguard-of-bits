@@ -395,9 +395,9 @@ def test_nothing_to_close_nothing_offered(terminal, groups):
 def test_the_group_s_page_creates_the_group_it_was_refused_for(terminal, groups):
     groups({})
     _declare()
-    scr = _team_screen("5", "newteam", ENTER, "x", "x", "y", ESC, "q")
+    scr = _team_screen("1", "c", "newteam", ENTER, "x", "x", "y", ESC, ESC, "q")
     assert terminal["ran"] == [["sudo", "groupadd", "newteam"]]
-    result = scr.frames[-2]
+    result = scr.frames[-3]
     assert t("team_tui.run_created", group="newteam") in result
     assert team.load().group == ""                      # the change itself is not redone unasked
 

@@ -722,60 +722,81 @@
       "page": "page",
       "edge": "top/bottom",
       "select": "select",
-      "edit": "edit",
+      "edit": "edit job",
       "back": "back",
       "quit": "quit",
-      "toggle": "toggle",
+      "toggle": "mark",
       "all": "all",
       "unmark": "unmark all",
       "delete": "delete",
-      "change": "dir",
+      "change": "reports folder",
       "summary": "summary",
       "full": "full view",
       "submit": "submit",
       "confirm": "confirm",
       "new": "new",
       "create": "create",
-      "peer": "older/newer",
+      "peer": "older/newer report",
       "notes": "notes",
       "annotate": "annotate",
       "compare": "compare",
       "history": "history",
       "numbers": "line no.",
-      "note_add": "add",
-      "note_edit": "edit",
-      "note_withdraw": "withdraw",
-      "note_purge": "purge",
-      "note_journal": "journal",
+      "note_add": "add note",
+      "note_edit": "edit note",
+      "note_withdraw": "withdraw note",
+      "note_purge": "purge note",
+      "note_journal": "notes journal",
       "complete": "complete",
       "pick": "by number",
       "removed": "lines cut",
-      "breakdown": "computation",
-      "expand": "all",
-      "ceiling": "threshold",
+      "breakdown": "score math",
+      "expand": "all blocks",
+      "ceiling": "size limit",
       "screens": "screens",
       "home": "BOB menu",
       "root": "relaunch with root",
-      "notepad_edit": "edit",
+      "notepad_edit": "edit notepad",
       "perms": "permissions",
       "help": "help",
-      "handover": "hand over",
+      "handover": "hand over role",
       "test_mail": "test mail",
-      "config_edit": "edit",
+      "config_edit": "edit file",
       "copies": "copies",
-      "restore": "restore",
-      "path": "path",
+      "restore": "restore copy",
+      "path": "tool's path",
       "run": "run",
-      "key_comment": "comment",
+      "key_comment": "key comment",
       "passphrase": "passphrase",
-      "agent": "agent",
-      "retire": "retire",
-      "knowledge": "directive",
-      "assist": "assisted",
-      "field_remove": "take out",
-      "form_write": "write",
+      "agent": "ssh-agent",
+      "retire": "retire key",
+      "knowledge": "directive sheet",
+      "assist": "assisted edit",
+      "field_remove": "take line out",
+      "form_write": "what is written",
       "rollback_now": "former text now",
-      "rollback_delay": "rollback delay"
+      "rollback_delay": "rollback delay",
+      "rename_group": "rename group",
+      "delete_folder": "forget folder",
+      "delete_report": "delete report",
+      "delete_marked": "delete marked",
+      "new_file": "add file",
+      "delete_file": "remove file",
+      "new_address": "new address",
+      "delete_address": "delete address",
+      "new_job": "new job",
+      "delete_job": "delete job",
+      "delete_archives": "delete archives",
+      "new_key": "new key",
+      "new_allowed": "allow a key",
+      "delete_allowed": "disallow key",
+      "new_master": "add master",
+      "delete_master": "remove master",
+      "new_member": "add members",
+      "delete_member": "remove member",
+      "delete_marked_members": "remove marked",
+      "new_block": "new block",
+      "key_table": "keys"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "This question does not fit on this screen whole: nothing done. Widen or heighten the terminal, then ask again."
@@ -909,6 +930,7 @@
     "count": "{count} automatic fix(es) available",
     "apply_prompt": "Apply this fix? [y/N]",
     "applied": "Applied",
+    "only_absent": "Not in this audit (fixed since, or no longer measured): {keys}.",
     "manual": "manual — apply the command manually",
     "skipped_unsafe_shell": "unsafe shell syntax in command",
     "auto_mode_banner": "-y: {count} fix(es) will be applied without asking you, one after the other.",
@@ -933,7 +955,11 @@
     "journal_written": "{count} command(s) recorded in {path} — read it with bob --manage-logs",
     "native_refused": "Refused: {account} may not run anything as root (its {tool} rules), so BOB does not change the kernel for it",
     "sudo_once": "sudo asks once for the password its rules require — yours, or root's on some systems such as openSUSE — for the commands below:",
-    "doas_each": "doas may ask for your password for each command below — whether it asks again depends on its rules; a command past its time limit cannot be stopped by BOB (doas runs it as root in its place)."
+    "doas_each": "doas may ask for your password for each command below — whether it asks again depends on its rules; a command past its time limit cannot be stopped by BOB (doas runs it as root in its place).",
+    "step": "{message} — step {n} of {total}",
+    "step_skipped": "Not run: the step before it was not applied.",
+    "steps_note": "{count} of them in {steps} steps, each asked; a step not applied stops the ones after it.",
+    "done_summary_commands": "{applied} of {total} command(s) applied."
   },
   "risk_context": {
     "not_running": "not running — the service's own risk, not a measured exposure",
@@ -1357,6 +1383,7 @@
       "min_level": "Only show findings at or above: warn | alert (run context stays)",
       "fix": "Preview available fixes (dry run — nothing is executed)",
       "apply": "Execute fixes interactively (requires --fix)",
+      "fix_only": "Only these findings' fixes (with --fix)",
       "yes": "Apply every fix unasked: no one reads it first (needs --fix --apply)",
       "webhook": "POST audit result as JSON to URL after audit",
       "webhook_format": "Webhook format: auto (default), generic, or slack",
@@ -1389,7 +1416,7 @@
       "journals": "Journals: show; on|off CAT[,CAT]; show NAME; max-size SIZE (root)",
       "manage_team": "The team, step by step: everything --team and --journals do",
       "log_max_size": "Reports' retention threshold: 50M, 500K, 2G or off (oldest first)",
-      "bob_tui": "The menu of every wizard: arrows and Enter, or F2-F6",
+      "bob_tui": "The menu of every wizard: arrows and Enter, or F2-F7",
       "bob_tui_start": "The menu, opened on: team, cron, logs, config or explain",
       "manage_config": "Config files (SSH, Bash, APT, Samba): edit, checked first, copies"
     },
@@ -5258,6 +5285,7 @@
     "refused": "Refused: {account} may run only some commands as root (its sudo or doas rules do not grant every command), so the declared perimeter is applied (the attempt is written to the team journal).",
     "mail_of": "mailed at {address}",
     "mail_line": "Mails to the masters: {when}; daily summary at {at}.",
+    "mail_line_no_summary": "Mails to the masters: {when}.",
     "mail_when": {
       "each": "each action outside a perimeter",
       "first": "the first of the day, and a daily summary",
@@ -5454,8 +5482,9 @@
     "mail_pick_not_added": "{address} not added to your address book: {reason}",
     "mail_test_none": "{account} has no address: no test message to send.",
     "mail_test_no_address_row": "This row is \"no address\": put the cursor on an address to test it.",
-    "home_group": "The team's group: {group} — it reads the shared reports and journals",
     "group_prompt": "New name for the team's group (now {group})",
+    "init_group_prompt": "Name of the team's group (Enter: {group})",
+    "team_group_row": "The team's group: {group} — it reads the shared reports and journals; c renames it",
     "group_title": "The team's group",
     "run_title": "The team's group: its commands",
     "run_how": "x runs them one after the other through {tool}, on the terminal: it asks the password its rules require — BOB reads none. The first that fails stops the rest; the group is then read again.",
@@ -5468,7 +5497,7 @@
     "run_failed": "{command} — ended with code {code}",
     "run_not_run": "Not run:",
     "run_next_login": "An account added takes the group at its next login: a session already open keeps its groups.",
-    "run_created": "The group {group} exists now: the fifth choice gives it to the team.",
+    "run_created": "The group {group} exists now: c on the team's screen gives it to the team.",
     "run_now": "The group, read again:"
   },
   "switch": {
@@ -5488,7 +5517,8 @@
     "r_hint": "r relaunches the menu through {tool}",
     "confirm_relaunch": "Relaunch with root: {command}?",
     "paused": "BOB paused — {command}: {tool} asks here for the password its rules require, if one is needed.",
-    "paused_root": "BOB paused — running: {command}"
+    "paused_root": "BOB paused — running: {command}",
+    "audit": "Run an audit, and apply its fixes (F7)"
   },
   "notepads": {
     "team": "the team's notepad",
@@ -5547,7 +5577,7 @@
     "title": "help — {screen}",
     "hub": {
       "title": "BOB's wizards",
-      "body": "The five wizards, one menu, in this order (F2 to F6):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n\nFrom a wizard's first screen, F2 to F6 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas."
+      "body": "The six entries, one menu, in this order (F2 to F7):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n- Run an audit: the command line's audit, run from here, then the fixes chosen from its report.\n\nFrom a wizard's first screen, F2 to F7 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas.\n\nt: every key of every screen, in one table."
     },
     "needs_root": {
       "title": "This wizard needs root",
@@ -5555,11 +5585,11 @@
     },
     "team_home": {
       "title": "The team",
-      "body": "--manage-team: who may do what with BOB on this machine, if several people use it.\n- The team: its master, its members and their attributes (their declared perimeter).\n- What is recorded: which actions BOB writes to its journals.\n- Notepads: one shared by the team, one per member.\n- The masters and their mail: who leads the team, and the mails they get about it.\n- The team's group: the Linux group that reads the shared reports and journals — bob unless a master names another.\n\nA team is optional: without one, BOB works for whoever runs it, with no perimeter. Changes need sudo and are written to the team journal."
+      "body": "--manage-team: who may do what with BOB on this machine, if several people use it.\n- The team: its master, its members and their attributes (their declared perimeter), and its group: the Linux group that reads the shared reports and journals — bob unless a master names another (c).\n- What is recorded: which actions BOB writes to its journals.\n- Notepads: one shared by the team, one per member.\n- The masters and their mail: who leads the team, and the mails they get about it.\n\nA team is optional: without one, BOB works for whoever runs it, with no perimeter. Changes need sudo and are written to the team journal."
     },
     "team": {
       "title": "The team's members",
-      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; mark some with Space, then d removes them. An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas, then asks — once more for each one that takes an account out."
+      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; mark some with Space, then d removes them; c gives the team's group, shown above the masters, another name (the group must exist: when it does not, x creates it, then c gives it to the team). An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas, then asks — once more for each one that takes an account out."
     },
     "member": {
       "title": "A member's attributes",
@@ -5748,6 +5778,22 @@
     "ssh_assist_keep": {
       "title": "Keep the change?",
       "body": "sshd now reads the new text; the former one comes back by itself at the time said, unless kept.\n- Open a new SSH connection to this host, keeping this one open, and check it logs in.\n- y keeps the change (the rollback is disarmed); n gives the former text back now and reloads sshd; Esc leaves without an answer: the former text comes back at its time.\n- The rollback runs apart from this session (a systemd timer, or a process of its own): a cut connection does not stop it; a reboot of the host during the delay cancels it, and the new text stays. It gives back only a file still as BOB wrote it."
+    },
+    "audit_home": {
+      "title": "Run an audit",
+      "body": "An audit, the command line's own, run from here (F7).\n- Profile, Sections, Exhaustive, Audit language: what the next audit is asked; the command line's defaults (none given, all, no). Its language is the screen's (l) until Enter chooses English or French for the audit alone: its output and its report. A profile chosen is kept for the audits after, as --profile is; the sections always on (firewall, services, ports…) run whatever is ticked.\n- Run the audit: the exact command first (sudo bob -d …, through your own sudo or doas: an audit is root's), then x and y. BOB pauses; the audit runs on the terminal as on the command line — Ctrl+C stops it — and Enter comes back to BOB, on the report it wrote, in --manage-logs's preview.\n- Last report: the newest BOB sees, opened in that preview.\n- Its fixes: the ones --fix --apply runs, to choose (Enter).\n\nNothing runs without its command shown and y."
+    },
+    "audit_sections": {
+      "title": "The sections of the audit",
+      "body": "Space ticks a section, Enter takes the boxes ticked: the next audit reads those sections only (--check). Every box ticked is all of them. The sections always on (firewall, services, ports…) are not listed: they run whatever is ticked, and an audit of part of the host is not a point of the score's trend."
+    },
+    "audit_fixes": {
+      "title": "The fixes of the last report",
+      "body": "The fixes BOB applies once asked, as the last report found them. Space marks one, a marks all, u unmarks; x applies the marked ones (else the one under the cursor).\n\nApplied through bob --fix --apply --fix-only=KEY,…: an audit made afresh first — what the report found may have changed, a firewall rule's number with it — then the commands of the findings chosen only, each shown and asked one by one (y/n), written to the journal of fixes (--manage-logs). A command made of steps joined by && (« in N steps ») runs one step after the other, each asked and journaled; a step not applied stops the ones after it. -y is never given here. A finding no longer found is said.\n\nThe reads (since 0.49.0): commands that change nothing (stat, getcap, smartctl…). x runs the one under the cursor: its steps shown, y, then on the terminal through your own sudo or doas, stopping at the first that fails; Enter comes back here. Nothing is journaled.\n\nUnder them: what BOB does not run, and why — a command that can cut the access to this host (the firewall, a group withdrawn), one that needs a shell (an operator other than &&, a brace, $, ~, a pattern), an editor, or no command at all."
+    },
+    "key_table": {
+      "title": "The table of keys",
+      "body": "Every key of every screen, under its wizard: the same list each screen's banner shows at its foot, read from the same place, so the two cannot disagree. A key acts only on the screens where it is listed — t, here, opens this table; elsewhere it may do something else.\n\nArrows, PgUp/PgDn, g/G scroll; Esc goes back to the menu."
     }
   },
   "team_mail": {
@@ -5767,6 +5813,7 @@
       "error": "it could not be handed to sendmail"
     },
     "footer": "Sent by BOB on {host}. Mails to the masters: {when}; daily summary at {at}. To change it: sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Every mail is written to the team journal (bob --team-journal).",
+    "footer_no_summary": "Sent by BOB on {host}. Mails to the masters: {when}. To change it: sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Every mail is written to the team journal (bob --team-journal).",
     "attempt": {
       "subject": "[BOB {host}] {account}: outside the declared perimeter — {action}",
       "body": "On {host}, {account} asked BOB for {action}, outside the perimeter the team declares for that account (attribute {attribute}).\nWhat came of it: {outcome}.\n\nBOB prevents nothing for an account that may run anything as root: it asks, and writes the answer to the team journal.",
@@ -6675,5 +6722,84 @@
     },
     "left_armed": "Left without an answer: the former text comes back at {deadline}.",
     "default_destination": "the destination typed"
+  },
+  "audit_tui": {
+    "title": "Run an audit",
+    "row_profile": "Profile: {profile}",
+    "profile_saved": "none given — the one kept: {profile}",
+    "profile_detected": "none given — BOB's choice (desktop on a graphical host, server otherwise)",
+    "row_sections": "Sections: {sections}",
+    "sections_all": "all",
+    "sections_some": "{count} chosen: {names}",
+    "row_exhaustive": "Exhaustive (--exhaustive): {value}",
+    "row_lang": "Audit language (--english / --french): {lang}",
+    "lang_en": "English",
+    "lang_fr": "French",
+    "yes": "yes",
+    "no": "no",
+    "row_run": "Run the audit",
+    "row_report": "Last report: {name} ({folder}) — Enter opens it",
+    "row_no_report": "No report yet: an audit run here writes one.",
+    "row_no_fixes": "Its fixes: none before a report.",
+    "row_fixes": "Its fixes: {auto} to apply, {reads} to read, {other} not run — Enter to choose",
+    "row_fixes_unkept": "Its fixes: not kept with this report (written before 0.49.0, or its state could not be written).",
+    "row_fixes_none": "Its fixes: none in this report.",
+    "how": "The audit runs on the terminal, BOB paused, through {tool}: as on the command line — its progress, its duration, Ctrl+C stops it. Enter then comes back here, on the report it wrote.",
+    "how_root": "The audit runs on the terminal, BOB paused: as on the command line — its progress, its duration, Ctrl+C stops it. Enter then comes back here, on the report it wrote.",
+    "no_privilege": "Neither sudo nor doas on this host: an audit needs root — run it as root on the command line (bob -d).",
+    "profile_none": "None given (the one kept, or BOB's choice)",
+    "profile_prompt": "The audit's profile:",
+    "profile_kept": "A profile chosen here is kept for the audits after, as --profile is.",
+    "sections_title": "The sections of the audit",
+    "sections_none": "No section ticked: tick one at least, or all.",
+    "sections_set": "Sections: {sections}.",
+    "command_title": "The command, before it runs",
+    "confirm": "Run {command}?",
+    "what_runs": "BOB pauses; {tool} asks here for the password its rules require, if one is needed; the audit then runs as on the command line and writes its report (-d). Enter comes back to BOB.",
+    "what_runs_root": "BOB pauses; the audit runs as on the command line and writes its report (-d). Enter comes back to BOB.",
+    "code": {
+      "0": "nothing to report",
+      "1": "warnings",
+      "2": "alerts",
+      "3": "a technical error",
+      "4": "target missed, or something could not be read",
+      "other": "code {code}"
+    },
+    "no_report": "The command ended with code {code} ({meaning}) and wrote no report BOB can see.",
+    "ended": "The audit ended with code {code} ({meaning}): {name}.",
+    "fixes_title": "The fixes of {name}",
+    "fixes_head": "{count} fix(es) that --fix --apply runs, once asked. Space marks; x applies the marked ones (else the one under the cursor) out of an audit made afresh, each command asked again.",
+    "fixes_none": "None that BOB runs.",
+    "fixes_other": "{count} BOB does not run:",
+    "fixes_manual": "no command: by hand",
+    "fixes_no_key": "These fixes carry no finding key: apply them with bob --fix --apply.",
+    "fix_what_runs": "An audit made afresh first, then the commands of these {count} finding(s) only, each asked one by one (y/n) and written to the journal of fixes; -y is never given. BOB pauses; {tool} asks here for the password its rules require, if one is needed.",
+    "fix_what_runs_root": "An audit made afresh first, then the commands of these {count} finding(s) only, each asked one by one (y/n) and written to the journal of fixes; -y is never given. BOB pauses meanwhile.",
+    "not_started": "The command could not start: {reason}",
+    "back_to_bob": "— Code {code}. Enter: back to BOB —",
+    "fixes_steps": "(in {count} steps, each asked)",
+    "fixes_reads": "{count} read(s) — they change nothing: x runs the one under the cursor on the terminal, through your own sudo or doas, each step shown first.",
+    "read_not_marked": "A read is not marked: x runs it on its own.",
+    "read_what_runs": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; they change nothing and nothing is journaled. {tool} asks here for the password its rules require, if one is needed. Enter comes back to BOB.",
+    "read_what_runs_root": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; they change nothing and nothing is journaled. Enter comes back to BOB.",
+    "reason": {
+      "access": "BOB does not run it: it can cut the access to this host — run it yourself, a way back in ready",
+      "interactive": "BOB does not run it: it opens an editor",
+      "quoting": "BOB does not run it: its quoting cannot be read",
+      "shell": "BOB does not run it: it needs a shell (an operator other than &&, a brace)",
+      "expansion": "BOB does not run it: a shell would expand part of it ($, a backquote, ~, *, ?, [ ] or { } outside quotes)"
+    },
+    "code_read": {
+      "ok": "The read ended with code 0.",
+      "failed": "The read stopped with code {code}."
+    }
+  },
+  "key_table": {
+    "title": "Every key, screen by screen",
+    "intro": "Every key BOB's screens announce, under each wizard and screen, as their banners give them. A key acts only on the screens where it is listed.",
+    "fields": "Not listed: a text being typed (Enter submits, Esc goes back, Tab completes a path) and a confirmation, which says how to answer it: {confirm}",
+    "col_screen": "Screen",
+    "col_key": "Key",
+    "col_action": "Action"
   }
 }

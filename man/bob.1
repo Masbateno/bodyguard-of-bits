@@ -410,9 +410,26 @@ The menu of every wizard (0.44.0):
 (0.45.0) and
 .B \-\-explain
 \(em that order, F2 to F6, since 0.45.0 (in 0.44.0 F2 was
-.BR \-\-manage\-logs ),
-chosen with the arrows and Enter, a digit, or F2 to F6. From a wizard's
-first page, F2 to F6 open another, Ctrl+G this menu, and Esc comes back to
+.BR \-\-manage\-logs );
+since 0.49.0 a sixth entry on F7 runs an audit: its profile, sections,
+.B \-\-exhaustive
+and language chosen, the exact command shown and confirmed
+.RB ( "sudo bob \-d" ...,
+through the calling account's own sudo or doas), BOB paused while the audit
+runs on the terminal as on the command line, then the report it wrote opened in
+the preview of
+.BR \-\-manage\-logs ;
+the fixes of that report are marked on a list and applied through
+.BR "\-\-fix \-\-apply \-\-fix\-only" ,
+each command still asked, never with
+.BR \-y ;
+a command made of steps joined by && runs one step after the other, each
+asked and journaled; the reads (commands that change nothing) run there with
+x, on the terminal, through the calling account's own sudo or doas; what BOB
+does not run says why (a shell needed, an editor, an access that can be cut).
+Chosen with the arrows and Enter, a digit, or F2 to F7; t (0.49.0) shows every
+key of every screen, under its wizard. From a wizard's
+first page, F2 to F7 open another, Ctrl+G this menu, and Esc comes back to
 it; q there leaves BOB. Opens without root; the reports and
 the scheduled audits still need it. On the screen that says so, r (0.45.0)
 relaunches the whole menu through sudo or doas, on that wizard (since 0.46.0 it
@@ -433,7 +450,7 @@ On every wizard screen, h (0.45.0) opens that screen's help; Esc comes back.
 .BI \-\-bob\-tui= SCREEN
 The same menu, opened on one wizard
 .RI ( SCREEN :
-team, cron, logs, config or explain; 0.45.0), its refusal said first when it needs root.
+team, cron, logs, config, explain or audit; 0.45.0, audit 0.49.0), its refusal said first when it needs root.
 .TP
 .B \-\-manage\-config
 The configuration files of SSH, Bash, APT and Samba, server and client
@@ -597,6 +614,20 @@ never runs, the calling account's own sudo or doas, the team's perimeter, the
 journal of fixes) \(em and each command it launches is written to the journal of
 fixes as run without confirmation. It does not answer the confirmation of
 .BR \-\-reconfigure .
+.TP
+.BI \-\-fix\-only= KEY,...
+Requires
+.BR \-\-fix .
+Only the fixes of the findings named by their keys (0.49.0): the ones chosen on
+the audit screen of
+.BR \-\-bob\-tui ,
+which runs
+.B "\-\-fix \-\-apply \-\-fix\-only"
+out of an audit made afresh. A key this audit no longer finds is said. A
+chosen fix whose command is made of steps joined by && (and nothing else a
+shell would read) runs one step after the other, each asked and journaled, a
+step not applied stopping the ones after it; never with
+.BR \-y .
 .TP
 .B \-\-explain=\fIKEY\fR
 Display a structured explanation for a single finding key. Pass

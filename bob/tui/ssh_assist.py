@@ -20,7 +20,7 @@ from bob.tui import _keys
 
 _FORM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.FIELD_REMOVE, _keys.KNOWLEDGE, _keys.FORM_WRITE,
                                  _keys.HELP) + _keys.NESTED_EXIT
-_BLOCKS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NEW, _keys.HELP) + _keys.NESTED_EXIT
+_BLOCKS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "block"), _keys.HELP) + _keys.NESTED_EXIT
 _REVIEW_KEYS = (_keys.CONFIRM,) + _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _REVIEW_REFUSED_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _KEEP_KEYS = (_keys.CONFIRM, _keys.ROLLBACK_NOW) + _keys.NESTED_EXIT

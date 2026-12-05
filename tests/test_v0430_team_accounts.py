@@ -114,7 +114,7 @@ def test_several_accounts_marked_are_added_together(monkeypatch):
     scr = S.run(monkeypatch, S.ENTER, "n", " ", S.DOWN, " ", S.ENTER, S.DOWN, " ", S.ENTER, S.ESC, S.ESC, "q")
     decl = team.load()
     assert all(decl.members[n] == ["audit"] for n in names)
-    assert any(" ✓ 1" in f for f in scr.frames)
+    assert any(" ✔ 1" in f for f in scr.frames)
 
 
 def test_a_marks_every_account_and_u_unmarks(monkeypatch):
@@ -139,3 +139,14 @@ def test_for_several_an_attribute_held_by_one_only_is_not_taken(monkeypatch):
     T._member(None, S._Curses, i18n.t, False, ["carol", ME])
     assert shown[0][0] == set()
     assert team.load().members["carol"] == ["audit", "note"]
+
+
+
+def test_an_account_marked_in_the_picker_shows_the_tick_in_the_marks_colour(monkeypatch):
+    """v0.49.0 (B-074) — ✔ and the marks' colour, as every list."""
+    _declare()
+    seen = S.drawn(monkeypatch)
+    S.run(monkeypatch, S.ENTER, "n", " ", S.ESC, S.ESC, "q")
+    rows = [row for body in seen for row in body if row[0][:4].strip()[:1] in ("✔", "1", "2")]
+    assert any(text.startswith(" ✔ 1") and kind == "marked" for text, kind in rows)
+    assert all(kind == "body" for text, kind in rows if text.startswith("   "))

@@ -114,6 +114,107 @@ def _can_apply_unattended(cmd: str) -> bool:
     return not any(arg.rsplit("/", 1)[-1] in _INTERACTIVE for arg in argv)
 
 
+#: v0.49.0 (B-060, decided by the user, 5 December 2026) — what may join the
+#: steps of a command BOB runs without a shell: ``&&`` alone. Every other
+#: operator, a brace, a variable, a command substitution, ``~`` or a pattern
+#: needs a shell, and BOB never runs one.
+_STEP_JOIN = "&&"
+_NEEDS_SHELL = frozenset("|;&<>(){}")
+
+
+def _shell_words(cmd: str) -> "list[list[tuple[str, str]]]":
+    """*cmd*'s words as a shell splits them, each character with the quote it
+    stands in: ``""`` (none), ``"'"`` or ``'"'``; a backslash outside single
+    quotes makes the next character quoted (``"\\"``)."""
+    words: "list[list[tuple[str, str]]]" = []
+    word: "list[tuple[str, str]]" = []
+    quote, i = "", 0
+    while i < len(cmd):
+        c = cmd[i]
+        if quote == "'":
+            if c == "'":
+                quote = ""
+            else:
+                word.append((c, "'"))
+        elif c == "\\" and i + 1 < len(cmd):
+            i += 1
+            word.append((cmd[i], quote or "\\"))
+        elif quote == '"':
+            if c == '"':
+                quote = ""
+            else:
+                word.append((c, '"'))
+        elif c in "'\"":
+            quote = c
+            word.append(("", c))                # an empty quoted word is still a word
+        elif c.isspace():
+            if word:
+                words.append(word)
+            word = []
+        else:
+            word.append((c, ""))
+        i += 1
+    if word:
+        words.append(word)
+    return [[(c, q) for c, q in w if c] or [("", "'")] for w in words]
+
+
+def _expands(words: "list[list[tuple[str, str]]]") -> bool:
+    """v0.49.0 (Mint bench, 5 December 2026) — whether a shell would expand a
+    part of these words: ``$`` or a backquote outside single quotes; outside
+    any quote, ``*`` or ``?``, a ``[…]`` pattern, a brace list (``{a,b}``,
+    ``{1..3}``), or a ``~`` starting a word or following ``=`` or ``:``. A
+    quoted ``$`` or ``*`` is the character itself: ``sed '/^x*$/d'`` runs as
+    it is written (it was refused, the reason said false)."""
+    for w in words:
+        bare = "".join(c if q == "" else "\0" for c, q in w)
+        if any(c in "$`" and q in ("", '"') for c, q in w):
+            return True
+        if any(c in "*?" for c in bare) or re.search(r"\[[^\]]*\]", bare):
+            return True
+        if re.search(r"\{[^{}]*(,|\.\.)[^{}]*\}", bare) or re.search(r"(^|[=:])~", bare):
+            return True
+    return False
+
+
+def plan(cmd: str) -> "tuple[list[list[str]], str]":
+    """*cmd* as the steps BOB can run without a shell — ``(steps, "")`` — or
+    no step and why: ``access`` (a command that can cut the access, the
+    firewall included), ``interactive`` (an editor), ``quoting``, ``shell``
+    (an operator other than ``&&``, a brace, a comment), ``expansion``
+    (what :func:`_expands` finds a shell would expand)."""
+    if _LOCKOUT_COMMANDS.search(cmd) or re.search(r"(?<![\w-])ufw(?![\w-])", cmd):
+        return [], "access"
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        # Mint bench, 5 December 2026 — shlex took a "#" inside a word for a
+        # comment ("echo a#b c" read as echo a); a shell keeps it. A word
+        # *starting* with an unquoted "#" is the shell's comment: said below.
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        return [], "quoting"
+    steps: "list[list[str]]" = [[]]
+    for tok in tokens:
+        if tok == _STEP_JOIN:
+            steps.append([])
+        elif tok in ("{", "}") or (tok and set(tok) <= _NEEDS_SHELL):
+            return [], "shell"
+        else:
+            steps[-1].append(tok)
+    if not tokens or any(not step for step in steps):
+        return [], "shell"
+    words = _shell_words(cmd)
+    if any(w and w[0] == ("#", "") for w in words):
+        return [], "shell"
+    if _expands(words):
+        return [], "expansion"
+    if any(arg.rsplit("/", 1)[-1] in _INTERACTIVE for step in steps for arg in step):
+        return [], "interactive"
+    return steps, ""
+
+
 #: Package transactions are the one class of fix BOB proposes that
 #: legitimately runs for minutes rather than seconds: a mirror to reach, an
 #: archive to unpack, maintainer scripts to run. Thirty seconds was never a
@@ -371,31 +472,11 @@ def _journal_finish(fix_journal, entry_id, status, rc, err, seconds, t) -> None:
         print(f"  ⚠ {t('fixes.journal_finish_failed', reason=_journal_reason(exc, t))}")
 
 
-def run_fixes(engine, config, t) -> None:
-    """Display and optionally apply automatic fixes.
-
-    Three buckets, and until v0.16.4 there were two. ``cmd_type`` says whether
-    a command remediates (``"fix"``) or only diagnoses (``"check"`` — its own
-    docstring: *read-only diagnostic commands that do not change state*), and
-    this function never read it. It selected on ``nature`` alone, so six
-    findings whose command is a diagnostic were counted as automatic fixes,
-    executed, and reported as ``✔ Applied``: four SMART alerts answered with
-    ``smartctl -a``, a full partition answered with ``du``, and "no fail2ban
-    jails" answered with ``fail2ban-client status``. The disk was still dying
-    and the operator had been told it was fixed.
-
-    Their classification was right and is unchanged — a failing disk *is* an
-    action, and ``smartctl -a`` *is* a diagnostic. What was wrong is that
-    ``nature`` was doing two jobs at once, "the operator must act" and "put it
-    in the fix list". Reading ``cmd_type`` gives the second job back to the
-    field that was written for it.
-
-    The third bucket exists because dropping them from ``auto_items`` alone
-    would have removed them from the screen entirely: ``manual_items`` holds
-    findings with *no* command. Visible but mislabelled was bad; invisible
-    would have been worse.
-    """
-    findings = engine.findings
+def fix_items(findings, config):
+    """The three buckets of :func:`run_fixes` — ``(auto, diag, manual)`` — for
+    *findings*, under *config*'s ``--check``. v0.49.0 (B-063): drawn out of
+    run_fixes, word for word, so that the state written beside a report lists
+    the very fixes ``--fix --apply`` would offer, for --bob-tui's audit screen."""
     # v0.18.1: --fix honours --check. An always-on context section (firewall,
     # services, ports) still runs and displays under a narrowed --check, but
     # its fixes are not applied unless it was one of the sections the operator
@@ -425,6 +506,99 @@ def run_fixes(engine, config, t) -> None:
                                       and (f.fix_action
                                            or _can_apply_unattended(f.cmd)))]
     manual_items = [f.message for f in actionable if not f.cmd]
+    return auto_items, diag_items, manual_items
+
+
+def _diag_kind(cmd: str, cmd_type: str) -> str:
+    """v0.49.0 (B-060) — a command --fix --apply does not run, as BOB can run
+    it once asked: ``read`` (a diagnostic, its steps run as they are),
+    ``steps`` (a change made of plain steps, run by ``--fix-only`` one step
+    after the other), or ``diag`` (not run, :func:`plan` says why)."""
+    steps, why = plan(cmd)
+    if why or not steps:
+        return "diag"
+    return "read" if cmd_type == "check" else "steps"
+
+
+def fix_state(findings, config) -> "list[dict]":
+    """v0.49.0 (B-063) — the fixes of an audit as its report's state keeps
+    them: ``key``, ``message``, ``cmd`` and ``kind`` — ``auto`` (what
+    ``--fix --apply`` runs once asked), ``steps`` (a change ``--fix-only``
+    runs step by step), ``read`` (a diagnostic the screen runs), ``diag`` (a
+    command not run, its reason said) or ``manual`` (no command). The same
+    buckets as :func:`run_fixes`, through :func:`fix_items`."""
+    auto, diag, manual = fix_items(findings, config)
+    # diag and manual carry no key: each is matched back to its finding.
+    key_of = {(f.message, f.cmd or ""): f.key for f in findings}
+    type_of = {(f.message, f.cmd or ""): f.cmd_type for f in findings}
+    entries = [{"key": k or "", "message": m, "cmd": c, "kind": "auto"} for m, c, _a, k in auto]
+    entries += [{"key": key_of.get((m, c or ""), ""), "message": m, "cmd": c,
+                 "kind": _diag_kind(c, type_of.get((m, c or ""), "fix"))} for m, c in diag]
+    entries += [{"key": key_of.get((m, ""), ""), "message": m, "cmd": "", "kind": "manual"} for m in manual]
+    return entries
+
+
+def run_fixes(engine, config, t) -> None:
+    """Display and optionally apply automatic fixes.
+
+    Three buckets, and until v0.16.4 there were two. ``cmd_type`` says whether
+    a command remediates (``"fix"``) or only diagnoses (``"check"`` — its own
+    docstring: *read-only diagnostic commands that do not change state*), and
+    this function never read it. It selected on ``nature`` alone, so six
+    findings whose command is a diagnostic were counted as automatic fixes,
+    executed, and reported as ``✔ Applied``: four SMART alerts answered with
+    ``smartctl -a``, a full partition answered with ``du``, and "no fail2ban
+    jails" answered with ``fail2ban-client status``. The disk was still dying
+    and the operator had been told it was fixed.
+
+    Their classification was right and is unchanged — a failing disk *is* an
+    action, and ``smartctl -a`` *is* a diagnostic. What was wrong is that
+    ``nature`` was doing two jobs at once, "the operator must act" and "put it
+    in the fix list". Reading ``cmd_type`` gives the second job back to the
+    field that was written for it.
+
+    The third bucket exists because dropping them from ``auto_items`` alone
+    would have removed them from the screen entirely: ``manual_items`` holds
+    findings with *no* command. Visible but mislabelled was bad; invisible
+    would have been worse.
+    """
+    findings = engine.findings
+    # v0.49.0 (B-063, decided with the user, 5 December 2026) — --fix-only:
+    # the fixes chosen on --bob-tui's audit screen, by their finding's key,
+    # out of an audit made afresh; a key this audit no longer finds is said.
+    only = (config.fix_only if hasattr(config, "fix_only") else None) or []
+    absent = [k for k in only if k not in {f.key for f in findings}]
+    if only:
+        findings = [f for f in findings if f.key in only]
+    auto_items, diag_items, manual_items = fix_items(findings, config)
+    # v0.49.0 (B-060, decided by the user, 5 December 2026) — a change BOB
+    # would not run whole (its steps joined by &&), named by --fix-only, runs
+    # step by step: each step a command of its own, asked and journaled; a
+    # step not applied stops the ones after it. Never under -y.
+    step_prev: "dict[tuple, str]" = {}      # (message, step, key) → the step before it
+    # Mint bench, 5 December 2026 — the box said "2 automatic fix(es)" over
+    # one fix in two steps, and "0 of 2 fix(es) applied" after it: a step is a
+    # command, not a fix. The fixes are counted; the steps are said under it.
+    stepped, step_items = 0, 0
+    if only and not config.yes:
+        type_of = {(f.message, f.cmd or ""): f.cmd_type for f in findings}
+        key_of = {(f.message, f.cmd or ""): f.key for f in findings}
+        kept = []
+        for msg, cmd in diag_items:
+            steps, why = plan(cmd)
+            if why or type_of.get((msg, cmd)) == "check":
+                kept.append((msg, cmd))
+                continue
+            prev = ""
+            for n, step in enumerate(steps, 1):
+                item = (t("fixes.step", message=msg, n=n, total=len(steps)), shlex.join(step), None,
+                        key_of.get((msg, cmd), ""))
+                if prev:
+                    step_prev[(item[0], item[1], item[3])] = prev
+                auto_items.append(item)
+                prev = item[1]
+            stepped, step_items = stepped + 1, step_items + len(steps)
+        diag_items = kept
 
     _c = _output._c
     W = 62
@@ -444,7 +618,7 @@ def run_fixes(engine, config, t) -> None:
         # as "nothing to do here" to anyone skimming. When BOB can apply none
         # of them, the header says what is actually true: they need a human.
         if auto_items:
-            count_msg = t("fixes.count", count=len(auto_items))
+            count_msg = t("fixes.count", count=len(auto_items) - step_items + stepped)
             mark = "✔"
         else:
             count_msg = t("fixes.count_manual_only",
@@ -453,6 +627,10 @@ def run_fixes(engine, config, t) -> None:
         pad = W - 9 - len(count_msg)
         print(f"{_c.blue_bold}║{_c.reset}    {mark}  {count_msg}{' '*max(0,pad)}{_c.blue_bold}║{_c.reset}")
     print(f"{_c.blue_bold}╚{'═'*(W-2)}╝{_c.reset}")
+    if absent:
+        print(f"  ℹ {t('fixes.only_absent', keys=', '.join(absent))}")
+    if step_items:
+        print(f"  ℹ {t('fixes.steps_note', count=stepped, steps=step_items)}")
 
     if not auto_items and not diag_items and not manual_items:
         return
@@ -530,6 +708,12 @@ def run_fixes(engine, config, t) -> None:
         safe_cmd = cmd.replace("\n", " ").strip()
         print(f"  ✖  {msg}")
         print(f"  → {_output.command(safe_cmd)}")
+        before = step_prev.get((msg, cmd, key))
+        if before is not None and applied_cmds[-1:] != [before]:
+            print(f"  ✖ {t('fixes.step_skipped')}")       # the step before it was not applied
+            skipped_cmds += 1
+            print()
+            continue
         if config.yes:
             answer = "y"
         else:
@@ -624,7 +808,8 @@ def run_fixes(engine, config, t) -> None:
     # "0 of 0 fix(es) applied." under a list BOB never intended to run is
     # noise that reads like a failure.
     if sorted_items:
-        print(f"  {t('fixes.done_summary', applied=len(applied_cmds), total=len(sorted_items))}")
+        done = "fixes.done_summary_commands" if step_items else "fixes.done_summary"
+        print(f"  {t(done, applied=len(applied_cmds), total=len(sorted_items))}")
     if journal_entries:
         print(f"  {_c.dim}{t('fixes.journal_written', count=journal_entries, path=fix_journal.path())}{_c.reset}")
 

@@ -133,8 +133,11 @@ def _send(what: str, to: "list[tuple[str, str]]", subject: str, body: str, **ext
 
 def _footer(decl, t) -> str:
     from bob import team
-    return t("team_mail.footer", host=_host(), when=t(f"team.mail_when.{team.mail_when(decl)}"),
-             at=team.mail_at(decl))
+    # v0.49.0 (B-073) — a summary time only for a choice that sends a summary.
+    when = t(f"team.mail_when.{team.mail_when(decl)}")
+    if not team.has_summary(decl):
+        return t("team_mail.footer_no_summary", host=_host(), when=when)
+    return t("team_mail.footer", host=_host(), when=when, at=team.mail_at(decl))
 
 
 def after_attempt(data: dict) -> None:

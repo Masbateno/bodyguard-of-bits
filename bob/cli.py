@@ -48,6 +48,10 @@ class AuditConfig:
     yes: bool = False
     """-y / --yes: auto-confirm all fixes without prompting (requires --fix --apply)."""
 
+    fix_only: "list[str]" = field(default_factory=list)
+    """--fix-only=KEY,… (v0.49.0, B-063): only the fixes of these findings —
+    the ones chosen on --bob-tui's audit screen (requires --fix)."""
+
     reconfigure: bool = False
     """--reconfigure: reset saved port configuration and re-ask."""
 
@@ -281,7 +285,7 @@ def _validate_lang(value: str) -> str:
 #: v0.45.0 (B-058) — the screens ``--bob-tui=`` opens on; the order and names
 #: of ``bob.tui.switch.TARGETS`` (a test holds them equal: the parser does not
 #: import the curses package).
-BOB_TUI_SCREENS = ("team", "cron", "logs", "config", "explain")
+BOB_TUI_SCREENS = ("team", "cron", "logs", "config", "explain", "audit")
 
 _VALUE_TAKING_OPTS = frozenset({
     "--lang",
@@ -748,6 +752,17 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
             else:
                 config.check_only = _parse_section_list(value, "--check")
 
+        elif arg.startswith("--fix-only="):
+            # v0.49.0 (B-063, decided with the user, 5 December 2026).
+            from bob.ignore import is_valid_ignore_key
+            keys = [k.strip() for k in arg.split("=", 1)[1].split(",") if k.strip()]
+            if not keys:
+                raise CLIError("--fix-only= requires a comma-separated list of finding keys")
+            bad = [k for k in keys if not is_valid_ignore_key(k)]
+            if bad:
+                raise CLIError(f"--fix-only= takes finding keys (section.finding), got: {', '.join(bad)}")
+            config.fix_only = list(dict.fromkeys(keys))
+
         elif arg.startswith("--skip="):
             value = arg.split("=", 1)[1].strip()
             if not value:
@@ -838,6 +853,8 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
 
     if config.apply and not config.fix:
         raise CLIError("--apply requires --fix")
+    if config.fix_only and not config.fix:
+        raise CLIError("--fix-only requires --fix")
     if config.yes and not (config.fix and config.apply):
         raise CLIError("--yes requires --fix --apply")
     if config.quiet and config.json_mode:
@@ -986,6 +1003,7 @@ def print_help(t, version: str) -> None:
     section("fixes")
     opt("-f, --fix",             "help.opt.fix")
     opt("    --apply",           "help.opt.apply")
+    opt("    --fix-only=KEY,…",  "help.opt.fix_only")
     opt("-y, --yes",             "help.opt.yes")
 
     section("integrations")

@@ -82,7 +82,7 @@ class TestTheState:
         src = inspect.getsource(main)
         # v0.40.0 (B-032) — with the computation of the score beside them.
         assert ("save_report_state(report.path, curr_baseline, history_entry(**_history_args),\n"
-                "                                  breakdown_state(engine))") in src
+                "                                  breakdown_state(engine), fix_state(engine.findings, config))") in src
         assert "save_score(**_history_args)" in src
 
     def test_no_state_no_comparison_no_history(self, tmp_path):
@@ -252,7 +252,9 @@ class TestTheKeys:
         import bob.manage_logs as ml
         i18n.init(lang)
         lines = _keys.footer_lines(i18n.t, ml._NOTES_KEYS, 78)
-        assert len(lines) <= 2 and all(len(x) <= 78 for x in lines)
+        # v0.49.0 (B-075, accepted by the user, 5 December 2026): the labels name
+        # the note (« ajouter une note »…), the French banner takes a third line.
+        assert len(lines) <= (2 if lang == "en" else 3) and all(len(x) <= 78 for x in lines)
         assert not _keys.conflicts(ml._NOTES_KEYS)
 
 

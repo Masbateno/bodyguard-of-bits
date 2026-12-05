@@ -141,6 +141,13 @@ FORM_WRITE = "form_write"
 ROLLBACK_NOW = "rollback_now"
 #: --manage-config's home: t, the timed rollback's delay.
 ROLLBACK_DELAY = "rollback_delay"
+#: v0.49.0 (B-072, decided with the user, 5 December 2026) — c on
+#: --manage-team's team screen: the team's group under another name (it was
+#: the menu's fifth entry); c, not r, which relaunches with root.
+RENAME_GROUP = "rename_group"
+#: v0.49.0 (asked by the user, 5 December 2026) — t on the menu of --bob-tui:
+#: the table of every key, screen by screen (bob/tui/key_table.py).
+KEY_TABLE = "key_table"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -202,7 +209,7 @@ class SwitchScreen(Exception):
 #: The wizard each function key opens. Ctrl+G (7) opens the selector.
 #: v0.45.0 (the user, 29 November 2026) — the menu's order, the keys following it.
 SWITCH_KEYS = (("KEY_F2", "team"), ("KEY_F3", "cron"), ("KEY_F4", "logs"), ("KEY_F5", "config"),
-               ("KEY_F6", "explain"))
+               ("KEY_F6", "explain"), ("KEY_F7", "audit"))
 CTRL_G = 7
 
 
@@ -232,6 +239,24 @@ def pick(count: int) -> str:
 
 def _pick_count(action: str) -> int:
     return int(action[len(_PICK):]) if action.startswith(_PICK) else 0
+
+
+#: v0.49.0 (B-075, decided by the user, 5 December 2026) — a key label names
+#: what the key acts on. ``n`` and ``d`` serve on many screens (a job, a key, a
+#: member, a report…): ``labelled(DELETE, "report")`` is ``d`` with the label
+#: ``tui.keys.delete_report``. Its key, glyph and conflicts are the action's;
+#: :func:`resolve` returns the action itself, so screens compare as before.
+_OBJECT = "@"
+
+
+def labelled(action: str, obj: str) -> str:
+    """*action* announced with its object's own label."""
+    return f"{action}{_OBJECT}{obj}"
+
+
+def base(action: str) -> str:
+    """The action under a :func:`labelled` one (itself otherwise)."""
+    return action.split(_OBJECT, 1)[0]
 
 #: Every screen that renders a list gets these three, in this order. A screen
 #: that scrolls but cannot page is a screen whose behaviour depends on which
@@ -318,6 +343,8 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     FORM_WRITE: (ord("w"), ord("W")),
     ROLLBACK_NOW: (ord("n"), ord("N")),
     ROLLBACK_DELAY: (ord("t"), ord("T")),
+    RENAME_GROUP: (ord("c"), ord("C")),
+    KEY_TABLE: (ord("t"), ord("T")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -332,7 +359,7 @@ _GLYPH = {
     NOTES: "n", ANNOTATE: "a", COMPARE: "c", HISTORY: "i", NUMBERS: "#",
     NOTE_ADD: "a", NOTE_EDIT: "e", NOTE_WITHDRAW: "r", NOTE_PURGE: "p", NOTE_JOURNAL: "v",
     COMPLETE: "Tab", REMOVED: "r", BREAKDOWN: "b", EXPAND: "t", CEILING: "p",
-    SCREENS: "F2-F6 ^G",
+    SCREENS: "F2-F7 ^G",
     HOME: "Esc",
     ROOT: "r",
     NOTEPAD_EDIT: "e",
@@ -355,6 +382,8 @@ _GLYPH = {
     FORM_WRITE: "w",
     ROLLBACK_NOW: "n",
     ROLLBACK_DELAY: "t",
+    RENAME_GROUP: "c",
+    KEY_TABLE: "t",
 }
 
 
@@ -363,18 +392,18 @@ def _literal(action: str) -> "tuple[int, ...]":
     count = _pick_count(action)
     if count:
         return tuple(range(ord("1"), ord("1") + count))
-    return _LITERAL.get(action, ())
+    return _LITERAL.get(base(action), ())
 
 
 def _glyph(action: str) -> str:
     count = _pick_count(action)
     if count:
         return "1" if count == 1 else f"1-{count}"
-    return _GLYPH[action]
+    return _GLYPH[base(action)]
 
 
 def _label_key(action: str) -> str:
-    return "tui.keys.pick" if _pick_count(action) else "tui.keys." + action
+    return "tui.keys.pick" if _pick_count(action) else "tui.keys." + action.replace(_OBJECT, "_")
 
 
 #: The curses constants each action is bound to, by name.
@@ -395,7 +424,7 @@ def _special(curses, action: str) -> "tuple[int, ...]":
     v0.32.0 — only *action*'s own names are looked up. The table used to be
     built whole on every call, so resolving Enter read KEY_LEFT too.
     """
-    return tuple(getattr(curses, name) for name in _SPECIAL.get(action, ()))
+    return tuple(getattr(curses, name) for name in _SPECIAL.get(base(action), ()))
 
 
 #: v0.33.0 — the arrow and page keys a terminal sends when it ignores the
@@ -459,7 +488,7 @@ def resolve(curses, ch: int, actions: "tuple[str, ...]") -> "str | None":
     root_pressed(ch, actions)               # v0.46.0 — r, when the menu offers it
     for action in actions:
         if ch in _literal(action) or ch in _special(curses, action):
-            return action
+            return base(action)
     return None
 
 
@@ -506,7 +535,7 @@ def conflicts(actions: "tuple[str, ...]") -> "list[str]":
     clash = []
     for action in actions:
         for key in _literal(action):
-            if key in seen and seen[key] != action:
+            if key in seen and base(seen[key]) != base(action):
                 clash.append(f"{action} and {seen[key]} both bind {key!r}")
             seen[key] = action
     return clash
