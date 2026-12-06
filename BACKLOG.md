@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-12-05.
+Last updated: 2026-12-06.
 
 ## Severity
 
@@ -25,12 +25,6 @@ Last updated: 2026-12-05.
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
 | 🟡 LOW | B-068 | Before running a plugin, the parent reads its file again by name (following a link) for its static check; to read through a descriptor, as the rest does since 0.44.0. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-060 | Run from BOB any command it proposes, always after a confirmation; not allowing it is the exception, with its reason. | 0.49.0 |
-| 🟢 ENHANCEMENT | B-063 | A sixth entry in --bob-tui to run audits interactively, and to apply fixes there after a confirmation. | 0.49.0 |
-| 🟢 ENHANCEMENT | B-072 | When the team is created, choose its group's name; rename it from the "The team" screen rather than from a fifth menu entry. | 0.49.0 |
-| 🟢 ENHANCEMENT | B-073 | In "The masters and their mail", the "Daily summary at" row shows only when the sending choice includes a daily summary. | 0.49.0 |
-| 🟢 ENHANCEMENT | B-074 | Wherever Space marks a row, the ✔ tick is always shown in addition to the colour; the rule written in the conventions. | 0.49.0 |
-| 🟢 ENHANCEMENT | B-075 | Key labels in the banners say what they act on ("a add note" rather than "a add"). | 0.49.0 |
 | 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.50.0 |
 | 🟢 ENHANCEMENT | B-064 | Create an account from BOB, as smoothly as possible; how the password is handled is still to be defined. | 0.50.0 |
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | pending |
