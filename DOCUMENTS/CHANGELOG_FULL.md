@@ -6,6 +6,258 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.49.0] — 2026-12-06
+
+**Minor — audits run from `--bob-tui`, their fixes chosen there; the commands BOB proposes run once asked, or say why not.**
+
+What changes for which host:
+
+- **You open `bob --bob-tui`**: the menu has a sixth entry, the audit, on F7
+  (section 1); `t` shows the table of every key (section 4).
+- **You apply fixes with `--fix --apply`**: a new option, `--fix-only=KEY,…`,
+  keeps the fixes of the findings named; a fix chosen that way whose command is
+  made of `&&` steps runs step by step (section 2). Without `--fix-only`,
+  `--fix --apply` runs as before.
+- **You use `--manage-team`**: the group's name is asked when the team is
+  created; the menu has four entries, the group shown and renamed on the team's
+  screen; the daily summary's time is shown only when a summary is sent
+  (section 3).
+- **Every screen**: key labels name their object; a marked row shows ✔
+  (section 4).
+- **Anything else**: nothing changes. No score, finding key, JSON-schema,
+  CSV-column or exit-code change.
+
+### 1. An audit from the screens (B-063)
+
+`bob --bob-tui`, entry 6 (F7, or `bob --bob-tui=audit`), designed with the user
+(30 November and 5 December 2026). The screen runs as the calling account (as
+every screen since 0.46.0); the audit is root's, through that account's own
+sudo or doas — BOB grants no right of its own.
+
+- **Before the audit**: the profile (none given — the one kept or BOB's choice
+  — or one of the four BOB ships; a profile chosen here is kept for the audits
+  after, as `--profile` is), the sections (✔ among the 57 `--check` takes; the
+  10 always on stay), `--exhaustive`, and the audit's language (`--english`,
+  `--french`; it follows the screen's until chosen).
+- **The run**: the exact command is shown on a page of its own
+  (`sudo bob -d --profile=… --check=… --french`, or `bob -d …` as root), `x`
+  then `y` run it. BOB's screen pauses and the terminal is the command line's:
+  sudo asks for the password its rules require, the audit shows its progress
+  and duration, Ctrl+C stops it, a first `-d` asks where to keep the reports.
+  Enter comes back to BOB. The audit is the command line's own: same score,
+  same findings, same exit code, said with its meaning. On a host with neither
+  sudo nor doas, the screen says so and runs nothing.
+- **The result**: the report just written opens in the preview of
+  `--manage-logs` (score, findings, comparison, computation, history, notes);
+  the screen then names it, with its fixes counted.
+- **The fixes**: from the report's state (a new `fixes` list in
+  `<report>.state`, written by `-d`; a report written before 0.49.0 has none,
+  and the screen says so). Each one is shown with its command, in three groups:
+  the fixes `--fix --apply` runs (Space marks, `a` all, `x` applies the marked
+  ones, else the one under the cursor), the reads (`x` runs one, section 2),
+  and the ones BOB does not run, each with its reason. Applying shows the
+  command first — `sudo bob -d --fix --apply --fix-only=KEY,… --french` — then
+  runs it on the terminal: an audit made afresh (a firewall rule's number may
+  have moved since the report), then the commands of those findings only, each
+  asked `[y/N]` and written to the journal of fixes. `-y` is never given.
+  A fix that carries no finding key cannot be chosen there: the screen says to
+  apply it with `bob --fix --apply`.
+
+`--fix-only=KEY,…` (requires `--fix`) is the command line's: finding keys
+(`section.finding`), comma-separated; a key the fresh audit no longer finds is
+said ("Not in this audit (fixed since, or no longer measured)").
+
+### 2. The commands BOB proposes, run once asked (B-060)
+
+Decided with the user (30 November 2026): every command BOB proposes can be run
+from BOB, always after a confirmation; not running one is the exception, and
+its reason is said. 0.46.0 did it for the team's group (`x`); this release
+does it for the fixes.
+
+BOB runs a command it proposes **without a shell**, as steps: split at `&&`
+alone, each step a list of arguments. It runs it only when its steps are the
+very programs and arguments bash would run, word for word: two readings,
+Python's `shlex` and BOB's own (bash's rules for quotes and backslashes), must
+give the same arguments, and no step may start with a word bash reads itself.
+A test compares the steps with what the real bash runs, on 87 commands (quotes,
+backslashes, empty arguments, quoted and unquoted operators, braces, first
+words, BOB's own commands): 49 run as bash runs them, 38 are refused, none
+differs. It does not
+run, and says why:
+
+- **an access it can cut**: any `ufw` command, an `iptables`/`nft` policy that
+  drops, `gpasswd -d`, `delgroup`/`deluser` — "run it yourself,
+  keeping a way back in (a local console, a second SSH session)";
+- **a shell it needs**: an operator other than `&&` (`|`, `;`, `||`, a
+  redirection), a brace, a comment, a line break, or a first word bash reads
+  itself — an assignment (`VAR=value p`), a reserved word (`!`, `time`,
+  `if`…), a builtin (`exec`, `cd`, `echo`, `test`…: bash runs its own, not the
+  file);
+- **a part a shell would expand**: `$` or a backquote outside single quotes;
+  outside any quote `*`, `?`, a `[…]` pattern, a brace list (`{a,b}`,
+  `{1..3}`, nested ones), a `~` starting a word or following `=` or `:`;
+- **an editor** (`nano`, `vi`, `vim`, `emacs`, `editor`);
+- **quoting that cannot be read as bash reads it**: an unclosed quote, a
+  trailing backslash, a quoted or escaped operator (`'&&'`), `"\$"` in double
+  quotes — where the two readings differ.
+
+Then:
+
+- **A change** (a fix's command) made of such steps, chosen on the audit
+  screen, runs through `--fix --apply --fix-only`: one step after the other,
+  each shown and asked `[y/N]` ("… — step 1 of 2"), each written to the journal
+  of fixes as its own command under the finding's key; a step not applied —
+  declined or failed — stops the ones after it ("Not run: the step before it
+  was not applied."). The box counts the fixes and says under it how many run
+  in steps; the closing line counts the commands. Never under `-y`: there, such
+  a command stays among the ones BOB does not run.
+- **A read** — a command BOB classes as a diagnostic (`stat`, `getcap`,
+  `smartctl -a`, `aa-status`…): its classification, not a proof that the
+  command has no effect — runs from the audit screen: `x` shows its steps on a
+  page of their own, `x` then `y` run them on the terminal, one after the
+  other, through the calling account's own sudo or doas (a `sudo` or `doas`
+  written in the command, by name or path, is replaced by that account's; one
+  with its own options — `sudo -u`, `sudo -n`, `doas -u` — or alone runs as
+  written; as root, without one), stopping at the first that fails; its exit
+  code is said. A read is not marked with the fixes, and is not journaled.
+
+### 3. `--manage-team` (B-072, B-073)
+
+Asked by the user, 5 December 2026.
+
+- **The group's name at creation**: after "Create the team?", BOB asks the
+  name of the team's Linux group (Enter: `bob`; Esc creates nothing). Another
+  name goes through the path of 0.46.0: a group that does not exist is offered
+  to `x`, and once created it is not given to the team unasked — `c` does it.
+- **The group on the team's screen**: the menu's fifth entry ("The team's
+  group") is gone — four entries; the team's screen shows the group above its
+  members, and `c` renames it.
+- **The daily summary's time**: "Daily summary at" is shown — and reachable by
+  the cursor — only when the sending choice sends a summary ("the first of the
+  day, and a daily summary", "a daily summary only"). The time recorded is
+  kept. The same rule in the text view of the team and in the footer of the
+  team's mails.
+
+### 4. Every screen
+
+- **A key's label names what it acts on** (B-075; the table of labels was
+  presented and accepted as it was): `a add note` (was `a add`), `d forget
+  folder` on `--manage-logs`' folders (the folder is forgotten, its reports
+  kept; it read `delete`), `n new job`, `d remove member`, `c reports folder`,
+  `b score math`… `n` and `d`, which serve on many screens, are named screen
+  by screen. Some banners take one more line at 80 columns.
+- **`t` on the menu of `bob --bob-tui`**: every key of every screen, one ruled
+  table per wizard — screen, key, action — read from the very lists the banners
+  are drawn from. Text being typed and confirmations are said at the foot, not
+  listed.
+- **✔ on every row marked by Space** (B-074), with the marks' colour — `✓`
+  and `[x]` are gone; a ticked box reads `[✔]`. Written in `CONVENTIONS.md`.
+  One exception, written there too: on a notepad's permissions, Space cycles
+  between three rights, written out in words.
+
+### Found while measuring, and fixed before this release
+
+Never released — found on the real Linux Mint, by the user using the screen,
+or by reading this changelog against the code:
+
+- quoted `$` and `*` were refused ("a shell would expand part of it") — BOB's
+  own Samba fix (`sed` with `'…[[:space:]]*…'`);
+- `#` inside a word was read as the start of a comment (`echo a#b c` would
+  have run as `echo a`); `[ab]` and `{a,b}` outside quotes went through as
+  written; a line break outside quotes was read as a blank (two commands run
+  as one);
+- found by the external reading of this changelog, measured against bash: a
+  quoted or escaped `&&` (`'&&'`, `"&&"`, `\&\&`) cut the command where bash
+  passes it as an argument — `p '&&' q` would have run `q`; in double quotes,
+  `"\$HOME"` would have passed `\$HOME` where bash passes `$HOME`; a
+  `/usr/bin/sudo` went through a second sudo, and a `sudo` alone became no
+  command as root; at 80×24, the whole text and the command of the fix under
+  the cursor were drawn below a long list, out of sight (they follow the
+  cursor's row now);
+- found by the second external reading, measured against bash: a nested
+  brace list (`{a{b},c}`, which bash expands to `a{b} c`) went through as
+  written; a first word bash reads itself — `VAR=value p`, `! p`, `time p`,
+  `exec p` — would have been run as a program; a step waited for the last
+  command applied to read as its own step before it, so two fixes starting
+  with the same step — or one step written twice — ran a step whose own step
+  before had been declined; the keys and kinds of the commands `--fix --apply`
+  does not run were found again by message and command, so two findings
+  saying the same took the last one's;
+- the command's page showed a step's arguments without their quotes
+  (`stat /usr/local/bin/bob bench suid` read as three arguments where BOB
+  passed one);
+- one fix in two steps was counted "2 automatic fix(es)", then "0 of 2 fix(es)
+  applied";
+- on the audit screen, at 100 columns: the fixes' header and the command were
+  cut at the edge, a long fix lost its end, the keys of an empty list did
+  nothing; the cursor stopped on rows that are not choices.
+
+### Measured
+
+On a real **Linux Mint 22.3** (Python 3.12, sudo), 5 December 2026, as an
+account of the `sudo` group, in French, at 100 columns:
+
+- an audit run from F7, sudo asking the account's password, the report opened
+  in the preview; a fix (`net.ipv4.tcp_syncookies`) applied through
+  `--fix-only`, asked, journaled;
+- a read: two SUID binaries placed outside any package, one named with spaces
+  — sudo's log shows `stat '/usr/local/bin/bob bench suid'` then
+  `stat /usr/local/bin/bobbench-suid`, one argument each, exit code 0;
+- a change in two steps (`map to guest = bad user` in `smb.conf`): both steps
+  asked and applied, two entries in the journal of fixes, `bob --fix-journal`
+  INTACT, the next audit "Resolved: samba.map_to_guest"; the original file put
+  back, step 1 declined: step 2 not run, the file unchanged.
+
+In the tests: BOB's steps against the real bash (above); the audit screen at
+80×24 on a fake screen, 30 fixes.
+
+Not measured: the audit screen through doas (Alpine), and as root without an
+account behind it; `--manage-team`'s changes (B-072, B-073) on a real host —
+tested on fake screens only.
+
+Limits:
+
+- the "Sections" row of the screen's home is cut at the edge when many are
+  chosen (the count is said; the whole list is on the sections' screen and on
+  the command's page);
+- the report written by a `--fix --apply` launched from the screen is the
+  fresh audit's, made before the commands: it still lists the fix just
+  applied — the next audit sees it resolved;
+- sudo asks for the password again on each new terminal, and `--fix --apply`
+  asks again for its own commands;
+- whether a command changes nothing is BOB's classification of it (a
+  diagnostic); the reads BOB runs today are `stat`, `getcap`,
+  `smartctl -a`, `fail2ban-client status`, `aa-status`, `ls`,
+  `docker`/`podman inspect` and a `grep` of `/sys`; the ones with a pipe (`du`,
+  the SSH log, the firewall rules of a bridge) are not run, and neither are the
+  multi-line SMART tips, which start a self-test (comments, line breaks).
+
+### What did not change
+
+- No score, finding key, option meaning, exit-code meaning, JSON-schema or
+  CSV-column change; `EXPLAIN_KEYS` unchanged.
+- `--fix --apply` without `--fix-only`: the same commands, the same order, the
+  same questions, the same journal.
+- New: the option `--fix-only=KEY,…` and `--bob-tui=audit` (both in the bash
+  completion); a `fixes` list in `<report>.state`.
+- Output that changes: the banners' labels; ✔ marks; the `--manage-team` menu
+  (four entries: its digit `5` is gone); the team's text view and mail footer
+  when no summary is sent.
+
+### The bench
+
+`scripts/mutate.py` keeps the originals of the files it mutates in a folder of
+its own tree, and refuses a second run on the same tree. It was one folder for
+every tree: a run on a copy of the tree put back, in the real one, a file older
+than the fixes above — seen by the guards, the fixes made again.
+
+**Tests** 28710 → **29385** (new: `test_v0490_audit_screen.py`,
+`test_v0490_run_commands.py`, `test_v0490_plan_vs_bash.py`, `test_v0490_key_labels.py`,
+`test_v0490_key_table.py`, `test_v0490_space_marks.py`), mutations 3122 →
+**3214**, all killed.
+
+---
+
 ## [0.48.0] — 2026-12-05
 
 **Minor — SSH in `--manage-config`: each directive beside what this host applies; assisted edits with a timed rollback.**

@@ -37,14 +37,14 @@ def _print_unapplied(diag_items, manual_items, t, _c) -> None:
     if diag_items:
         print()
         print(f"  {_c.yellow_bold}{t('fixes.diagnostic_items_title')}{_c.reset}")
-        for msg, cmd in diag_items:
+        for msg, cmd, *_ in diag_items:
             print(f"  •  {msg}")
             print(f"     {_c.dim}ℹ {_c.reset}"
                   f"{_output.command(cmd.replace(chr(10), ' ').strip())}")
     if manual_items:
         print()
         print(f"  {_c.yellow_bold}{t('fixes.manual_items_title')}{_c.reset}")
-        for msg in manual_items:
+        for msg, *_ in manual_items:
             print(f"  • {msg}")
 
 
@@ -136,9 +136,16 @@ def _shell_words(cmd: str) -> "list[list[tuple[str, str]]]":
                 quote = ""
             else:
                 word.append((c, "'"))
+        elif c == "\\" and quote == '"' and cmd[i + 1:i + 2] not in ('$', '`', '"', '\\', '\n'):
+            word.append(("\\", '"'))                # in double quotes, a backslash before
+                                                    # anything else is itself (bash)
         elif c == "\\" and i + 1 < len(cmd):
             i += 1
-            word.append((cmd[i], quote or "\\"))
+            if cmd[i] == "\n" and not quote:      # a shell joins the lines: not BOB
+                words += [word, [("\n", "")]] if word else [[("\n", "")]]
+                word = []
+            else:
+                word.append((cmd[i], "\\"))           # escaped: the character itself
         elif quote == '"':
             if c == '"':
                 quote = ""
@@ -151,12 +158,56 @@ def _shell_words(cmd: str) -> "list[list[tuple[str, str]]]":
             if word:
                 words.append(word)
             word = []
+            if c == "\n":                          # a line break ends a command
+                words.append([("\n", "")])
         else:
             word.append((c, ""))
         i += 1
     if word:
         words.append(word)
     return [[(c, q) for c, q in w if c] or [("", "'")] for w in words]
+
+
+#: The characters shlex (punctuation_chars) groups into operator tokens.
+_SHLEX_OPERATORS = frozenset("();<>|&")
+
+
+def _bash_args(words: "list[list[tuple[str, str]]]") -> "list[str]":
+    """The arguments bash would pass for these words, the operators left out:
+    each word cut at its unquoted operators (``a&&b`` is ``a``, ``b``)."""
+    out: "list[str]" = []
+    for w in words:
+        piece, started = "", False
+        for c, q in w:
+            if q == "" and c in _SHLEX_OPERATORS:
+                if started:
+                    out.append(piece)
+                piece, started = "", False
+            else:
+                piece, started = piece + c, True
+        if started:
+            out.append(piece)
+    return out
+
+
+#: v0.49.0 (external review n° 2, measured against bash 5.2, 6 December 2026)
+#: — a step's first word bash reads itself, not as a program on PATH: an
+#: assignment ("VAR=value p" runs p, VAR in its environment), a reserved word
+#: ("! p", "time p", "if", "[["…), a builtin ("exec p", "cd", "echo": bash's
+#: own, not the file). BOB would have run that word as a program: not run.
+_BASH_RESERVED = frozenset("! [[ ]] case coproc do done elif else esac fi for function if in select "
+                           "then time until while { }".split())
+_BASH_BUILTINS = frozenset(". : [ alias bg bind break builtin caller cd command compgen complete compopt "
+                           "continue declare dirs disown echo enable eval exec exit export false fc fg "
+                           "getopts hash help history jobs kill let local logout mapfile popd printf pushd "
+                           "pwd read readarray readonly return set shift shopt source suspend test times "
+                           "trap true type typeset ulimit umask unalias unset wait".split())
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=")
+
+
+def _bash_reads_first(word: str) -> bool:
+    """Whether bash reads *word*, first of a step, itself (see above)."""
+    return word in _BASH_RESERVED or word in _BASH_BUILTINS or bool(_ASSIGNMENT.match(word))
 
 
 def _expands(words: "list[list[tuple[str, str]]]") -> bool:
@@ -172,7 +223,10 @@ def _expands(words: "list[list[tuple[str, str]]]") -> bool:
             return True
         if any(c in "*?" for c in bare) or re.search(r"\[[^\]]*\]", bare):
             return True
-        if re.search(r"\{[^{}]*(,|\.\.)[^{}]*\}", bare) or re.search(r"(^|[=:])~", bare):
+        # External review n° 2 (6 December 2026), measured: a nested list
+        # ("{a{b},c}" → a{b} c) went through as written; any "," or ".."
+        # between an unquoted "{" and a later "}" is taken for a list.
+        if re.search(r"\{.*(,|\.\.).*\}", bare) or re.search(r"(^|[=:])~", bare):
             return True
     return False
 
@@ -181,7 +235,8 @@ def plan(cmd: str) -> "tuple[list[list[str]], str]":
     """*cmd* as the steps BOB can run without a shell — ``(steps, "")`` — or
     no step and why: ``access`` (a command that can cut the access, the
     firewall included), ``interactive`` (an editor), ``quoting``, ``shell``
-    (an operator other than ``&&``, a brace, a comment), ``expansion``
+    (an operator other than ``&&``, a brace, a comment, a line break, a first word
+    bash reads itself: an assignment, a reserved word, a builtin), ``expansion``
     (what :func:`_expands` finds a shell would expand)."""
     if _LOCKOUT_COMMANDS.search(cmd) or re.search(r"(?<![\w-])ufw(?![\w-])", cmd):
         return [], "access"
@@ -195,6 +250,18 @@ def plan(cmd: str) -> "tuple[list[list[str]], str]":
         tokens = list(lex)
     except ValueError:
         return [], "quoting"
+    words = _shell_words(cmd)
+    # Before 0.49.0's release (self-review, 5 December 2026) — shlex took a
+    # line break for a blank: "df -h /\nlsblk -f" read as one command.
+    if any(w and w[0] in (("#", ""), ("\n", "")) for w in words):
+        return [], "shell"
+    # External review of 0.49.0 (5 December 2026), measured against bash: shlex
+    # gives a quoted or escaped "&&" ('&&', "&&", \&\&) the operator's token
+    # (the command was cut there), and in double quotes keeps the backslash of
+    # "\$" and "\`", which bash drops. BOB runs shlex's words only where they
+    # are bash's own, word for word; when the two readings differ, it does not.
+    if [tok for tok in tokens if not (tok and set(tok) <= _SHLEX_OPERATORS)] != _bash_args(words):
+        return [], "quoting"
     steps: "list[list[str]]" = [[]]
     for tok in tokens:
         if tok == _STEP_JOIN:
@@ -205,8 +272,7 @@ def plan(cmd: str) -> "tuple[list[list[str]], str]":
             steps[-1].append(tok)
     if not tokens or any(not step for step in steps):
         return [], "shell"
-    words = _shell_words(cmd)
-    if any(w and w[0] == ("#", "") for w in words):
+    if any(_bash_reads_first(step[0]) for step in steps):
         return [], "shell"
     if _expands(words):
         return [], "expansion"
@@ -501,11 +567,14 @@ def fix_items(findings, config):
     auto_items   = [(f.message, f.cmd, f.fix_action, f.key) for f in actionable
                     if f.cmd and f.cmd_type == "fix"
                     and (f.fix_action or _can_apply_unattended(f.cmd))]
-    diag_items   = [(f.message, f.cmd) for f in actionable
+    # v0.49.0 (external review n° 2, 6 December 2026) — each item keeps its
+    # finding's key and command type: they were found again by (message,
+    # command), and two findings saying the same took the last one's.
+    diag_items   = [(f.message, f.cmd, f.key, f.cmd_type) for f in actionable
                     if f.cmd and not (f.cmd_type == "fix"
                                       and (f.fix_action
                                            or _can_apply_unattended(f.cmd)))]
-    manual_items = [f.message for f in actionable if not f.cmd]
+    manual_items = [(f.message, f.key) for f in actionable if not f.cmd]
     return auto_items, diag_items, manual_items
 
 
@@ -528,13 +597,10 @@ def fix_state(findings, config) -> "list[dict]":
     command not run, its reason said) or ``manual`` (no command). The same
     buckets as :func:`run_fixes`, through :func:`fix_items`."""
     auto, diag, manual = fix_items(findings, config)
-    # diag and manual carry no key: each is matched back to its finding.
-    key_of = {(f.message, f.cmd or ""): f.key for f in findings}
-    type_of = {(f.message, f.cmd or ""): f.cmd_type for f in findings}
     entries = [{"key": k or "", "message": m, "cmd": c, "kind": "auto"} for m, c, _a, k in auto]
-    entries += [{"key": key_of.get((m, c or ""), ""), "message": m, "cmd": c,
-                 "kind": _diag_kind(c, type_of.get((m, c or ""), "fix"))} for m, c in diag]
-    entries += [{"key": key_of.get((m, ""), ""), "message": m, "cmd": "", "kind": "manual"} for m in manual]
+    entries += [{"key": k or "", "message": m, "cmd": c,
+                 "kind": _diag_kind(c, ct or "fix")} for m, c, k, ct in diag]
+    entries += [{"key": k or "", "message": m, "cmd": "", "kind": "manual"} for m, k in manual]
     return entries
 
 
@@ -575,28 +641,30 @@ def run_fixes(engine, config, t) -> None:
     # would not run whole (its steps joined by &&), named by --fix-only, runs
     # step by step: each step a command of its own, asked and journaled; a
     # step not applied stops the ones after it. Never under -y.
-    step_prev: "dict[tuple, str]" = {}      # (message, step, key) → the step before it
+    # v0.49.0 (external review n° 2, then measured, 6 December 2026) — a step
+    # waits for its own step before it, the very item: it waited for the last
+    # command applied to read as that step, and two fixes starting with the
+    # same step (or one step written twice) ran a step whose own was declined.
+    step_prev: "dict[int, tuple]" = {}      # id(step item) → the step item before it
+    applied_items: "set[int]" = set()
     # Mint bench, 5 December 2026 — the box said "2 automatic fix(es)" over
     # one fix in two steps, and "0 of 2 fix(es) applied" after it: a step is a
     # command, not a fix. The fixes are counted; the steps are said under it.
     stepped, step_items = 0, 0
     if only and not config.yes:
-        type_of = {(f.message, f.cmd or ""): f.cmd_type for f in findings}
-        key_of = {(f.message, f.cmd or ""): f.key for f in findings}
         kept = []
-        for msg, cmd in diag_items:
+        for msg, cmd, key, ctype in diag_items:
             steps, why = plan(cmd)
-            if why or type_of.get((msg, cmd)) == "check":
-                kept.append((msg, cmd))
+            if why or ctype == "check":
+                kept.append((msg, cmd, key, ctype))
                 continue
-            prev = ""
+            prev = None
             for n, step in enumerate(steps, 1):
-                item = (t("fixes.step", message=msg, n=n, total=len(steps)), shlex.join(step), None,
-                        key_of.get((msg, cmd), ""))
-                if prev:
-                    step_prev[(item[0], item[1], item[3])] = prev
+                item = (t("fixes.step", message=msg, n=n, total=len(steps)), shlex.join(step), None, key or "")
+                if prev is not None:
+                    step_prev[id(item)] = prev
                 auto_items.append(item)
-                prev = item[1]
+                prev = item
             stepped, step_items = stepped + 1, step_items + len(steps)
         diag_items = kept
 
@@ -704,12 +772,13 @@ def run_fixes(engine, config, t) -> None:
         _authenticate(t)
 
     print()
-    for msg, cmd, action, key in sorted_items:
+    for item in sorted_items:
+        msg, cmd, action, key = item
         safe_cmd = cmd.replace("\n", " ").strip()
         print(f"  ✖  {msg}")
         print(f"  → {_output.command(safe_cmd)}")
-        before = step_prev.get((msg, cmd, key))
-        if before is not None and applied_cmds[-1:] != [before]:
+        before = step_prev.get(id(item))
+        if before is not None and id(before) not in applied_items:
             print(f"  ✖ {t('fixes.step_skipped')}")       # the step before it was not applied
             skipped_cmds += 1
             print()
@@ -783,6 +852,7 @@ def run_fixes(engine, config, t) -> None:
             if status == "ok":
                 print(f"  ✔ {t('fixes.applied')}")
                 applied_cmds.append(cmd)
+                applied_items.add(id(item))
             elif status == "unconfirmed":
                 # It ran and exited 0, but the effect could not be read
                 # back: neither applied nor failed.

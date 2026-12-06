@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.48.0
+Version:        0.49.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,19 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sun Dec 06 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.49.0-1
+- --bob-tui, F7: an audit chosen and run from the screens (profile,
+  sections, --exhaustive, language), through the calling account's own
+  sudo or doas; its report opens in the preview, its fixes are marked
+  there and applied with the new --fix --apply --fix-only=KEY,...
+- A command BOB proposes made of steps joined by && runs without a
+  shell, step by step, each asked and journaled, only when its steps are
+  what bash would run; otherwise its reason is said.
+- t on the menu of --bob-tui: every key of every screen, in ruled tables;
+  key labels name what they act on; a marked row shows a check mark.
+- --manage-team: the group's name asked at creation, renamed with c on
+  the team's screen; the daily summary's time shown only when one is sent.
+
 * Sat Dec 05 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.48.0-1
 - --manage-config, SSH: a base of 62 directives, each explained beside
   what this host applies (entry 5, or i on a line of a file).

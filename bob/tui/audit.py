@@ -439,10 +439,22 @@ def _fixes(stdscr, curses, t, has_color, choices: Choices, last: "Path | None") 
         if auto:
             body += _fl._wrap([("  " + t("audit_tui.fixes_head", count=len(auto)), "body")], w) + [("", "body")]
         rows: "list[int]" = []
+        here = items[cursor]
+
+        # External review (5 December 2026), measured at 80×24: under a long
+        # list, the cursor's whole text and command, drawn below the list,
+        # scrolled out of sight. They follow the cursor's row now.
+        detail: "list[tuple[str, str]]" = []
+        if len(f"    {cursor + 1:>2}  {_label(here)}") > w - 1:
+            detail.append(("        " + _label(here), "body"))      # its row is cut at the edge
+        detail.append(("        " + here["cmd"], "verbatim"))
+        detail = _fl._wrap(detail, w)
         for i, f in enumerate(auto):
             on = i in marked
             rows.append(len(body))
             body.append((f"{' ✔' if on else '  '}{i + 1:>2}  {_label(f)}", "marked" if on else "body"))
+            if i == cursor:
+                body += detail
         if reads:
             if auto:
                 body.append(("", "body"))
@@ -450,16 +462,13 @@ def _fixes(stdscr, curses, t, has_color, choices: Choices, last: "Path | None") 
             for j, f in enumerate(reads, len(auto) + 1):
                 rows.append(len(body))
                 body.append((f"  {j:>2}  {f['message']}", "body"))
-        here = items[cursor]
-        tail: "list[tuple[str, str]]" = [("", "body")]
-        if len(f"    {cursor + 1:>2}  {_label(here)}") > w - 1:
-            # The row is cut at the screen's edge: its whole text here.
-            tail.append(("    " + _label(here), "body"))
-        tail.append(("    " + here["cmd"], "verbatim"))
-        body += _fl._wrap(tail + _others(), w)
+                if j - 1 == cursor:
+                    body += detail
+        shown_to = rows[cursor] + len(detail)                     # the cursor's row and its detail
+        body += _fl._wrap(_others(), w)
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
-        _fl._draw(stdscr, curses, t, title, body, keys, has_color,
-                  _fl._follow(rows[cursor], 0, body_h), rows[cursor], status)
+        top = min(_fl._follow(shown_to, 0, body_h), rows[cursor])
+        _fl._draw(stdscr, curses, t, title, body, keys, has_color, top, rows[cursor], status)
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)
@@ -495,8 +504,10 @@ def _privileged(step: "list[str]", words: "list[str]") -> "list[str]":
     """*step* through the person's own sudo or doas (*words*; none as root),
     as --fix --apply runs a command: the sudo or doas BOB wrote in front of it
     gives way to theirs."""
-    if step and step[0] in ("sudo", "doas"):
-        if step[1:2] and step[1].startswith("-"):
+    # External review (5 December 2026): /usr/bin/sudo is sudo too; a sudo
+    # with nothing after it stays as written (as root it became no command).
+    if step and Path(step[0]).name in ("sudo", "doas"):
+        if len(step) == 1 or step[1].startswith("-"):
             return list(step)                # options of its own (sudo -u …): run as written
         return words + step[1:]
     return words + list(step)

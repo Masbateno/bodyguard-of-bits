@@ -139,6 +139,17 @@ def test_fix_only_keeps_the_chosen_findings_and_says_one_no_longer_found():
     assert "Not in this audit (fixed since, or no longer measured): backup.none." in out
 
 
+def test_fix_only_never_falls_back_on_another_fix():
+    """External review (5 December 2026): a key absent, or only the start of
+    another, applies nothing else — the keys are matched whole."""
+    found = [_finding("ssh.root_login", "root may log in"), _finding("firewall.inactive", "the firewall is off")]
+    out = _dry_run(found, ["backup.none"])
+    assert "root may log in" not in out and "the firewall is off" not in out
+    assert "Not in this audit (fixed since, or no longer measured): backup.none." in out
+    out = _dry_run(found, ["ssh.root"])
+    assert "root may log in" not in out
+
+
 def test_without_fix_only_every_fix_is_offered():
     found = [_finding("ssh.root_login", "root may log in"), _finding("firewall.inactive", "the firewall is off")]
     out = _dry_run(found, [])
@@ -161,6 +172,19 @@ def test_the_state_keeps_each_fix_with_its_key_and_kind():
         ("ssh.root_login", "auto"), ("disk.smart", "read"), ("updates.lists", "steps"),
         ("firewall.off", "diag"), ("perms.pipe", "diag"), ("backup.none", "manual")]
     assert kept[0] == {"key": "ssh.root_login", "message": "root may log in", "cmd": "/bin/true", "kind": "auto"}
+
+
+def test_two_findings_alike_keep_each_its_own_key_and_kind():
+    """External review n° 2 (6 December 2026) — the keys of the fixes --fix
+    --apply does not run were found again by (message, command): two findings
+    saying the same, with the same command, took the last one's key and kind."""
+    found = [_finding("disk.smart_sda", "a disk fails", "stat /a && stat /b", cmd_type="check"),
+             _finding("disk.smart_sdb", "a disk fails", "stat /a && stat /b"),
+             _finding("backup.none", "no backup", cmd=""),
+             _finding("backup.offsite", "no backup", cmd="")]
+    kept = fixes.fix_state(found, types.SimpleNamespace(check_only=None))
+    assert [(k["key"], k["kind"]) for k in kept] == [
+        ("disk.smart_sda", "read"), ("disk.smart_sdb", "steps"), ("backup.none", "manual"), ("backup.offsite", "manual")]
 
 
 def test_the_state_written_beside_a_report_is_read_back(tmp_path):
@@ -363,6 +387,25 @@ def test_a_fix_too_long_for_its_row_is_said_whole_under_the_list(terminal, folde
     scr = run(DOWN, DOWN, ENTER, ESC, "q")
     fixes_screen = next(f for f in scr.frames if "The fixes of bob_2026-12-05_19-00-00.log" in f)
     assert "END-OF-MESSAGE" in fixes_screen
+
+
+def test_on_a_small_terminal_the_cursor_s_command_stays_in_sight(terminal, folder):
+    """External review (5 December 2026), measured at 80×24: with 30 fixes, the
+    whole text and the command of the fix under the cursor were drawn below
+    the list — out of sight once it scrolled."""
+    many = [{"key": f"s.k{i}", "message": f"Fix number {i} " + "and a message that cannot fit on one row " * 2,
+             "cmd": f"sysctl -w net.test.k{i}=1", "kind": "auto"} for i in range(30)]
+    report(folder, "bob_2026-12-05_19-00-00.log", many)
+
+    class Small(_Screen):
+        def getmaxyx(self):
+            return 24, 80
+    scr = Small(keys(DOWN, DOWN, ENTER, *([DOWN] * 29), ESC, "q"))
+    assert screen.run(scr, None, i18n.t) == 0
+    last = scr.frames[-2]                                              # the cursor on the 30th
+    assert "sysctl -w net.test.k29=1" in last and "Fix number 29" in last
+    first = next(f for f in scr.frames if "The fixes of" in f)
+    assert "sysctl -w net.test.k0=1" in first
 
 
 def test_with_no_fix_it_runs_no_key_to_mark_or_run_is_announced_nor_acts(terminal, folder):

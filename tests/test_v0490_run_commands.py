@@ -9,7 +9,7 @@ its reason said.
 - ``--fix --apply --fix-only=KEY``: a change made of such steps runs one step
   after the other, each asked and journaled, a step not applied stopping the
   ones after it — never under ``-y``;
-- on --bob-tui's audit screen (F7): the reads — commands that change nothing —
+- on --bob-tui's audit screen (F7): the reads — commands BOB classes as diagnostics —
   run with x on the terminal, through the person's own sudo or doas, each step
   shown first, stopping at the first that fails.
 """
@@ -48,19 +48,29 @@ def test_steps_are_split_at_and_and_alone_their_quoting_kept():
     ("", "shell"),
     ("chmod 600 ~/.netrc", "expansion"),
     ("ls /etc/*.conf", "expansion"),
-    ("echo $HOME", "expansion"),
-    ("echo `id`", "expansion"),
+    ("ls $HOME", "expansion"),
+    ("ls `id`", "expansion"),
     ("sudo ufw allow 22/tcp && sudo ufw --force enable", "access"),
     ("sudo gpasswd -d anna docker && sudo gpasswd -d ben docker", "access"),
     ("sudo iptables -P INPUT DROP", "access"),
     ("sudo nano /etc/ssh/sshd_config", "interactive"),
-    ("echo 'unterminated", "quoting"),
-    ('echo "a$HOME"', "expansion"),
+    ("ls 'unterminated", "quoting"),
+    ('ls "a$HOME"', "expansion"),
     ("chmod 600 /etc/x/[ab].conf", "expansion"),
     ("touch /tmp/a{b,c}", "expansion"),
     ("touch /tmp/a{1..3}", "expansion"),
     ("env PATH=~/bin id", "expansion"),
-    ("echo x # a comment", "shell"),
+    ("ls x # a comment", "shell"),
+    # External review n° 2 (6 December 2026): a first word bash reads itself —
+    # a builtin ("test", "[" and "echo" are bash's own, not the files on PATH),
+    # an assignment, a reserved word.
+    ("test -f /etc/x", "shell"),
+    ("[ -f /etc/x ]", "shell"),
+    ("echo a", "shell"),
+    ("LANG=C stat /etc/x", "shell"),
+    ("stat /a && time stat /b", "shell"),
+    ("df -h /\nlsblk -f", "shell"),                       # read by shlex as one command
+    ("df -h / \\\nlsblk -f", "shell"),                    # a line joined by a backslash
 ])
 def test_what_a_shell_would_read_is_not_run_and_why_is_said(cmd, why):
     assert fixes.plan(cmd) == ([], why)
@@ -76,11 +86,12 @@ SAMBA = ("sudo sed -i -E '/^[[:space:]]*([Mm][Aa][Pp] [Tt][Oo] [Gg][Uu][Ee][Ss][
     (SAMBA, [["sudo", "sed", "-i", "-E",
               "/^[[:space:]]*([Mm][Aa][Pp] [Tt][Oo] [Gg][Uu][Ee][Ss][Tt])[[:space:]]*=/d", "/etc/samba/smb.conf"],
              ["sudo", "sed", "-i", "/^\\[global\\]/a map to guest = never", "/etc/samba/smb.conf"]]),
-    ("echo '$HOME' '*' '~'", [["echo", "$HOME", "*", "~"]]),
-    ("echo \\* \\$x", [["echo", "*", "$x"]]),
-    ("echo a#b c", [["echo", "a#b", "c"]]),                   # shlex read "#" as a comment: "echo a"
-    ("test -f /etc/x", [["test", "-f", "/etc/x"]]),
-    ("[ -f /etc/x ]", [["[", "-f", "/etc/x", "]"]]),
+    ("stat '$HOME' '*' '~'", [["stat", "$HOME", "*", "~"]]),
+    ("stat \\* \\$x", [["stat", "*", "$x"]]),
+    ("stat a#b c", [["stat", "a#b", "c"]]),                   # shlex read "#" as a comment: "stat a"
+    ("ls [ -f /etc/x ]", [["ls", "[", "-f", "/etc/x", "]"]]),   # a lone "[" is no pattern
+    ("stat 'a\nb'", [["stat", "a\nb"]]),                   # a line break in quotes is a character
+    ("env LANG=C stat /etc/x", [["env", "LANG=C", "stat", "/etc/x"]]),   # an assignment past the first word
 ])
 def test_what_quotes_keep_is_run_as_it_is_written(cmd, steps):
     assert fixes.plan(cmd) == (steps, "")
@@ -132,6 +143,34 @@ def test_a_step_that_fails_stops_the_ones_after_it(monkeypatch, capsys):
 def test_a_step_declined_stops_the_ones_after_it(monkeypatch, capsys):
     out, ran = _apply(monkeypatch, capsys, "sudo apt update && sudo apt list --upgradable", [], ["n"])
     assert ran == [] and "Not run: the step before it was not applied." in out
+
+
+def test_a_step_waits_for_its_own_step_before_not_another_fix_s(monkeypatch, capsys):
+    """External review n° 2 (6 December 2026), then measured — a step ran when
+    the command applied last read as the one before it: two fixes starting
+    with the same step, the first one's applied, the second one's declined —
+    and the second fix's next step ran."""
+    ran = []
+    outcome = iter([("ok", 0, b"")] * 4)
+    monkeypatch.setattr(fixes, "_run_fix_command", lambda argv, timeout: ran.append(argv) or next(outcome))
+    monkeypatch.setattr(fixes, "_in_child", lambda: False)
+    replies = iter(["y", "n", "n", "y"])
+    monkeypatch.setattr(fixes, "safe_input", lambda prompt="": next(replies))
+    first = N(nature="action", cmd="sudo apt update && sudo apt list --upgradable", cmd_type="fix", fix_action=None,
+              message="Lists stale", section="updates", key="updates.lists")
+    second = N(nature="action", cmd="sudo apt update && sudo apt-get check", cmd_type="fix", fix_action=None,
+               message="Packages broken", section="updates", key="updates.broken")
+    fixes.run_fixes(N(findings=[first, second]),
+                    N(yes=False, apply=True, check_only=None, fix_only=["updates.lists", "updates.broken"]), i18n.t)
+    out = capsys.readouterr().out
+    assert ran == [["sudo", "apt", "update"]]
+    assert out.count("Not run: the step before it was not applied.") == 1
+
+
+def test_the_same_step_twice_in_one_fix_runs_after_its_own(monkeypatch, capsys):
+    out, ran = _apply(monkeypatch, capsys, "sudo apt update && sudo apt update && sudo apt list",
+                      [("ok", 0, b"")], ["y", "n"])
+    assert ran == [["sudo", "apt", "update"]] and "Not run: the step before it was not applied." in out
 
 
 def test_under_yes_a_change_in_steps_is_not_run(monkeypatch, capsys):
@@ -239,6 +278,11 @@ def test_a_command_with_its_own_sudo_options_is_run_as_written():
     assert audit._privileged(["sudo", "-u", "anna", "stat", "/x"], ["doas"]) == ["sudo", "-u", "anna", "stat", "/x"]
     assert audit._privileged(["sudo", "stat", "/x"], ["doas"]) == ["doas", "stat", "/x"]
     assert audit._privileged(["stat", "/x"], ["sudo"]) == ["sudo", "stat", "/x"]
+    # External review (5 December 2026): the other forms of sudo and doas.
+    assert audit._privileged(["sudo", "-n", "stat", "/x"], ["doas"]) == ["sudo", "-n", "stat", "/x"]
+    assert audit._privileged(["doas", "-u", "anna", "stat", "/x"], []) == ["doas", "-u", "anna", "stat", "/x"]
+    assert audit._privileged(["/usr/bin/sudo", "stat", "/x"], ["doas"]) == ["doas", "stat", "/x"]
+    assert audit._privileged(["sudo"], []) == ["sudo"]                     # never an empty command
 
 
 assert sys.version_info >= (3, 10)

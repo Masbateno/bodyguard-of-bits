@@ -39,6 +39,8 @@ Exit code is 0 only when every mutation killed its guard.
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import pathlib
 import shutil
 import subprocess
@@ -50,9 +52,37 @@ sys.path.insert(0, str(_ROOT))
 
 from tests.mutations import MUTATIONS, Mutation      # noqa: E402
 
+def _stash_for(root: pathlib.Path) -> pathlib.Path:
+    """The stash of the tree at *root*: one per tree.
+
+    v0.49.0 (6 December 2026) — it was one folder for every tree,
+    ``/tmp/bob-mutate-stash``. A full run on a copy of the tree was mutating
+    bob/fixes.py when a ``--only`` run started on the real tree: its recovery
+    took the copy's backup for its own leftover and wrote that older file over
+    the real one, erasing a morning's fixes (the guards went red; only ctime
+    showed which file had been written).
+    """
+    tag = hashlib.sha256(str(root.resolve()).encode()).hexdigest()[:16]
+    return pathlib.Path(tempfile.gettempdir()) / f"bob-mutate-stash-{tag}"
+
+
 #: Where originals live while a mutation is applied, so a killed process can be
-#: recovered from instead of leaving the tree broken.
-_STASH = pathlib.Path(tempfile.gettempdir()) / "bob-mutate-stash"
+#: recovered from instead of leaving the tree broken — this tree's own.
+_STASH = _stash_for(_ROOT)
+
+
+def _lock_tree():
+    """Hold this tree's bench lock for the life of the process, or None when
+    another run holds it: a second run on the same tree would take the first
+    one's backups for leftovers, and the first one's mutations for the code.
+    The lock is the kernel's (flock): a run killed releases it."""
+    handle = open(f"{_STASH}.lock", "w")      # held until the process ends
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
 
 
 class MutationError(RuntimeError):
@@ -231,6 +261,11 @@ def main() -> int:
     ap.add_argument("--list", action="store_true", help="list them and exit")
     args = ap.parse_args()
 
+    lock = _lock_tree()
+    if lock is None:
+        print(f"  another mutate.py is running on this tree ({_ROOT}); wait for it to end",
+              file=sys.stderr)
+        return 2
     _recover_leftovers()
 
     selected = [m for m in MUTATIONS if not args.only or args.only in m.id]

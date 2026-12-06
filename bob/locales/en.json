@@ -5789,7 +5789,7 @@
     },
     "audit_fixes": {
       "title": "The fixes of the last report",
-      "body": "The fixes BOB applies once asked, as the last report found them. Space marks one, a marks all, u unmarks; x applies the marked ones (else the one under the cursor).\n\nApplied through bob --fix --apply --fix-only=KEY,…: an audit made afresh first — what the report found may have changed, a firewall rule's number with it — then the commands of the findings chosen only, each shown and asked one by one (y/n), written to the journal of fixes (--manage-logs). A command made of steps joined by && (« in N steps ») runs one step after the other, each asked and journaled; a step not applied stops the ones after it. -y is never given here. A finding no longer found is said.\n\nThe reads (since 0.49.0): commands that change nothing (stat, getcap, smartctl…). x runs the one under the cursor: its steps shown, y, then on the terminal through your own sudo or doas, stopping at the first that fails; Enter comes back here. Nothing is journaled.\n\nUnder them: what BOB does not run, and why — a command that can cut the access to this host (the firewall, a group withdrawn), one that needs a shell (an operator other than &&, a brace, $, ~, a pattern), an editor, or no command at all."
+      "body": "The fixes BOB applies once asked, as the last report found them. Space marks one, a marks all, u unmarks; x applies the marked ones (else the one under the cursor).\n\nApplied through bob --fix --apply --fix-only=KEY,…: an audit made afresh first — what the report found may have changed, a firewall rule's number with it — then the commands of the findings chosen only, each shown and asked (y/n), written to the journal of fixes (--manage-logs). A command made of steps joined by && (« in N steps ») runs one step after the other, each asked and journaled; a step not applied stops the ones after it. -y is never given here. A finding no longer found is said.\n\nThe reads (0.49.0): commands BOB classes as diagnostics (stat, getcap, smartctl -a…) — its classification, not a proof. x shows the one under the cursor, step by step; x then y run them on the terminal through your own sudo or doas, stopping at the first that fails; Enter comes back here. Nothing is journaled.\n\nUnder them: what BOB does not run, and why — a command that can cut the access to this host (the firewall, a group withdrawn), one that needs a shell (an operator other than &&, a brace, a comment, a line break, a first word bash reads itself), one a shell would expand ($, a backquote, ~, a pattern), quoting BOB cannot read as bash does, an editor, or no command at all."
     },
     "key_table": {
       "title": "The table of keys",
@@ -6778,15 +6778,15 @@
     "not_started": "The command could not start: {reason}",
     "back_to_bob": "— Code {code}. Enter: back to BOB —",
     "fixes_steps": "(in {count} steps, each asked)",
-    "fixes_reads": "{count} read(s) — they change nothing: x runs the one under the cursor on the terminal, through your own sudo or doas, each step shown first.",
+    "fixes_reads": "{count} read(s) — commands BOB classes as diagnostics, not changes: x runs the one under the cursor on the terminal, through your own sudo or doas, each step shown first.",
     "read_not_marked": "A read is not marked: x runs it on its own.",
-    "read_what_runs": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; they change nothing and nothing is journaled. {tool} asks here for the password its rules require, if one is needed. Enter comes back to BOB.",
-    "read_what_runs_root": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; they change nothing and nothing is journaled. Enter comes back to BOB.",
+    "read_what_runs": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; BOB classes them as a diagnostic, and nothing is journaled. {tool} asks here for the password its rules require, if one is needed. Enter comes back to BOB.",
+    "read_what_runs_root": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; BOB classes them as a diagnostic, and nothing is journaled. Enter comes back to BOB.",
     "reason": {
-      "access": "BOB does not run it: it can cut the access to this host — run it yourself, a way back in ready",
+      "access": "BOB does not run it: it can cut the access to this host — run it yourself, keeping a way back in (a local console, a second SSH session)",
       "interactive": "BOB does not run it: it opens an editor",
-      "quoting": "BOB does not run it: its quoting cannot be read",
-      "shell": "BOB does not run it: it needs a shell (an operator other than &&, a brace)",
+      "quoting": "BOB does not run it: its quoting cannot be read as bash reads it",
+      "shell": "BOB does not run it: it needs a shell (an operator other than &&, a brace, a comment, a line break, or a first word bash reads itself: an assignment, a reserved word, a builtin)",
       "expansion": "BOB does not run it: a shell would expand part of it ($, a backquote, ~, *, ?, [ ] or { } outside quotes)"
     },
     "code_read": {

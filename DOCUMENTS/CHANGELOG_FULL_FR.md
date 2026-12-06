@@ -6,6 +6,283 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.49.0] — 06-12-2026
+
+**Mineure — des audits lancés depuis `--bob-tui`, leurs correctifs choisis là ; les commandes que BOB propose se lancent sur demande, ou disent pourquoi pas.**
+
+Ce qui change, pour quel hôte :
+
+- **Vous ouvrez `bob --bob-tui`** : le menu a une sixième entrée, l'audit, sur
+  F7 (section 1) ; `t` montre le tableau de toutes les touches (section 4).
+- **Vous appliquez des correctifs par `--fix --apply`** : une nouvelle option,
+  `--fix-only=CLÉ,…`, garde les correctifs des constats nommés ; un correctif
+  choisi ainsi dont la commande est faite d'étapes `&&` se lance étape par
+  étape (section 2). Sans `--fix-only`, `--fix --apply` se déroule comme avant.
+- **Vous utilisez `--manage-team`** : le nom du groupe est demandé à la
+  création de l'équipe ; le menu a quatre entrées, le groupe montré et renommé
+  sur l'écran de l'équipe ; l'heure du résumé quotidien n'est montrée que quand
+  un résumé est envoyé (section 3).
+- **Tous les écrans** : les étiquettes des touches nomment leur objet ; une
+  ligne cochée montre ✔ (section 4).
+- **Tout le reste** : rien ne change. Aucun changement de score, de clé de
+  constat, de schéma JSON, de colonne CSV ni de code de sortie.
+
+### 1. Un audit depuis les écrans (B-063)
+
+`bob --bob-tui`, entrée 6 (F7, ou `bob --bob-tui=audit`), conçue avec
+l'utilisateur (le 30 novembre et le 5 décembre 2026). L'écran tourne sous le
+compte appelant (comme tous les écrans depuis 0.46.0) ; l'audit est celui de
+root, par le sudo ou le doas de ce compte — BOB n'accorde aucun droit de
+lui-même.
+
+- **Avant l'audit** : le profil (aucun — celui gardé ou le choix de BOB — ou
+  l'un des quatre que BOB fournit ; un profil choisi ici est gardé pour les
+  audits suivants, comme par `--profile`), les sections (✔ parmi les 57 que
+  prend `--check` ; les 10 toujours actives le restent), `--exhaustive`, et la
+  langue de l'audit (`--english`, `--french` ; elle suit celle de l'écran tant
+  qu'elle n'est pas choisie).
+- **Le lancement** : la commande exacte est montrée sur une page à part
+  (`sudo bob -d --profile=… --check=… --french`, ou `bob -d …` en root), `x`
+  puis `y` la lancent. L'écran de BOB se met en pause et le terminal est celui
+  de la ligne de commande : sudo demande le mot de passe que ses règles
+  exigent, l'audit montre sa progression et sa durée, Ctrl+C l'arrête, un
+  premier `-d` demande où garder les rapports. Entrée revient à BOB. L'audit
+  est celui de la ligne de commande : même score, mêmes constats, même code de
+  sortie, dit avec son sens. Sur un hôte sans sudo ni doas, l'écran le dit et
+  ne lance rien.
+- **Le résultat** : le rapport tout juste écrit s'ouvre dans l'aperçu de
+  `--manage-logs` (score, constats, comparaison, calcul, historique, notes) ;
+  l'écran le nomme ensuite, ses correctifs comptés.
+- **Les correctifs** : tirés de l'état du rapport (une nouvelle liste `fixes`
+  dans `<rapport>.state`, écrite par `-d` ; un rapport écrit avant 0.49.0 n'en
+  a pas, et l'écran le dit). Chacun est montré avec sa commande, en trois
+  groupes : les correctifs que `--fix --apply` lance (Espace coche, `a` tous,
+  `x` applique ceux cochés, sinon celui sous le curseur), les lectures (`x` en
+  lance une, section 2), et ceux que BOB ne lance pas, chacun avec sa raison.
+  Appliquer montre d'abord la commande —
+  `sudo bob -d --fix --apply --fix-only=CLÉ,… --french` — puis la lance sur le
+  terminal : un audit refait (le numéro d'une règle de pare-feu a pu bouger
+  depuis le rapport), puis les commandes de ces seuls constats, chacune
+  demandée `[y/N]` et écrite au journal des correctifs. `-y` n'est jamais
+  donné. Un correctif sans clé de constat ne peut pas être choisi là : l'écran
+  dit de l'appliquer par `bob --fix --apply`.
+
+`--fix-only=CLÉ,…` (exige `--fix`) est une option de la ligne de commande :
+des clés de constat (`section.constat`), séparées par des virgules ; une clé
+que l'audit refait ne trouve plus est dite (« Absents de cet audit (corrigés
+depuis, ou plus mesurés) »).
+
+### 2. Les commandes que BOB propose, lancées sur demande (B-060)
+
+Décidé avec l'utilisateur (le 30 novembre 2026) : toute commande que BOB
+propose peut être lancée depuis BOB, toujours après une confirmation ; ne pas
+en lancer une est l'exception, et sa raison est dite. 0.46.0 l'a fait pour le
+groupe de l'équipe (`x`) ; cette version le fait pour les correctifs.
+
+BOB lance une commande qu'il propose **sans shell**, en étapes : coupée aux
+seuls `&&`, chaque étape une liste d'arguments. Il ne la lance que si ses
+étapes sont les programmes et arguments mêmes que bash lancerait, mot pour
+mot : deux lectures, le `shlex` de Python et celle de BOB (les règles de bash
+pour les guillemets et les barres obliques inverses), doivent donner les mêmes
+arguments, et aucune étape ne doit commencer par un mot que bash lit
+lui-même. Un test compare les étapes à ce que lance le vrai bash, sur 87
+commandes (guillemets, barres obliques inverses, arguments vides, opérateurs
+entre guillemets ou non, accolades, premiers mots, les commandes de BOB
+lui-même) : 49 se lancent comme bash les lance, 38 sont refusées, aucune ne
+diffère. Il ne la lance pas, et dit pourquoi, quand elle
+porte :
+
+- **un accès qu'elle peut couper** : toute commande `ufw`, une politique
+  `iptables`/`nft` qui rejette, `gpasswd -d`, `delgroup`/`deluser` —
+  « lancez-la vous-même, en gardant un moyen de revenir (une console locale,
+  une seconde session SSH) » ;
+- **un shell nécessaire** : un opérateur autre que `&&` (`|`, `;`, `||`,
+  une redirection), une accolade, un commentaire, un saut de ligne, ou un
+  premier mot que bash lit lui-même — une affectation (`VAR=valeur p`), un mot
+  réservé (`!`, `time`, `if`…), une commande interne (`exec`, `cd`, `echo`,
+  `test`… : bash lance la sienne, pas le fichier) ;
+- **une partie qu'un shell développerait** : `$` ou un accent grave hors
+  guillemets simples ; hors de tout guillemet `*`, `?`, un motif `[…]`, une
+  liste entre accolades (`{a,b}`, `{1..3}`, imbriquées
+  ou non), un `~` en début de mot ou après
+  `=` ou `:` ;
+- **un éditeur** (`nano`, `vi`, `vim`, `emacs`, `editor`) ;
+- **des guillemets qui ne se lisent pas comme bash les lit** : un guillemet
+  non fermé, une barre oblique inverse finale, un opérateur entre guillemets
+  ou échappé (`'&&'`), `"\$"` entre guillemets doubles — là où les deux
+  lectures diffèrent.
+
+Ensuite :
+
+- **Une modification** (la commande d'un correctif) faite de telles étapes,
+  choisie sur l'écran d'audit, passe par `--fix --apply --fix-only` : une
+  étape après l'autre, chacune montrée et demandée `[y/N]` (« … — étape 1 sur
+  2 »), chacune écrite au journal des correctifs comme une commande à part,
+  sous la clé du constat ; une étape non appliquée — refusée ou en échec —
+  arrête les suivantes (« Non lancée : l'étape d'avant n'a pas été
+  appliquée. »). Le cadre compte les correctifs et dit dessous combien se
+  lancent en étapes ; la ligne de fin compte les commandes. Jamais sous `-y` :
+  là, une telle commande reste parmi celles que BOB ne lance pas.
+- **Une lecture** — une commande que BOB classe comme diagnostic (`stat`,
+  `getcap`, `smartctl -a`, `aa-status`…) : c'est son classement, pas une
+  preuve que la commande n'a aucun effet — se lance depuis l'écran d'audit :
+  `x` montre ses étapes sur une page à part, `x` puis `y` les lancent sur le
+  terminal, l'une après l'autre, par le sudo ou le doas du compte appelant
+  (un `sudo` ou un `doas` écrit dans la commande, par son nom ou son chemin,
+  est remplacé par celui de ce compte ; un `sudo` ou un `doas` avec ses
+  propres options — `sudo -u`, `sudo -n`, `doas -u` — ou seul se lance tel
+  qu'écrit ; en root, sans), en s'arrêtant à la première qui échoue ; son code
+  de sortie est dit. Une lecture ne se coche pas avec les correctifs, et n'est
+  pas journalisée.
+
+### 3. `--manage-team` (B-072, B-073)
+
+Demandé par l'utilisateur, le 5 décembre 2026.
+
+- **Le nom du groupe à la création** : après la question « Créer
+  l'équipe… », BOB demande le nom du groupe Linux de l'équipe (Entrée :
+  `bob` ; Échap ne crée rien). Un autre nom suit le chemin de 0.46.0 : un
+  groupe qui n'existe pas est proposé à `x`, et une fois créé, il n'est pas
+  donné à l'équipe sans qu'on le demande — `c` le fait.
+- **Le groupe sur l'écran de l'équipe** : la cinquième entrée du menu (« Le
+  groupe de l'équipe ») disparaît — quatre entrées ; l'écran de l'équipe
+  montre le groupe au-dessus de ses membres, et `c` le renomme.
+- **L'heure du résumé quotidien** : « Résumé quotidien à » n'est montré — et
+  atteignable par le curseur — que si le choix d'envoi envoie un résumé (« le
+  premier de la journée, et un résumé quotidien », « un résumé quotidien
+  seulement »). L'heure enregistrée est gardée. Même règle dans la vue texte
+  de l'équipe et en pied des courriels de l'équipe.
+
+### 4. Tous les écrans
+
+- **L'étiquette d'une touche nomme ce sur quoi elle agit** (B-075 ; la table
+  des étiquettes a été présentée et acceptée telle quelle) : `a ajouter une
+  note` (c'était `a ajouter`), `d oublier le dossier` sur les dossiers de
+  `--manage-logs` (le dossier est oublié, ses rapports gardés ; on lisait
+  `supprimer`), `n nouvelle tâche`, `d retirer le membre`, `c dossier des
+  rapports`, `b calcul du score`… `n` et `d`, qui servent sur beaucoup
+  d'écrans, sont nommées écran par écran. Certains bandeaux prennent une ligne
+  de plus à 80 colonnes.
+- **`t` sur le menu de `bob --bob-tui`** : toutes les touches de tous les
+  écrans, un tableau encadré pour chaque assistant — écran, touche, action — lu dans
+  les listes mêmes dont les bandeaux sont tirés. La saisie de texte et les
+  confirmations sont dites en pied, pas listées.
+- **✔ sur toute ligne cochée par Espace** (B-074), avec la couleur des
+  coches — `✓` et `[x]` disparaissent ; une case cochée se lit `[✔]`. Écrit
+  dans `CONVENTIONS_FR.md`. Une exception, écrite là aussi : sur les droits
+  d'un bloc-notes, Espace passe d'un droit à l'autre parmi trois, écrits en
+  toutes lettres.
+
+### Trouvé en mesurant, et corrigé avant cette version
+
+Jamais publié — trouvé sur la vraie Linux Mint, par l'utilisateur à l'écran,
+ou en relisant ce changelog face au code :
+
+- `$` et `*` entre guillemets étaient refusés (« un shell en développerait une
+  partie ») — le correctif Samba de BOB lui-même (`sed` avec
+  `'…[[:space:]]*…'`) ;
+- un `#` dans un mot était lu comme le début d'un commentaire (`echo a#b c`
+  se serait lancé comme `echo a`) ; `[ab]` et `{a,b}` hors guillemets
+  passaient tels qu'écrits ; un saut de ligne hors guillemets était lu comme
+  un blanc (deux commandes lancées comme une) ;
+- trouvé par la lecture externe de ce changelog, mesuré face à bash : un `&&`
+  entre guillemets ou échappé (`'&&'`, `"&&"`, `\&\&`) coupait la commande là
+  où bash le passe en argument — `p '&&' q` aurait lancé `q` ; entre
+  guillemets doubles, `"\$HOME"` aurait passé `\$HOME` là où bash passe
+  `$HOME` ; un `/usr/bin/sudo` passait par un second sudo, et un `sudo` seul
+  devenait une commande vide en root ; en 80×24, le texte entier et la
+  commande du correctif sous le curseur étaient dessinés sous une longue
+  liste, hors de vue (ils suivent la ligne du curseur désormais) ;
+- trouvé par la seconde lecture externe, mesuré face à bash : une liste
+  entre accolades imbriquée (`{a{b},c}`, que bash développe en `a{b} c`)
+  passait telle qu'écrite ; un premier mot que bash lit lui-même —
+  `VAR=valeur p`, `! p`, `time p`, `exec p` — aurait été lancé comme un
+  programme ; une étape attendait que la dernière commande appliquée se lise
+  comme son étape d'avant, si bien que deux correctifs commençant par la même
+  étape — ou une étape écrite deux fois — lançaient une étape dont l'étape
+  d'avant avait été refusée ; les clés et genres des commandes que
+  `--fix --apply` ne lance pas étaient retrouvés par message et commande, si
+  bien que deux constats disant la même chose prenaient ceux du dernier ;
+- la page de la commande montrait les arguments d'une étape sans leurs
+  guillemets (`stat /usr/local/bin/bob bench suid` se lisait comme trois
+  arguments là où BOB en passait un) ;
+- un correctif en deux étapes était compté « 2 correctif(s) automatique(s) »,
+  puis « 0 correctif(s) sur 2 appliqué(s) » ;
+- sur l'écran d'audit, à 100 colonnes : l'en-tête des correctifs et la
+  commande étaient coupés au bord, un long correctif perdait sa fin, les
+  touches d'une liste vide ne faisaient rien ; le curseur s'arrêtait sur des
+  lignes qui ne sont pas des choix.
+
+### Mesuré
+
+Sur une vraie **Linux Mint 22.3** (Python 3.12, sudo), le 5 décembre 2026,
+sous un compte du groupe `sudo`, en français, à 100 colonnes :
+
+- un audit lancé depuis F7, sudo demandant le mot de passe du compte, le
+  rapport ouvert dans l'aperçu ; un correctif (`net.ipv4.tcp_syncookies`)
+  appliqué par `--fix-only`, demandé, journalisé ;
+- une lecture : deux binaires SUID posés hors de tout paquet, l'un nommé avec
+  des espaces — le journal de sudo montre `stat '/usr/local/bin/bob bench
+  suid'` puis `stat /usr/local/bin/bobbench-suid`, un argument chacun, code de
+  sortie 0 ;
+- une modification en deux étapes (`map to guest = bad user` dans
+  `smb.conf`) : les deux étapes demandées et appliquées, deux entrées au
+  journal des correctifs, `bob --fix-journal` INTACT, l'audit suivant
+  « Résolu : samba.map_to_guest » ; le fichier d'origine remis, étape 1
+  refusée : étape 2 non lancée, le fichier inchangé.
+
+Dans les tests : les étapes de BOB face au vrai bash (ci-dessus) ; l'écran
+d'audit en 80×24 sur un faux écran, 30 correctifs.
+
+Non mesuré : l'écran d'audit par doas (Alpine), et en root sans compte
+derrière ; les changements de `--manage-team` (B-072, B-073) sur un vrai
+hôte — testés sur faux écrans seulement.
+
+Limites :
+
+- la ligne « Sections » de l'accueil de l'écran est coupée au bord quand
+  beaucoup sont choisies (le nombre est dit ; la liste entière est sur l'écran
+  des sections et sur la page de la commande) ;
+- le rapport écrit par un `--fix --apply` lancé depuis l'écran est celui de
+  l'audit refait, fait avant les commandes : il liste encore le correctif
+  tout juste appliqué — l'audit suivant le voit résolu ;
+- sudo redemande le mot de passe à chaque nouveau terminal, et
+  `--fix --apply` redemande pour ses propres commandes ;
+- qu'une commande ne change rien est le classement qu'en fait BOB (un
+  diagnostic) ; les lectures que BOB lance aujourd'hui sont `stat`, `getcap`,
+  `smartctl -a`, `fail2ban-client status`, `aa-status`, `ls`,
+  `docker`/`podman inspect` et un `grep` de `/sys` ; celles qui ont un tube
+  (`du`, le journal SSH, les règles de pare-feu d'un pont) ne sont pas
+  lancées, pas plus que les conseils SMART sur plusieurs lignes, qui
+  démarrent un autotest (commentaires, sauts de ligne).
+
+### Ce qui n'a pas changé
+
+- Aucun changement de score, de clé de constat, de sens d'option, de sens de
+  code de sortie, de schéma JSON ni de colonne CSV ; `EXPLAIN_KEYS` inchangé.
+- `--fix --apply` sans `--fix-only` : les mêmes commandes, dans le même ordre,
+  les mêmes questions, le même journal.
+- Nouveau : l'option `--fix-only=CLÉ,…` et `--bob-tui=audit` (toutes deux dans
+  la complétion bash) ; une liste `fixes` dans `<rapport>.state`.
+- Sorties qui changent : les étiquettes des bandeaux ; les coches ✔ ; le menu
+  de `--manage-team` (quatre entrées : son chiffre `5` disparaît) ; la vue
+  texte de l'équipe et le pied des courriels quand aucun résumé n'est envoyé.
+
+### Le banc
+
+`scripts/mutate.py` garde les originaux des fichiers qu'il mute dans un dossier
+propre à son arbre, et refuse un second passage sur le même arbre. C'était un
+seul dossier pour tous les arbres : un passage sur une copie de l'arbre a remis,
+dans l'arbre réel, un fichier antérieur aux correctifs ci-dessus — vu par les
+gardes, les correctifs refaits.
+
+**Tests** 28710 → **29385** (nouveaux : `test_v0490_audit_screen.py`,
+`test_v0490_run_commands.py`, `test_v0490_plan_vs_bash.py`, `test_v0490_key_labels.py`,
+`test_v0490_key_table.py`, `test_v0490_space_marks.py`), mutations 3122 →
+**3214**, toutes tuées.
+
+---
+
 ## [0.48.0] — 05-12-2026
 
 **Mineure — SSH dans `--manage-config` : chaque directive à côté de ce que l'hôte applique ; modifications assistées, retour arrière minuté.**
