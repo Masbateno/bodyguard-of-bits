@@ -796,7 +796,23 @@
       "delete_member": "remove member",
       "delete_marked_members": "remove marked",
       "new_block": "new block",
-      "key_table": "keys"
+      "key_table": "keys",
+      "knowledge_setting": "setting sheet",
+      "assist_entry": "edit entry",
+      "new_pin": "add pin",
+      "change_priority": "change priority",
+      "delete_pin": "remove pin",
+      "knowledge_line": "sheet of a line",
+      "new_share": "new share",
+      "delete_share": "remove share",
+      "assist_section": "edit a line's section",
+      "new_account": "new account",
+      "select_entry": "show entry",
+      "notepad_edit_entry": "edit entry",
+      "new_entry": "new entry",
+      "delete_entry": "delete entry",
+      "reencrypt": "re-encrypt",
+      "my_key": "my key"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "This question does not fit on this screen whole: nothing done. Widen or heighten the terminal, then ask again."
@@ -1684,7 +1700,7 @@
     "authorized_keys_no_restrictions": "{count} key(s) in authorized_keys have no restrictions (no command=, from=, or no-pty)",
     "authorized_keys_ok": "authorized_keys: {count} key(s), no issues found",
     "client_config_not_found": "No ~/.ssh/config — SSH client not customized",
-    "client_strict_host_no": "StrictHostKeyChecking = no in ~/.ssh/config — disables host verification (MITM risk)",
+    "client_strict_host_no": "StrictHostKeyChecking = no in ~/.ssh/config — a changed host key no longer stops the connection (MITM risk)",
     "client_strict_host_no_detail": "Remove or set StrictHostKeyChecking ask (default) in ~/.ssh/config",
     "client_known_hosts_devnull": "UserKnownHostsFile /dev/null in ~/.ssh/config — host fingerprints never stored (MITM risk)",
     "client_known_hosts_devnull_detail": "Remove this line from ~/.ssh/config to restore host verification",
@@ -2074,7 +2090,7 @@
       },
       "client_strict_host_no": {
         "title": "StrictHostKeyChecking disabled in SSH client config",
-        "why": "Disabling host verification allows man-in-the-middle (MITM) attacks: an attacker can silently intercept your SSH session and impersonate the server with no warning displayed.",
+        "why": "With StrictHostKeyChecking no, ssh adds a new host's key without asking, and connects even to a host whose key changed — the sign of an interception (man in the middle). It prints its warning and turns off passwords, keyboard-interactive and forwardings, but a key still opens the session, on a machine that may be an impostor: what you type there and the files you send reach it.",
         "how": "1. Remove StrictHostKeyChecking no from ~/.ssh/config\n2. Use the default: StrictHostKeyChecking ask (first connection prompts, subsequent connections verify)\n3. To skip verification for one specific host only, use a Host block:\n   Host jump-host.example.com\n       StrictHostKeyChecking no"
       },
       "ignore_rhosts_disabled": {
@@ -2174,7 +2190,7 @@
       },
       "client_known_hosts_devnull": {
         "title": "SSH client known_hosts pointed to /dev/null",
-        "why": "Pointing known_hosts to /dev/null disables host key verification entirely. Every SSH connection silently accepts any host key — including a man-in-the-middle attacker presenting a forged key. This is equivalent to never verifying server identity.",
+        "why": "With UserKnownHostsFile /dev/null, no host key you accept is kept: every connection is a first one. With ask, the default, ssh asks again each time and a changed key looks like a new one; with accept-new or StrictHostKeyChecking no, any key is taken without a word — a man in the middle's included. Only a host listed in the system-wide file (GlobalKnownHostsFile) is still checked.",
         "how": "1. Remove the UserKnownHostsFile /dev/null line from ~/.ssh/config\n2. Let SSH use its default: ~/.ssh/known_hosts\n3. On first connection to each host, verify the fingerprint out-of-band before accepting it"
       },
       "known_hosts_deprecated": {
@@ -5183,7 +5199,8 @@
       "config_files": "changing what bob --manage-config keeps",
       "config_edit": "editing a configuration file",
       "config_restore": "restoring a configuration file",
-      "team_group": "change of the team's group"
+      "team_group": "change of the team's group",
+      "secret_sync": "open the secret notepad to its holders"
     },
     "outside": "{action}: outside the perimeter declared for {account} — it does not include \"{attribute}\". If carried out, it is written to the team journal as outside the declared perimeter (master: {master}).",
     "confirm": "Carry it out anyway? [y/N]",
@@ -5213,12 +5230,14 @@
       "mail_off": "{account} is no longer mailed.",
       "mail_when": "Mails to the masters: {when}.",
       "mail_at": "Daily summary at {at}.",
-      "group": "The team's group is now {group} (was {old}). The journals follow at their next write; {old} is left as it is."
+      "group": "The team's group is now {group} (was {old}). The journals follow at their next write; {old} is left as it is.",
+      "key": "{account}'s key is now {fingerprint}. The secret notepad's entries follow once a master re-encrypts it (the key c, re-encrypt, on its screen).",
+      "key_none": "{account}'s key is withdrawn: {account} reads no entry of the secret notepad encrypted after the next re-encryption — a copy already taken stays readable to them."
     },
     "err": {
       "unreadable": "The team declaration ({path}) cannot be read ({reason}): perimeters not checked.",
       "needs_root": "Changing the team declaration needs root: sudo bob --team …",
-      "usage": "Usage: bob --team | --team init | --team grant ACCOUNT ATTR[,ATTR] | --team revoke ACCOUNT ATTR[,ATTR] | --team remove ACCOUNT | --team handover ACCOUNT | --team master add|remove ACCOUNT | --team mail ADDRESS|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NAME | --team mail-summary",
+      "usage": "Usage: bob --team | --team init | --team grant ACCOUNT ATTR[,ATTR] | --team revoke ACCOUNT ATTR[,ATTR] | --team remove ACCOUNT | --team handover ACCOUNT | --team master add|remove ACCOUNT | --team mail ADDRESS|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NAME | --team mail-summary | --team key FINGERPRINT|none",
       "exists": "A team declaration already exists ({path}).",
       "init_no_login": "No login session to name the master (the login uid is unset): run it from your own session, with sudo.",
       "no_declaration": "No team declaration ({path}): sudo bob --team init first.",
@@ -5247,14 +5266,16 @@
       "group_personal": "The group {group} is the primary group of {owners}: an account's own group, not one for the team (a member would reach what that account shares with its group)",
       "group_system": "The group {group} is a system group (gid {gid}, outside {lo}–{hi}, GID_MIN–GID_MAX of /etc/login.defs): BOB would propose adding every member to it",
       "group_attribute": "{group} is also the name of a perimeter attribute: in the declaration, team-group: {group} could be a member named team-group declared before 0.46.0 — take another name",
-      "group_same": "The team's group is already {group}"
+      "group_same": "The team's group is already {group}",
+      "no_key": "{account} has declared no key.",
+      "bad_fingerprint": "{value} is not a key fingerprint: 40 or 64 hexadecimal digits, as gpg --list-secret-keys --with-colons prints it on its fpr line."
     },
     "journal": {
       "attempt_confirmed": "outside the declared perimeter, confirmed — {action} ({attribute})",
       "attempt_abandoned": "outside the declared perimeter, abandoned — {action} ({attribute})",
       "attempt_unconfirmed": "outside the declared perimeter, not confirmed (no terminal) — {action} ({attribute})",
       "attempt_unattributed": "not attributed — {action} ({attribute})",
-      "team": "declaration: {op} {account} {attributes}",
+      "team": "declaration: {op} — {account} {attributes}",
       "altered": "declaration changed outside BOB",
       "notepad_create": "notepad created — {notepad}",
       "notepad_team_sync": "team notepad opened to — {accounts}",
@@ -5272,6 +5293,31 @@
         "done": "the group reads as asked",
         "not_done": "the group does not read as asked",
         "unknown": "not read again"
+      },
+      "account": "access {access} — last command's code, as the screen reports it: {code}; read by root: {effect}",
+      "account_access": {
+        "password": "password (asked by passwd)",
+        "key": "SSH key",
+        "none": "none",
+        "unknown": "unknown"
+      },
+      "account_effect": {
+        "done": "the account exists",
+        "not_done": "no such account",
+        "unknown": "not read again"
+      },
+      "key": "key {fingerprint}",
+      "key_none": "key withdrawn",
+      "secret": "secret notepad — {action} {entry}: code {code}, as the screen reports it",
+      "secret_sync": "secret notepad opened to — {accounts} ({count} objects given their ACL)",
+      "secret_action": {
+        "show": "shown",
+        "edit": "edited",
+        "new": "created",
+        "delete": "deleted",
+        "reencrypt": "re-encrypted for the declared keys",
+        "key": "key added to the store's keyring",
+        "unknown": "unknown action"
       }
     },
     "group": {
@@ -5321,30 +5367,30 @@
       "cron_removed": "scheduled audit removed — {name}",
       "address_added": "address added to the book — {address}",
       "address_removed": "address removed from the book — {address}",
-      "config": "configuration: {op} {value}",
+      "config": "configuration: {op} — {value}",
       "report_deleted": "report deleted — {path}",
-      "journals": "what is recorded: {categories} {state}",
+      "journals": "what is recorded — {categories} {state}",
       "journals_altered": "what is recorded changed outside BOB",
       "rotate": "archived — {archive} (ceiling {ceiling}); the journal goes on, chained to it",
       "journals_ceiling": "journals' ceiling set — {value}",
       "archives_deleted": "oldest archives deleted — {count}: {archives}",
-      "file_edit": "file edited: {path} ({before} → {after}; copy {copy})",
-      "file_restore": "file restored: {path} from {restored} ({before} → {after}; copy {copy})",
-      "file_copy_removed": "copy removed: {copy} ({path})",
-      "file_reload": "reload: {value} (code {outcome})",
-      "file_copies": "copies kept of each file edited: {value}",
-      "file_path": "main file of {tool}: {path}",
-      "file_add": "file added to {tool}: {path}",
-      "file_remove": "file removed from {tool}: {path}",
-      "file_rollback_delay": "timed rollback of sshd's files: {value} s",
-      "file_rollback_armed": "timed rollback armed: {path} ({value} s)",
-      "file_rollback_kept": "change kept, rollback disarmed: {path}",
-      "file_rollback": "former text given back: {path}; reload {value} (code {outcome})",
-      "file_rollback_skipped": "rollback not done: {path} changed or replaced since BOB wrote it",
-      "file_rollback_stale": "rollback not done: armed too long ago (a suspended host?): {path}",
-      "file_rollback_failed": "rollback failed: {path} ({value})",
-      "file_rollback_unarmed": "timed rollback could not be armed: {path} ({value})",
-      "file_rollback_given": "former text given back at once, no rollback armed: {path} (sshd not reloaded)"
+      "file_edit": "file edited — {path} ({before} → {after}; copy {copy})",
+      "file_restore": "file restored — {path} from {restored} ({before} → {after}; copy {copy})",
+      "file_copy_removed": "copy removed — {copy} ({path})",
+      "file_reload": "reload — {value} (code {outcome})",
+      "file_copies": "copies kept of each file edited — {value}",
+      "file_path": "main file of {tool} — {path}",
+      "file_add": "file added to {tool} — {path}",
+      "file_remove": "file removed from {tool} — {path}",
+      "file_rollback_delay": "timed rollback of sshd's files — {value} s",
+      "file_rollback_armed": "timed rollback armed — {path} ({value} s)",
+      "file_rollback_kept": "change kept, rollback disarmed — {path}",
+      "file_rollback": "former text given back — {path}; reload {value} (code {outcome})",
+      "file_rollback_skipped": "rollback not done — {path} changed or replaced since BOB wrote it",
+      "file_rollback_stale": "rollback not done, armed too long ago (a suspended host?) — {path}",
+      "file_rollback_failed": "rollback failed — {path} ({value})",
+      "file_rollback_unarmed": "timed rollback could not be armed — {path} ({value})",
+      "file_rollback_given": "former text given back at once, no rollback armed — {path} (sshd not reloaded)"
     },
     "size": "{size} of {ceiling} (past it, archived — nothing is cut)",
     "size_absent": "not created yet",
@@ -5419,7 +5465,8 @@
       "fix": "--fix --apply on findings of: {domain}",
       "fix_all": "--fix --apply on every finding",
       "archives": "delete the journals' oldest archives",
-      "edit": "edit and restore the files of {tool} (bob --manage-config)"
+      "edit": "edit and restore the files of {tool} (bob --manage-config)",
+      "secret": "read and write the secret notepad (pass), once a key is declared"
     },
     "category": {
       "cron": "scheduled audits created, changed, removed",
@@ -5487,10 +5534,11 @@
     "team_group_row": "The team's group: {group} — it reads the shared reports and journals; c renames it",
     "group_title": "The team's group",
     "run_title": "The team's group: its commands",
+    "run_select_prompt": "Commands to run (2, 1,3, 2-4 or all)",
     "run_how": "x runs them one after the other through {tool}, on the terminal: it asks the password its rules require — BOB reads none. The first that fails stops the rest; the group is then read again.",
     "run_how_root": "x runs them one after the other, as root: no account is behind this session. The first that fails stops the rest; the group is then read again.",
     "run_cuts": "takes {account} out of {group}: it loses access to the shared reports and journals — asked apart",
-    "run_confirm": "Run the commands above ({count})?",
+    "run_confirm": "Run the commands chosen ({count}), in the order shown?",
     "run_confirm_cut": "Take {account} out of {group}? It loses access to the shared reports and journals.",
     "run_done": "{command} — done: the group reads as asked",
     "run_not_seen": "{command} — code 0, but the group {group} does not read as asked",
@@ -5499,6 +5547,64 @@
     "run_next_login": "An account added takes the group at its next login: a session already open keeps its groups.",
     "run_created": "The group {group} exists now: c on the team's screen gives it to the team.",
     "run_now": "The group, read again:"
+  },
+  "account_new": {
+    "title": "A new account: {name}",
+    "pick_row": "An account that does not exist yet…",
+    "no_candidates": "No other login account on this host (UID {low}–{high}, with a shell). \"An account that does not exist yet…\", below, creates one.",
+    "offer": "No account is named {name} on this machine. Create it?",
+    "add_to_team": "Add {name} to the team?",
+    "made": "{name} created.",
+    "no_privilege": "Creating an account takes root, and this session has neither sudo nor doas to ask it through: nothing created.",
+    "no_tool": "Neither useradd nor busybox adduser on this machine: BOB has no command to create an account with.",
+    "name_prompt": "Name of the new account",
+    "bad": {
+      "rule": "{name}: refused — a name starts with a lowercase letter or _, then up to 31 lowercase letters, digits, _ or - (Debian's rule; the tools of other systems accept more, never less).",
+      "account_exists": "{name}: an account of that name already exists — nothing created.",
+      "group_exists": "{name}: a group of that name already exists, and the account's own group takes its name — nothing created."
+    },
+    "access_prompt": "How will {name} log in?",
+    "access": {
+      "password": "With a password — passwd asks it on the terminal; BOB never sees it",
+      "key": "With an SSH key — one of yours, or a line pasted",
+      "none": "No access for now — the account stays locked"
+    },
+    "key_prompt": "Public key line for {name} (options first, if any)",
+    "plan_head": "{name} will be created: shell {shell}, home {home}. The commands, as they will run:",
+    "run_how": "x runs them one after the other through {tool}, on the terminal: it asks the password its rules require — BOB reads none. The first that fails stops the rest; the account is then read again.",
+    "run_how_root": "x runs them one after the other, as root: no account is behind this session. The first that fails stops the rest; the account is then read again.",
+    "home_open": {
+      "home_mode": "The home folder would be made {mode} (HOME_MODE in /etc/login.defs): other accounts could read it — chmod 700 closes it.",
+      "umask": "The home folder would be made {mode} (UMASK in /etc/login.defs, no HOME_MODE): other accounts could read it — chmod 700 closes it.",
+      "default": "The home folder would be made {mode} (useradd's default: neither HOME_MODE nor UMASK in /etc/login.defs): other accounts could read it — chmod 700 closes it.",
+      "busybox": "The home folder would be made {mode} (what busybox adduser makes, measured): other accounts could read it — chmod 700 closes it."
+    },
+    "home_closed": {
+      "home_mode": "The home folder will be made {mode} (HOME_MODE in /etc/login.defs): closed to other accounts.",
+      "umask": "The home folder will be made {mode} (UMASK in /etc/login.defs, no HOME_MODE): closed to other accounts.",
+      "default": "The home folder will be made {mode} (useradd's default): closed to other accounts.",
+      "busybox": "The home folder will be made {mode} (what busybox adduser makes): closed to other accounts."
+    },
+    "access_said": {
+      "password": "passwd {name} comes last and asks the password on the terminal, twice: BOB neither sees, passes nor writes it. Left unanswered, it changes nothing and {name} stays locked.",
+      "key": "The key {fingerprint} goes into {name}'s authorized_keys: folder 700, file 600, both owned by {name}.",
+      "none": "No way in for now: no password, no key, the account locked. One can be given later: passwd {name}, or a key in its authorized_keys."
+    },
+    "key_star": "The password field becomes *: no password, and no lock either — sshd refuses even a key to an account locked by ! on Alpine (measured); * is read the same on every system.",
+    "never_password": "BOB never sees, passes or writes a password.",
+    "run_confirm": "Run these {count} commands to create {name}?",
+    "step_done": "{command} — done",
+    "step_failed": "{command} — ended with code {code}",
+    "passwd_unchanged": "{command} — ended with code {code}: no password set; {name} stays locked.",
+    "not_run": "Not run:",
+    "not_found": "No account named {name} on this machine: it was not created.",
+    "found": "{name} exists: uid {uid}, group {group}, shell {shell}, home {home} ({mode}).",
+    "home_still_open": "{home} is {mode}: other accounts can read it.",
+    "key_not_read": "{name}'s .ssh folder is closed to your account: BOB did not read the key back — install's code 0 is all that is known of it.",
+    "key_read": "The key reads in {name}'s authorized_keys (read back as root).",
+    "key_missing": "The key is not in {name}'s authorized_keys, read back as root.",
+    "no_way_in": "{name} has neither password nor key: nobody can log in as it until it is given one.",
+    "key_pick_head": "The key {name} will log in with: one of yours (~/.ssh, the agent), or a line pasted."
   },
   "switch": {
     "title": "BOB's wizards",
@@ -5554,7 +5660,8 @@
       "cannot_read": "Cannot read {notepad}: {reason}",
       "cannot_write": "Cannot write {notepad}: {reason}",
       "no_editor": "No editor found: set EDITOR, or install nano or vi",
-      "no_team": "Declare a team first: sudo bob --team init"
+      "no_team": "Declare a team first: sudo bob --team init",
+      "private": "{notepad} is private to {account}: your account may not read it. {account}, or the team's master, gives that right with p."
     },
     "problem": {
       "unreadable": "cannot be looked at",
@@ -5589,7 +5696,7 @@
     },
     "team": {
       "title": "The team's members",
-      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; mark some with Space, then d removes them; c gives the team's group, shown above the masters, another name (the group must exist: when it does not, x creates it, then c gives it to the team). An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas, then asks — once more for each one that takes an account out."
+      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; + creates one that does not exist yet; mark some with Space, then d removes them; c gives the team's group, shown above the masters, another name (the group must exist: when it does not, x creates it, then c gives it to the team). An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas: run one, several or all of them, after a confirmation — once more for each one that takes an account out."
     },
     "member": {
       "title": "A member's attributes",
@@ -5601,7 +5708,7 @@
     },
     "pick_accounts": {
       "title": "Adding accounts",
-      "body": "The machine's login accounts not yet in the team. Mark one or several, then Enter; their attributes come next. \"Another name…\" lets you type one.\n\nAn account must exist on the system: BOB says the command that creates it, it never creates one itself."
+      "body": "The machine's login accounts not yet in the team. Mark one or several, then Enter; their attributes come next. \"Another name…\" lets you type one.\n\n\"An account that does not exist yet…\", or a name typed that no account has, creates it first: its commands are shown, then run through your sudo or doas once you ask."
     },
     "no_team": {
       "title": "No team yet",
@@ -5745,7 +5852,7 @@
     },
     "ssh_allowed": {
       "title": "Keys allowed into this account",
-      "body": "The lines of your ~/.ssh/authorized_keys: each key whose private part logs in here as this account.\n- 🔒: options restrict the key (from= the addresses it may come from, command= the only command it runs, restrict…).\n- Enter shows a line: its key, options, and whose it is when BOB knows (one of your keys, or one BOB made).\n- n adds a key: a public key line, options first if any; d removes one, after two confirmations: the line, then that a login with this key — this session's own, perhaps — will not get back in.\nEach change is checked by ssh-keygen before it is written; the former text is kept as a copy (Files, then c). sshd may read another file (AuthorizedKeysFile): not read here."
+      "body": "The lines of your ~/.ssh/authorized_keys: each key whose private part logs in here as this account.\n- 🔒: options restrict the key (from= the addresses it may come from, command= the only command it runs, restrict…).\n- Enter shows a line: its key, options, and whose it is when BOB knows (one of your keys, or one BOB made).\n- n adds keys: chosen among yours (~/.ssh) and your agent's, or a public key line pasted; d removes one, after two confirmations: the line, then that a login with this key — this session's own, perhaps — will not get back in.\nEach change is checked by ssh-keygen before it is written; the former text is kept as a copy (Files, then c). sshd may read another file (AuthorizedKeysFile): not read here."
     },
     "ssh_allowed_line": {
       "title": "A key allowed in",
@@ -5794,6 +5901,142 @@
     "key_table": {
       "title": "The table of keys",
       "body": "Every key of every screen, under its wizard: the same list each screen's banner shows at its foot, read from the same place, so the two cannot disagree. A key acts only on the screens where it is listed — t, here, opens this table; elsewhere it may do something else.\n\nArrows, PgUp/PgDn, g/G scroll; Esc goes back to the menu."
+    },
+    "bash_menu": {
+      "title": "Bash",
+      "body": "Bash's startup files and settings.\n- 1 the files bash reads, yours and the system's: read, edit (e), copies (c).\n- 2 the settings in BOB's base: what each does, and the value bash gives your account at a login and in a terminal, measured when the screen opens, with the lines that set it."
+    },
+    "bash_settings": {
+      "title": "Bash settings",
+      "body": "Each setting as bash gives it to your account, measured when the screen opened: bash started as at a login (bash --login -i) and as in a terminal (bash -i), its keyboard closed, its environment emptied, ten seconds at most. Your startup files run as when you open a terminal; nothing is written (bash -c keeps no history).\n- Enter: a setting's panel.\n- a: the assisted edit — your ~/.bashrc, or BOB's file for every account (/etc/profile.d/bob.sh).\nNot measured: what a terminal inherits from a desktop session."
+    },
+    "bash_knowledge": {
+      "title": "A bash setting",
+      "body": "A setting's panel, in two parts never mixed.\n- General knowledge: what bash's manual says it does, why use it, its dangers; bash's own default; the values recorded on each distribution. Not a measurement of this host.\n- Measured for your account, when the panel opened: the value at a login and in a terminal; the lines that set it, in the order bash ran them (bash's own trace) — the last one gives the value; the lines that set it and did not run; BOB's findings on it.\nNot measured: what a terminal inherits from a desktop session; a shell that runs a command without a prompt."
+    },
+    "bash_assist_form": {
+      "title": "The assisted edit (bash)",
+      "body": "One row per setting BOB writes: what this file says, then the value bash gives at a login and in a terminal.\n- Enter types a value; d takes this file's line out (another file's line, or bash's default, then applies); i the setting's panel; w what will be written.\n- Every line the form does not know is kept. bash keeps the last value: a value is changed on its own line when it stands alone at the file's top and no line after it sets it again; otherwise it is added at the end.\n- In BOB's file, the lines only bash reads (shopt) go inside a block sh skips."
+    },
+    "bash_assist_review": {
+      "title": "Before writing (bash)",
+      "body": "What will be written (− removed, + added), and what bash applies now.\n- y writes; Esc goes back to the form.\n- Right after the write, a new login shell and a new terminal shell are started: if one that started before no longer starts — an error, or no answer within ten seconds — the former text comes back at once. New words on bash's error output are shown, and the change is kept only if you confirm.\n- Then what bash applies is measured again, beside what you asked."
+    },
+    "bash_assist_result": {
+      "title": "After the write (bash)",
+      "body": "What the new shells said, and what bash applies now beside what you asked. A value other than the one asked comes with the line that sets it after (bash keeps the last value), or says that the file is not read in that context."
+    },
+    "apt_menu": {
+      "title": "APT",
+      "body": "apt's files, settings, sources and pins.\n- 1 the files apt reads: read, edit (e), copies (c).\n- 2 the settings of apt.conf in BOB's base, as apt applies them (apt-config dump).\n- 3 each source entry: whether apt reads it, the priorities of its indexes, the options that switch its signature check off.\n- 4 each pin, and the priorities apt gives the versions and indexes it selects."
+    },
+    "apt_settings": {
+      "title": "apt's settings",
+      "body": "Each setting of BOB's base as apt applies it, asked of apt when the screen opened (apt-config dump, as your account), and the line that gives it.\n- Enter: a setting's panel.\n- a: the assisted edit, in BOB's file /etc/apt/apt.conf.d/99bob.\nNot measured: the values of a file your account cannot read (apt run by root reads it) — said above the list."
+    },
+    "apt_knowledge": {
+      "title": "An apt setting",
+      "body": "A setting's panel, in two parts never mixed.\n- General knowledge: what apt's manuals say it does, why use it, its dangers; the default of the program that reads it. Not a measurement of this host.\n- What apt applies now: its value, and every line that sets it in the order apt reads the files (apt.conf.d by name, then apt.conf) — the last one gives the value; BOB's findings on it. When BOB's reading of the files differs from apt's answer, apt's answer is shown and the difference said."
+    },
+    "apt_sources": {
+      "title": "apt's sources",
+      "body": "Every entry of the sources, switched off ones too, measured when the screen opened.\n- ✔ apt reads it (apt-get indextargets names each entry it reads); · switched off; ✗ written and not read.\n- The priorities of its downloaded indexes (apt-cache policy); the options that switch its signature check off.\n- Enter: an entry's panel; a: its assisted edit."
+    },
+    "apt_entry": {
+      "title": "A source entry",
+      "body": "An entry as written, what each of its options does, then whether apt reads it and the priority apt gives each of its downloaded indexes. An index not downloaded yet has no priority to show: apt update fetches it."
+    },
+    "apt_pins": {
+      "title": "apt's pins",
+      "body": "Every pin, in the order apt reads them (/etc/apt/preferences, then preferences.d by name). A pin that names packages wins over every Package: * pin, wherever it is read; among Package: * pins, apt keeps for each index the first that matches, and a version takes the highest priority of the indexes that carry it; among pins that name a package, the first that matches (measured, apt 2.8.4 and 3.0.4).\n- Under each, what apt gives: the pinned versions of its packages, or the downloaded indexes it selects.\n- Enter: a pin's panel; n: a new pin in BOB's file (/etc/apt/preferences.d/00bob, read first in its folder); c, d: change the priority of one of BOB's pins, take it out."
+    },
+    "apt_pin": {
+      "title": "A pin",
+      "body": "What a pin's fields mean and apt's priority scale, then the pin as written, then what apt gives the versions or indexes it selects. A pin BOB does not evaluate (a version, a /pattern/) is said so: apt-cache policy PACKAGE answers."
+    },
+    "apt_assist_form": {
+      "title": "The assisted edit (apt.conf)",
+      "body": "One row per setting BOB writes: what BOB's file says, then apt's value.\n- Enter types a value; d takes BOB's line out (another file's value, or apt's own, then applies); i the setting's panel; w what will be written.\n- apt keeps the last value it reads: a line read after BOB's file (a name sorting after 99bob, or /etc/apt/apt.conf) that sets the same value is said before the write."
+    },
+    "apt_entry_form": {
+      "title": "The assisted edit (a source)",
+      "body": "Enter on a row: switch the entry on or off; take out an option that switches the signature check off; name the key it must be signed with (signed-by, a full path). w shows the change.\n- The entry is changed where it is, in its own file; every other line is kept. BOB never adds trusted=yes."
+    },
+    "apt_assist_review": {
+      "title": "Before writing (apt)",
+      "body": "What will be written (− removed, + added).\n- y writes; Esc goes back.\n- apt checks the text on a copy before root writes it. Right after the write, apt reads its configuration, its sources and its preferences again: if what it read before no longer reads — an error, or no answer within twenty seconds — the former text comes back at once. New words from apt are shown, and the change is kept only if you confirm.\n- Then what apt applies is asked again, beside what you asked."
+    },
+    "apt_assist_result": {
+      "title": "After the write (apt)",
+      "body": "What apt said reading its files again, and what it applies now beside what you asked. A value other than the one asked comes with the line that gives it."
+    },
+    "samba_menu": {
+      "title": "Samba",
+      "body": "Samba's files, parameters and shares.\n- 1 the files Samba reads: read, edit (e), copies (c).\n- 2 the parameters of [global] in BOB's base, as Samba applies them (testparm -s -v).\n- 3 each share: its folder, whether guests enter and write, who is allowed; its parameters."
+    },
+    "samba_section": {
+      "title": "A section's parameters",
+      "body": "Each parameter of BOB's base the section may set, as Samba applies it, asked of testparm when the screen opened (as your account), and the line that gives it. In a share: its own value, else [global]'s.\n- Enter: a parameter's panel.\n- a: the assisted edit, in smb.conf.\nNot measured: the files your account cannot read (testparm stops on them) — said above the list."
+    },
+    "samba_shares": {
+      "title": "Samba's shares",
+      "body": "Each share testparm loads, measured when the screen opened: its folder, whether guests enter (⚠ and write), who is allowed, where it is declared.\n- Enter: its parameters.\n- n: a new share — its name, its folder, then its form; written at the end of smb.conf.\n- d: the share removed from smb.conf, after the review. A share with lines in an included file is not removed here."
+    },
+    "samba_knowledge": {
+      "title": "A Samba parameter",
+      "body": "A parameter's panel, in two parts never mixed.\n- General knowledge: what smb.conf(5) says it does, why use it, its dangers; where it may be set. Not a measurement of this host.\n- What Samba applies now, in this section: its value, and every line that sets it in the order Samba reads the files — the last one gives the value; for a share, the [global] lines read before it; BOB's findings on it. When BOB's reading differs from testparm's answer, testparm's answer is shown and the difference said."
+    },
+    "samba_assist_form": {
+      "title": "The assisted edit (Samba)",
+      "body": "One row per parameter BOB writes in this section: what smb.conf says, then Samba's value.\n- Enter types a value; d takes its lines out; i the parameter's panel; w what will be written and what Samba will apply.\n- A value is changed on the line that gives it when that line is a line of its own in smb.conf; otherwise added at the end of the section — for [global] its first block: a share parameter there reaches only the shares declared after it.\n- A global parameter is never written in a share (Samba ignores it there)."
+    },
+    "samba_assist_review": {
+      "title": "Before writing (Samba)",
+      "body": "What will be written (− removed, + added), then what Samba will apply differently: testparm reads a copy of the new text, as your account, and every parameter whose value changes is listed — a share parameter set in [global] changes the shares declared after it.\n- y writes; Esc goes back.\n- testparm checks the text on a copy before root writes it. Right after the write it reads the files again: if it no longer loads them, the former text comes back at once. New words from testparm are shown, and the change is kept only if you confirm.\n- Then what Samba applies is asked again, and the reload of smbd proposed (run only when you confirm)."
+    },
+    "samba_assist_result": {
+      "title": "After the write (Samba)",
+      "body": "What testparm said reading the files again, and what Samba applies now beside what you asked. A value other than the one asked comes with the line that gives it. smbd applies the new text once reloaded."
+    },
+    "account_access": {
+      "title": "A new account's access",
+      "body": "How the new account will log in, chosen before anything is created:\n- a password: passwd runs last, on the terminal, and asks it twice — BOB never sees, passes or writes it; left unanswered, the account stays locked;\n- an SSH key: one of yours (~/.ssh, the agent), chosen in a list, or a public line pasted; it goes into the account's authorized_keys, and the password field becomes * (no password, no lock: sshd refuses even a key to an account locked by !, on Alpine);\n- none for now: the account stays locked, given a password or a key later.\n\nEnter or a number chooses; Esc goes back, nothing created."
+    },
+    "account_new": {
+      "title": "A new account's commands",
+      "body": "The commands that will create the account, exactly as they will run, through your sudo or doas: useradd -m (adduser -D where busybox is the only tool), chmod 700 when the home folder would be readable by other accounts, then the access chosen. x asks once, then runs them one after the other; the first that fails stops the rest.\n\nAfterwards the account is read again — a code 0 proves nothing — and the creation is written to the team journal by root. BOB then offers to add it to the team."
+    },
+    "team_run": {
+      "title": "The team's group: its commands",
+      "body": "The commands that make the team's Linux group agree with the declaration, numbered, exactly as they will run through your sudo or doas.\n\nOne, several or all of them: Space marks the one under the cursor, a marks them all, u unmarks; x runs the marked ones, else asks which (2, 1,3, 2-4 or all — all is written in already). They run in the order shown — a group is created before an account is added to it — after one confirmation, and once more for each one that takes an account out. The first that fails stops the rest; the group is then read again and each command written to the team journal."
+    },
+    "secret": {
+      "title": "The secret notepad",
+      "body": "Entries encrypted with pass in /var/lib/bob/secret, for the key each holder declared: every master, and each member given the attribute secret. Each line says for whom an entry is encrypted, read from the file without decrypting it.\n\nEnter shows an entry, e edits it, n makes one, d deletes one: pass runs on your terminal, as you, and gpg asks your passphrase there — BOB reads none and keeps nothing; after an entry is shown, Enter clears the terminal and its scrollback (a terminal that ignores the clearing, a multiplexer or a session recorder may keep them). The editor is vim or nano, run without history (vim -i NONE -n, nano -I); the clear text stays in /dev/shm. m declares your key and adds it to the store's keyring. c, a master's, re-encrypts every entry for the declared keys and signs the recipients: pass then refuses a recipients file changed by anyone else.\n\nThe team journal says what was run, the entry's name and its code, never a secret. Entry names are in clear; a member removed keeps what they already copied; root is not kept out."
+    },
+    "secret_my_key": {
+      "title": "Your key",
+      "body": "Your gpg secret keys, by fingerprint. The one you choose is declared (--team key) and its public part added to the store's keyring, so every holder can encrypt for you. Entries are encrypted for it once a master re-encrypts the store."
+    },
+    "ssh_allow_pick": {
+      "title": "Allowing keys",
+      "body": "The public keys BOB found for you: those of ~/.ssh (a pair or a .pub alone) and those your agent holds (ssh-add -L) — when you came here with an agent forwarded, the keys of your own computer.\n- Space marks a key, a marks them all, u unmarks; Enter allows the marked ones, else the one under the cursor, after one confirmation that names them.\n- A key already in ~/.ssh/authorized_keys is shown greyed out and cannot be chosen.\n- \"Paste a public key line…\" (last row): a key BOB does not hold, the line as ssh-keygen prints it, options first if any.\nThe file is checked by ssh-keygen before it is written; the former text is kept as a copy."
+    },
+    "account_key_pick": {
+      "title": "The new account's key",
+      "body": "The key the new account will log in with: one of yours (~/.ssh, or your agent's), or a line pasted (last row). Enter takes the one under the cursor; the commands that create the account come next, shown before they run."
+    },
+    "pick_value": {
+      "title": "Choosing a value",
+      "body": "The values this setting takes, as its manual lists them; the current one says so and the cursor starts on it. Enter chooses the one under the cursor (where several may go together, Space marks them and Enter takes the marked ones). Nothing is written yet: the form shows the change first."
+    },
+    "pick_line": {
+      "title": "Choosing a line",
+      "body": "The lines of this file that say something, each after its number in the file; blank lines and comments are left out. Enter opens the one under the cursor."
+    },
+    "pick_keyring": {
+      "title": "Choosing a keyring",
+      "body": "The keyrings (.gpg, .asc, .pgp) of /etc/apt/keyrings (yours) and /usr/share/keyrings (the packages'), the folders sources.list(5) recommends; the current one says so. Enter takes the one under the cursor; \"Another path…\" types one elsewhere. Nothing is written yet: the entry's form shows the change first."
     }
   },
   "team_mail": {
@@ -5899,7 +6142,10 @@
       "own_keys": "yours: keys allowed to log in",
       "own_hosts": "yours: known hosts",
       "own_pub": "your public key",
-      "own_private": "your private key — never opened"
+      "own_private": "your private key — never opened",
+      "bob": "BOB's file — every account's login shells",
+      "bob_apt_conf": "BOB's file — apt's settings",
+      "bob_apt_prefs": "BOB's file — apt's pins"
     },
     "state": {
       "readable": "readable",
@@ -6194,14 +6440,26 @@
     "retire_unsure": "Where it is named was not all read (see above).",
     "copy_before_kept": "A copy of the key as it was is kept in {path}.",
     "retire_in_agent": "It is loaded in the agent, where it stays usable after its files move: a on its sheet unloads it (ssh-add -d).",
-    "menu_knowledge_count": "{server} server and {client} client directives"
+    "menu_knowledge_count": "{server} server and {client} client directives",
+    "offer_title": "Allow a key",
+    "offer_head": "The public keys this account holds (~/.ssh) and those of the agent; one already allowed is greyed out.",
+    "offer_in_ssh": "~/.ssh/{name}",
+    "offer_in_agent": "agent",
+    "offer_allowed": "already allowed",
+    "offer_none": "No public key here: neither ~/.ssh nor the agent holds one. A key of another machine is pasted (last row).",
+    "offer_paste": "Paste a public key line…",
+    "offer_confirm": "Allow {count} key(s) into this account: {keys}?",
+    "offer_added": "{count} key(s) added to ~/.ssh/authorized_keys, checked first: {keys}.",
+    "offer_agent_no_socket": "The agent was not asked (no SSH_AUTH_SOCK in BOB's environment): its keys are not listed.",
+    "offer_agent_unreachable": "The agent did not answer (ssh-add -L): its keys are not listed.",
+    "offer_agent_no_tool": "ssh-add is not installed: the agent's keys are not listed."
   },
   "ssh_kb": {
     "sshd": {
       "permitrootlogin": {
         "what": "Whether root may log in over SSH, and how: yes; prohibit-password (no password nor keyboard-interactive for root: a key, for instance); forced-commands-only (a key, and only when it carries a command= option); no.",
         "why": "Root holds every right: a password guessed for root is the whole machine. prohibit-password or no leaves nothing to guess; forced-commands-only fits a remote backup run as root (the manual's example).",
-        "danger": "yes lets in whoever guesses or steals root's password. no cuts off an administration done only as root: check another account logs in and gains root (sudo, doas) before reloading sshd."
+        "danger": "yes lets in whoever guesses or steals root's password — when passwords are accepted (PasswordAuthentication, KbdInteractiveAuthentication); with keys only, whoever holds a key listed for root. no cuts off an administration done only as root: check another account logs in and gains root (sudo, doas) before reloading sshd."
       },
       "passwordauthentication": {
         "what": "Whether sshd accepts a password typed at login.",
@@ -6221,7 +6479,7 @@
       "permitemptypasswords": {
         "what": "When passwords are accepted, whether an account whose password is empty may log in.",
         "why": "no, the default, keeps an account with an empty password from being opened over the network.",
-        "danger": "yes opens every account with an empty password to whoever reaches the port."
+        "danger": "yes opens every account with an empty password that the access rules let in (AllowUsers, DenyGroups, Match…) to whoever reaches the port."
       },
       "authenticationmethods": {
         "what": "The methods a login must complete, in order: one or more comma-separated lists (publickey,password …); any, the default, accepts any single method.",
@@ -6304,7 +6562,7 @@
         "danger": "yes or clientspecified exposes a client's service on this server's network, past what a firewall in front of that client allowed."
       },
       "permittunnel": {
-        "what": "Whether tun device forwarding (a VPN over SSH, ssh -w) is allowed: no (the default), yes, point-to-point (layer 3), ethernet (layer 2).",
+        "what": "Whether tun device forwarding (a VPN over SSH, ssh -w) is allowed: no (the default), point-to-point (layer 3), ethernet (layer 2), yes (both). The tun device's permissions must also let the account in.",
         "why": "A quick VPN without other software.",
         "danger": "A tunnel links whole networks through one SSH login."
       },
@@ -6334,7 +6592,7 @@
         "danger": "1 breaks the reuse of a connection clients set up for speed (ControlMaster); 0 refuses every shell."
       },
       "maxstartups": {
-        "what": "The limit on connections not yet logged in: a number, or start:rate:full — from start, rate% of new ones refused, all of them past full.",
+        "what": "The limit on connections not yet logged in: a number, or start:rate:full — from start, a new one is refused with a probability of rate%, rising linearly up to full, where all of them are.",
         "why": "It keeps a flood of connection attempts from exhausting sshd.",
         "danger": "Too low, legitimate logins are refused during a scan or a guessing campaign; too high, unauthenticated connections hold more of the server."
       },
@@ -6381,7 +6639,7 @@
       "hostkeyalgorithms": {
         "what": "The host key signature algorithms the server offers.",
         "why": "It keeps a client from being offered an old signature (ssh-rsa, with SHA-1).",
-        "danger": "A client that knows this server by a key type left out is offered another key, one it does not know: it asks again whether to trust the server, or refuses."
+        "danger": "Measured with OpenSSH 9.6: a client that knows this server only by a key type left out takes the key offered for a changed key — with ask, the default, it refuses with the man-in-the-middle warning until that line leaves its known_hosts; a client sharing none of the algorithms left cannot connect (no matching host key type found)."
       },
       "loglevel": {
         "what": "How much sshd writes to the log: QUIET, FATAL, ERROR, INFO, VERBOSE, DEBUG (DEBUG1) to DEBUG3.",
@@ -6408,7 +6666,7 @@
       "host": {
         "what": "Opens a section for the destinations matching its patterns (* for all, ! to exclude), until the next Host or Match; the pattern is compared with the name typed on the command line.",
         "why": "It gives an alias its address, account, port and key: ssh web instead of ssh -p 2222 ann@203.0.113.5.",
-        "danger": "The first value obtained wins: a Host * at the top fixes every value for every destination, and the sections below change nothing. The manual: specific sections first, general defaults at the end."
+        "danger": "The first value obtained wins: a Host * at the top fixes every value it sets for every destination, and the sections below can no longer change those — only what it leaves unset. The manual: specific sections first, general defaults at the end."
       },
       "match": {
         "what": "Opens a section for the destinations meeting criteria (host, originalhost, user, localuser, exec, all…), until the next Host or Match.",
@@ -6453,7 +6711,7 @@
       "forwardagent": {
         "what": "Whether your ssh-agent is forwarded to the remote machine: no, yes, a socket path, or $VARIABLE.",
         "why": "From that server, reach a third machine with your agent's keys, without copying them.",
-        "danger": "The manual warns: whoever can get around file permissions on the remote host uses your keys through the forwarded agent while you are connected — without reading them. ProxyJump avoids it."
+        "danger": "While you are connected, the forwarded agent signs with your keys for whoever reaches its socket on the remote host: any process of your account there and, the manual warns, whoever can get around file permissions (root). Your keys are used, not read. For a jump host, ProxyJump avoids it."
       },
       "forwardx11": {
         "what": "Whether X11 connections are forwarded over the channel, DISPLAY set.",
@@ -6468,12 +6726,12 @@
       "stricthostkeychecking": {
         "what": "What ssh does with a host key it does not know, or that changed: ask (asks for a new one, refuses a changed one), accept-new (adds a new one, refuses a changed one), yes (adds none itself, refuses both), no or off (adds, and connects even to a changed key).",
         "why": "accept-new or yes for scripts; ask makes you check a fingerprint the first time.",
-        "danger": "no connects to a machine whose key changed: the very sign of an interception (man in the middle) is ignored."
+        "danger": "no connects to a machine whose key changed: ssh shows its warning and turns off passwords, keyboard-interactive and the agent, X11 and port forwardings — but a key still opens the session, on a machine that may be an impostor (man in the middle). A new host's key is added without a question."
       },
       "userknownhostsfile": {
-        "what": "The files holding the host keys you accepted, separated by spaces; none ignores them.",
+        "what": "The files holding the host keys you accepted, separated by spaces; none ignores them. The system-wide file (GlobalKnownHostsFile) is read all the same.",
         "why": "A separate file per network (a lab, short-lived machines).",
-        "danger": "/dev/null forgets every key: each connection is a first one, and a changed key is never noticed."
+        "danger": "/dev/null forgets every key you accepted: each connection is a first one (ask asks again every time), and a changed key passes for a new one — unless the host is also in the system-wide file (GlobalKnownHostsFile), still checked."
       },
       "hashknownhosts": {
         "what": "yes: names and addresses added to known_hosts are hashed. Existing lines are not converted (ssh-keygen -H does it).",
@@ -6496,9 +6754,9 @@
         "danger": "yes keeps the key for the agent's default lifetime, without limit unless the agent was started with one: prefer a lifetime, or confirm."
       },
       "passwordauthentication": {
-        "what": "Whether ssh tries password authentication.",
-        "why": "no: a server that would only ask a password is refused at once, instead of showing a prompt you might type into.",
-        "danger": "no stops logging into servers that hold no key of yours."
+        "what": "Whether ssh tries the password method. keyboard-interactive is another method (KbdInteractiveAuthentication), through which a server's PAM asks a password all the same.",
+        "why": "no with KbdInteractiveAuthentication no: a server that would only ask a password is refused at once, instead of showing a prompt you might type into. no alone does not: the prompt comes back through keyboard-interactive.",
+        "danger": "With KbdInteractiveAuthentication no, it stops logging into servers that hold no key of yours. Alone, it only stops servers offering the password method without keyboard-interactive."
       },
       "controlmaster": {
         "what": "Shares one network connection between sessions: yes or auto open a master listening on ControlPath; no uses one when found; ask and autoask confirm.",
@@ -6506,7 +6764,7 @@
         "danger": "Whoever can reach the control socket (ControlPath) opens sessions on the server without authenticating: keep it in a directory only you can enter."
       },
       "controlpersist": {
-        "what": "With ControlMaster, how long the master connection stays in the background after the last session: no, yes or 0 (until closed), or a time.",
+        "what": "With ControlMaster, how long the master connection stays in the background after the last session: no closes it with the first session; yes or 0 keeps it until it is closed (ssh -O exit) or killed; a time keeps it that long without a session.",
         "why": "New sessions start at once for a while.",
         "danger": "The connection stays open after you leave: for that whole time a session opens again without authentication."
       }
@@ -6572,8 +6830,6 @@
     "head_bob": "BOB's findings on this directive (an audit of SSH, run now):",
     "no_finding": "None now.",
     "cis": "CIS ({finding}): {ref}",
-    "line_prompt": "Number of the line (1-{last})",
-    "line_bad": "“{typed}” is not a line number (1-{last}).",
     "line_empty": "Line {number} sets no directive (blank or comment).",
     "index_intro": "What each directive does, and beside it what this host applies, measured when its panel opens. Enter opens one.",
     "head_lines": {
@@ -6801,5 +7057,914 @@
     "col_screen": "Screen",
     "col_key": "Key",
     "col_action": "Action"
+  },
+  "bash_kb": {
+    "histsize": {
+      "what": "How many commands the shell keeps in its history while it runs (what ↑ and history show). 0: none; a negative number: no limit.",
+      "why": "A longer history finds an old command again; a shorter one keeps less of what was typed (a password typed by mistake on a command line stays in it).",
+      "danger": "A very large value costs memory in every shell. The history is kept in clear: a command carrying a secret stays readable in it, then in the history file."
+    },
+    "histfilesize": {
+      "what": "How many lines the history file keeps: bash cuts it to this size when the value is set and when the shell exits. 0: the file emptied; a negative number: never cut.",
+      "why": "Keeps the file from growing without end — or keeps a long trace of what was done on this machine.",
+      "danger": "A long history file is a long record of your commands, secrets typed in them included, for whoever can read it (0600 by default)."
+    },
+    "histcontrol": {
+      "what": "Which command lines are not saved: ignorespace (a line starting with a space), ignoredups (a line equal to the one before), ignoreboth (both), erasedups (earlier copies of the line removed). Several, separated by :.",
+      "why": "ignorespace keeps a command out of the history when you start it with a space — useful for one that carries a secret.",
+      "danger": "It also lets whoever shares the account run a command without leaving it in the history: the history is no audit log (auditd is)."
+    },
+    "histignore": {
+      "what": "Patterns, separated by :, of command lines the history does not save (such as ls:bg:fg:history).",
+      "why": "Keeps short commands, or those that would carry a secret, out of the history.",
+      "danger": "A pattern too wide hides commands you would want to find again; like HISTCONTROL, it is no audit."
+    },
+    "histtimeformat": {
+      "what": "When set, the history records when each command was typed, and history prints it in this format (strftime's, such as %F %T).",
+      "why": "Says when a command was run: useful to retrace what happened.",
+      "danger": "None for safety; the times are written in the history file, on lines starting with #."
+    },
+    "histfile": {
+      "what": "The file the history is saved to when the shell exits, and read from when it starts. Not set: no file.",
+      "why": "Keeps the history from one session to the next; not set, or /dev/null, keeps nothing on disk.",
+      "danger": "A file other accounts can read shows them your commands; one in a shared or synchronised folder spreads them."
+    },
+    "histappend": {
+      "what": "on: at exit, the shell adds its history to the file instead of replacing the file.",
+      "why": "With several terminals open, each one's commands are kept; off, the last shell to close replaces the others' history.",
+      "danger": "None for safety; the file grows up to HISTFILESIZE."
+    },
+    "cmdhist": {
+      "what": "on: a command written over several lines is saved as one entry.",
+      "why": "A loop typed over several lines is found again whole.",
+      "danger": "None."
+    },
+    "prompt_command": {
+      "what": "Commands bash runs before each prompt (a string, or since bash 5.1 an array of strings).",
+      "why": "Used to save the history after each command (history -a), or to set a terminal's title.",
+      "danger": "Whatever it holds runs before every prompt, as you: a line put there by someone else runs in each of your shells. BOB shows it and never writes it."
+    },
+    "tmout": {
+      "what": "In an interactive shell, the seconds bash waits at its prompt for a command line before it exits. 0 or not set: no limit.",
+      "why": "Closes a session left open (a console, an SSH session). CIS benchmarks ask for one, usually 900 seconds at most, made read only (readonly TMOUT) so that it cannot be unset.",
+      "danger": "Ends a shell waiting at its prompt without asking (a task running in the foreground is not cut). Made read only, it can no longer be changed in that shell. A desktop's terminal windows close too when the value is read there."
+    },
+    "umask": {
+      "what": "The rights taken away from every file and folder the shell's programs create: 022 lets other accounts read them, 027 lets your group read them, 077 keeps them to you.",
+      "why": "A stricter umask keeps what you create from being read by other accounts.",
+      "danger": "002 lets your group write in what you create; 000, everyone. Too strict, shared work (a group's folder) is no longer readable by the group."
+    },
+    "core": {
+      "what": "The largest core dump (an image of a crashing program's memory) the shell's programs may write — the soft limit: 0, none; unlimited. A program can raise it up to the hard limit.",
+      "why": "A core dump may hold what the program held in memory: passwords, keys. 0 writes none.",
+      "danger": "Without core dumps a crash is harder to diagnose. The hard limit, and systemd-coredump (which keeps dumps in its own store), are set elsewhere: BOB's findings say which applies."
+    },
+    "noclobber": {
+      "what": "on: > no longer overwrites an existing file (>| still does).",
+      "why": "Protects a file from a redirection typed by mistake.",
+      "danger": "A script read in your shell (source) that counts on > to overwrite a file fails."
+    },
+    "path": {
+      "what": "The folders bash searches, in order, for a command typed without its path.",
+      "why": "Its order decides which program runs: a folder earlier in the list wins.",
+      "danger": "An empty entry or . searches the current folder: a program named like a command, left in a folder you enter, runs in its place; a folder another account can write lets it do the same. BOB shows it and never writes it: programs add their own folders to it."
+    },
+    "checkwinsize": {
+      "what": "on: after each command, bash reads the window's size and updates LINES and COLUMNS (on by default since bash 5.0).",
+      "why": "Long lines wrap where the window ends after it was resized.",
+      "danger": "None."
+    },
+    "globstar": {
+      "what": "on: ** in a pattern matches every file and folder below, at any depth.",
+      "why": "ls **/*.conf finds the files of a whole tree.",
+      "danger": "A ** in a command that deletes or changes reaches every folder below: rm with ** goes further than one folder."
+    },
+    "cdspell": {
+      "what": "on: cd corrects a small typing error in a folder's name (a letter missing, swapped or one too many) and prints the name it used.",
+      "why": "Saves typing the name again.",
+      "danger": "The folder entered may not be the one you meant: the command that follows acts there."
+    },
+    "autocd": {
+      "what": "on: a folder's name typed alone is taken as cd to that folder.",
+      "why": "Saves typing cd.",
+      "danger": "A command that has a folder's name is no longer run as the command."
+    },
+    "editor": {
+      "what": "The editor programs start when they need one (crontab -e, git, sudoedit…), when VISUAL is not set.",
+      "why": "Opens the editor you know instead of one you do not.",
+      "danger": "Programs run it on what you edit, as you: a path to a program another account can change lets that account run its own code as you."
+    },
+    "visual": {
+      "what": "The editor programs start first when they need one; EDITOR is the fallback.",
+      "why": "Opens the editor you know instead of one you do not.",
+      "danger": "Programs run it on what you edit, as you: a path to a program another account can change lets that account run its own code as you."
+    },
+    "pager": {
+      "what": "The program that shows long output a page at a time (man, git…).",
+      "why": "less lets you search and go back.",
+      "danger": "It runs as you: a path to a program another account can change lets that account run its own code as you."
+    }
+  },
+  "bash_kb_ui": {
+    "measuring": "Measuring: bash starts as at a login, then as in a terminal (ten seconds at most each)…",
+    "value_unknown": "unknown",
+    "value_unset": "not set",
+    "core_hard": "{soft} (hard limit {hard})",
+    "read_only_mark": "(read only)",
+    "default_inherited": {
+      "umask": "none in bash: the umask comes from the session (PAM's pam_umask, UMASK in login.defs).",
+      "core": "none in bash: the limit comes from the session (limits.conf, systemd's LimitCORE).",
+      "path": "none at a login: the PATH comes from the session (/etc/environment, ENV_PATH in login.defs)."
+    },
+    "default_none": "not set.",
+    "default_after_files": "{value}, given by bash after the startup files when none of them sets it (bash(1)).",
+    "menu": {
+      "files": "Files",
+      "settings": "Settings"
+    },
+    "menu_settings_count": "{count} settings, measured for your account when opened",
+    "ctx_short": {
+      "login": "login",
+      "terminal": "terminal"
+    },
+    "ctx": {
+      "login": "At a login (bash --login -i)",
+      "terminal": "In a terminal (bash -i)"
+    },
+    "not_measured": {
+      "no_bash": "{context}: not measured — bash is not installed.",
+      "timeout": "{context}: not measured — bash gave no answer within ten seconds (a startup file waits, or reads the keyboard).",
+      "failed": "{context}: not measured — bash failed: {said}",
+      "no_values": "{context}: not measured — bash ran and its answer was not found (a startup file ended the shell: exit, exec)."
+    },
+    "not_traced": "{context}: which lines set each value is not known — bash run as root ignores the PS4 its trace needs; the values are measured.",
+    "group": {
+      "history": "History",
+      "session": "Session",
+      "safety": "Safety",
+      "comfort": "Comfort"
+    },
+    "list_intro": "Each setting as bash gives it to {account}, measured now: at a login (SSH, a console) and in a terminal window. Enter: what it does and the lines that set it; a: change it.",
+    "recorded_head": {
+      "login": "Recorded at a login on each distribution (6 December 2026, an account made from /etc/skel):",
+      "terminal": "Recorded in a terminal, where it differs:"
+    },
+    "head_doc": "General knowledge — bash(1), not a measurement of this host",
+    "label": {
+      "what": "What it does:",
+      "why": "Why use it:",
+      "danger": "Dangers:",
+      "values": "Values:",
+      "default": "bash's default:"
+    },
+    "read_only_setting": "Shown, never written by BOB's form: other programs add to it.",
+    "head_measured": "Measured for {account}, now",
+    "set_by_none": "No line bash ran sets it in a form BOB reads (an assignment, export or declare, unset, shopt, set -o, umask, ulimit): the value comes from bash itself or the session, unless a command BOB does not read set it.",
+    "state": {
+      "wins": "the last to set it: gives the value",
+      "replaced": "without effect: {where}, run after it, sets it again"
+    },
+    "disagree": "The value measured ({value}) is not the one this line gives ({line}): a command bash's trace does not show changed it afterwards (a function, an eval, a file read after set +x).",
+    "path_risk": {
+      "current": "An empty entry or . in PATH: the current folder is searched for commands.",
+      "relative": "A relative folder in PATH: it is searched from wherever you are."
+    },
+    "line_not_run": "Line {where} did not run, at a login nor in a terminal (a condition not met, a function, a file bash did not read).",
+    "head_not_run": "Lines that set it and did not run (a condition not met, a branch, a function, a file not read):",
+    "unread": "Not read by BOB: {path} — what it holds is not known.",
+    "head_bob": "What BOB's audit says of it",
+    "no_finding": "No finding of BOB's on this setting on this host.",
+    "cis": "CIS ({finding}): {ref}",
+    "never_measured": "Not measured: what a terminal inherits from a desktop session (on some systems the graphical login reads /etc/profile) — here bash starts with an emptied environment; a shell that runs a command without a prompt (ssh host command, a script) reads other files, or none.",
+    "line_unknown": "Line {number} sets none of the settings in BOB's base.",
+    "histsize_value": "HISTSIZE's value"
+  },
+  "bash_assist_ui": {
+    "title": "Assisted edit",
+    "target": {
+      "own": "{path} — yours: your shells only",
+      "bob": "{path} — BOB's file: the login shells of every account (root needed)"
+    },
+    "target_prompt": "Which file should BOB write?",
+    "not_this_file": "The assisted edit writes your ~/.bashrc or BOB's file /etc/profile.d/bob.sh, not {path} (e edits it).",
+    "here": "here:",
+    "removed": "taken out",
+    "read_only": "Shown, never written here: {names}.",
+    "kind": {
+      "number": "a whole number",
+      "list": "items separated by :",
+      "text": "a text",
+      "onoff": "on, off",
+      "octal": "three octal digits, such as 027",
+      "core": "a number of blocks, 0, or unlimited"
+    },
+    "value_prompt": "{name} ({hint})",
+    "bad": {
+      "read_only": "{name}: shown, never written by BOB.",
+      "empty": "{name}: no value typed.",
+      "characters": "{name}: a line break cannot be written.",
+      "not_a_number": "{name}: {value} is not a whole number (TMOUT: 0 or more).",
+      "not_onoff": "{name}: on or off, not {value}.",
+      "not_octal": "{name}: {value} is not an umask (three octal digits, such as 027).",
+      "not_core": "{name}: {value} is not a size (a number of blocks, or unlimited).",
+      "not_a_choice": "{name}: {value} — accepted: ignorespace, ignoredups, ignoreboth, erasedups, separated by :."
+    },
+    "nothing_to_remove": "{name}: no line of this file sets it on its own at the file's top — nothing to take out (i shows where it is set).",
+    "intro": {
+      "own": "{path}: your shells. Enter types a value, d takes this file's line out, w shows what will be written. bash keeps the last value it is given: a value is changed on its own line, or added at the end of the file.",
+      "bob": "{path}: BOB's file, read by the login shells of every account (through /etc/profile). Enter types a value, d takes its line out, w shows what will be written."
+    },
+    "now_head": "What bash applies now, and what you asked:",
+    "now_row": "{name}: asked {wanted} — now {values}",
+    "who_reads": {
+      "own": "Read by your shells: ~/.bashrc in a terminal, and at a login when your ~/.profile or ~/.bash_profile reads it.",
+      "bob": "Read by every account's login shell (SSH, a console) through /etc/profile; on Debian, Ubuntu and Mint, not by a desktop's terminal windows. A line of an account's own files read after it wins for that account."
+    },
+    "review_foot": "y writes. Right after, a new login shell and a new terminal shell are started: if one no longer starts (an error, or no answer within ten seconds), the former text comes back at once. Then what bash applies is measured again.",
+    "result": "After the write",
+    "broken": "{path} written, and a new shell no longer starts:",
+    "timeout": "no answer within {seconds} seconds",
+    "exit": "it ended with code {code}",
+    "broken_ctx": "{context}: {why}. bash said:",
+    "given_back": {
+      "done": "The former text of {path} is back.",
+      "skipped": "{path} changed after BOB wrote it: not given back — check it. {said}",
+      "failed": "The former text of {path} could not be given back — check it now, from a shell already open. {said}"
+    },
+    "new_words": "{path} written; new shells start, and bash now says on its error output:",
+    "keep_ask": "Keep this change? (n gives the former text back)",
+    "started": "New shells start (at a login and in a terminal).",
+    "started_long": "Written; a new login shell and a new terminal shell start.",
+    "measured_again": "Measured again:",
+    "not_applied_line": "{context}: not the value asked — {where} sets it after.",
+    "not_applied": "{context}: not the value asked.",
+    "not_read_terminal": "{context}: not the value asked — BOB's file is not read there.",
+    "bob_absent": "{path} does not exist yet: a (the assisted edit) or e writes it — read by the login shells of every account, through /etc/profile."
+  },
+  "apt_kb": {
+    "allow_unauthenticated": {
+      "what": "true: apt-get installs packages whose signature it could not check (it warns, and asks unless -y is given).",
+      "why": "None on a working system: it exists for a repository built without a signature.",
+      "danger": "A package from anyone placed between you and the mirror, or from a mirror taken over, is installed as root."
+    },
+    "allow_insecure": {
+      "what": "true: apt update accepts a repository without a signed Release file (InRelease, Release.gpg): its packages can then be installed.",
+      "why": "None on a working system; a local repository can be signed, or named with [trusted=yes] on its own line only.",
+      "danger": "Every source loses the signature check, not one: a forged repository is taken for a genuine one."
+    },
+    "allow_weak": {
+      "what": "true: apt accepts a Release file signed with an algorithm it holds as weak (SHA1, a short RSA key).",
+      "why": "Lets an old repository be read until its keeper signs it again.",
+      "danger": "A weak signature can be forged: the check is there in name only."
+    },
+    "allow_downgrade": {
+      "what": "true: a repository signed until now may come back without a signature and still be read.",
+      "why": "None: apt refuses this by default because it is what an attacker would do.",
+      "danger": "Someone between you and the mirror removes the signature, and apt carries on."
+    },
+    "check_valid_until": {
+      "what": "true (apt's default): apt refuses a Release file past its Valid-Until date.",
+      "why": "Keeps a mirror (or someone in the way) from serving an old, signed state of the repository, its security updates missing.",
+      "danger": "false hides frozen or stale mirrors; needed only for an archive (snapshot.debian.org)."
+    },
+    "check_date": {
+      "what": "true (apt's default): apt refuses a Release file dated in the future (the machine's clock is behind, or the file is forged).",
+      "why": "Catches a clock that is wrong, which also breaks the Valid-Until check.",
+      "danger": "false lets a wrong clock go unnoticed."
+    },
+    "sandbox_user": {
+      "what": "The account apt switches to for downloading (_apt by default): the files from the network are fetched without root's rights.",
+      "why": "A flaw in apt's download code then gives that account's rights, not root's.",
+      "danger": "root here, or an account with more rights, removes that separation."
+    },
+    "periodic_enable": {
+      "what": "0: apt's daily job (apt.systemd.daily, run by apt-daily.timer and apt-daily-upgrade.timer) does nothing at all.",
+      "why": "Switches every APT::Periodic task off at once.",
+      "danger": "0 stops the lists' refresh and the unattended upgrades with it, whatever the other values say."
+    },
+    "update_lists": {
+      "what": "Every how many days the daily job runs apt update: 0 never, always each time, N every N days.",
+      "why": "Keeps the lists of available versions fresh: BOB, apt and the desktop's updater see the security updates.",
+      "danger": "0: the lists age, and nothing says a security update is waiting."
+    },
+    "download": {
+      "what": "Every how many days the daily job downloads the upgradable packages, without installing them (0 never).",
+      "why": "Upgrades then start without waiting for the download.",
+      "danger": "Uses bandwidth and disk on a metered or small machine."
+    },
+    "unattended": {
+      "what": "Every how many days the daily job runs unattended-upgrade, which installs the upgrades its configuration allows (Origins-Pattern) — 0 never. Needs the unattended-upgrades package.",
+      "why": "Security updates installed within a day, without anyone logging in.",
+      "danger": "An upgrade then happens without anyone watching: a service restarted, a change of behaviour. Its log is /var/log/unattended-upgrades/."
+    },
+    "autoclean": {
+      "what": "Every how many days the daily job removes, from apt's cache, the packages no longer downloadable (0 never).",
+      "why": "Keeps /var/cache/apt/archives from growing.",
+      "danger": "None for safety."
+    },
+    "reboot": {
+      "what": "true: unattended-upgrade reboots the machine when an upgrade asks for it (/var/run/reboot-required), at Automatic-Reboot-Time.",
+      "why": "A new kernel or C library is only running after a reboot: without one, the old, flawed one keeps running.",
+      "danger": "The machine reboots without anyone choosing the moment: services stop, sessions end."
+    },
+    "reboot_with_users": {
+      "what": "false: no automatic reboot while someone is logged in (true, unattended-upgrades' default: reboot all the same).",
+      "why": "Avoids cutting a person's session.",
+      "danger": "false on a machine where someone stays logged in means it never reboots by itself."
+    },
+    "reboot_time": {
+      "what": "When the automatic reboot happens: now (unattended-upgrades' default), or a time such as 02:00.",
+      "why": "Puts the reboot outside working hours.",
+      "danger": "now reboots in the middle of the day if the upgrade runs then."
+    },
+    "remove_unused": {
+      "what": "true: after an upgrade, unattended-upgrade takes out the packages that were installed only as dependencies and that nothing needs any more.",
+      "why": "Removes old libraries that still hold flaws.",
+      "danger": "A package you installed as a dependency only, and use directly, goes with them."
+    },
+    "remove_kernels": {
+      "what": "true (unattended-upgrades' default): the kernels no longer needed are removed after an upgrade.",
+      "why": "Keeps /boot from filling up — a full /boot stops kernel upgrades.",
+      "danger": "None notable: the running kernel and the newest are kept."
+    },
+    "mail": {
+      "what": "The address unattended-upgrade writes to after a run (needs a working mail command on the machine). Not set: no mail.",
+      "why": "Says what was upgraded, or what failed, without reading the log.",
+      "danger": "A mail sent outside says which packages, and versions, the machine runs."
+    },
+    "mail_report": {
+      "what": "When the mail is sent: always, only-on-error, or on-change (when something was upgraded — unattended-upgrades' choice when not set).",
+      "why": "on-change or only-on-error keeps the mail for what matters.",
+      "danger": "only-on-error hides upgrades that went through, and what they changed."
+    },
+    "origins": {
+      "what": "Which repositories unattended-upgrade takes upgrades from (origin, codename, label…). Shown here, never written by BOB: a pattern too wide installs, unattended, what nobody chose.",
+      "why": "Usually the distribution's security channel only, or its updates too.",
+      "danger": "A third-party repository here is upgraded without anyone looking at what it ships."
+    },
+    "install_recommends": {
+      "what": "true (apt's default): apt also installs the packages a package recommends.",
+      "why": "A program comes with what makes it work as expected.",
+      "danger": "More packages, so more to keep up to date, and sometimes a service you did not ask for."
+    },
+    "install_suggests": {
+      "what": "true: apt also installs the packages a package suggests (false by default).",
+      "why": "Rarely useful.",
+      "danger": "Many packages more, each one to keep up to date."
+    },
+    "http_proxy": {
+      "what": "The proxy apt goes through for http:// sources (DIRECT: none, for one host). Its account and password, if written in it, are hidden here.",
+      "why": "A network that only lets out through a proxy.",
+      "danger": "Whoever runs the proxy sees what the machine installs; a password written here can be read by anyone who can read the file."
+    },
+    "https_proxy": {
+      "what": "The proxy apt goes through for https:// sources.",
+      "why": "As for http.",
+      "danger": "As for http; the content stays encrypted."
+    },
+    "dpkg_pre_invoke": {
+      "what": "Commands apt runs as root before each dpkg run.",
+      "why": "Used by tools (a snapshot before the upgrade, a check).",
+      "danger": "Each one runs as root at every install: a line added there by someone else runs with root's rights. BOB shows them and never writes them."
+    },
+    "dpkg_post_invoke": {
+      "what": "Commands apt runs as root after each dpkg run.",
+      "why": "Used by tools (rkhunter's database, a desktop's notice).",
+      "danger": "As for Pre-Invoke: run as root at every install."
+    },
+    "dpkg_pre_install": {
+      "what": "Commands apt runs as root before installing, given the list of packages (debconf, apt-listchanges).",
+      "why": "Asks the packages' questions before they are installed.",
+      "danger": "Run as root, with the packages in hand."
+    },
+    "update_pre_invoke": {
+      "what": "Commands apt runs before apt update.",
+      "why": "Rarely used.",
+      "danger": "Run as root at every apt update — which the daily job runs too."
+    },
+    "update_post_invoke": {
+      "what": "Commands apt runs after apt update, whatever its outcome.",
+      "why": "Used by tools to refresh their own lists.",
+      "danger": "Run as root at every apt update."
+    },
+    "update_post_success": {
+      "what": "Commands apt runs after an apt update that succeeded.",
+      "why": "Used by command-not-found, AppStream, PackageKit.",
+      "danger": "Run as root at every apt update that succeeds."
+    }
+  },
+  "apt_kb_ui": {
+    "measuring": "Measuring: apt is asked what it applies (apt-config, apt-get indextargets, apt-cache policy)…",
+    "value_unset": "not set",
+    "value_list": "{count} entry(ies)",
+    "default_none": "none (not set).",
+    "default_apt": "{value} (apt.conf(5)).",
+    "default_periodic": "{value} (apt.systemd.daily, the daily job's script).",
+    "default_unattended": "{value} (unattended-upgrades' own, read in its code, version 2.12).",
+    "not_measured": {
+      "failed": "{what}: not measured — it failed: {said}",
+      "timeout": "{what}: not measured — no answer within twenty seconds.",
+      "absent": "{what}: not measured — not installed."
+    },
+    "menu": {
+      "files": "Files",
+      "settings": "Settings",
+      "sources": "Sources",
+      "pins": "Pins"
+    },
+    "menu_settings_count": "{count} settings of apt.conf, as apt applies them",
+    "menu_sources": "each entry, whether apt reads it, its priorities",
+    "menu_pins": "each pin, and the priorities apt gives",
+    "group": {
+      "authenticity": "Signatures and downloads",
+      "updates": "The daily job (APT::Periodic)",
+      "unattended": "Unattended upgrades",
+      "surface": "What gets installed",
+      "hooks": "Commands apt runs as root"
+    },
+    "from_apt": "(apt's own value: no file sets it)",
+    "unread": "{path} cannot be read by {account}: apt run as {account} went without it, its values are missing here (apt run by root reads it).",
+    "file_unread": "{path} cannot be read by {account}: its entries are not shown.",
+    "list_intro": "Each setting as apt applies it, asked of apt now (apt-config dump, as {account}), with the line that gives it. Enter: what it does and every line that sets it; a: change it in BOB's file.",
+    "state": {
+      "wins": "the last to set it: gives the value",
+      "replaced": "without effect: {where}, read after it, sets it again",
+      "clear": "#clear: empties it here",
+      "append": "adds an entry to the list"
+    },
+    "head_doc": "General knowledge — apt's manuals, not a measurement of this host",
+    "label": {
+      "what": "What it does:",
+      "why": "Why use it:",
+      "danger": "Dangers:",
+      "values": "Values:",
+      "default": "Default:"
+    },
+    "read_only_setting": "Shown, never written by BOB's form.",
+    "head_measured": "What apt applies on this host, now (asked as {account})",
+    "applied": "apt's value: {value}",
+    "set_by_none": "No file sets it: apt applies its own value.",
+    "disagree": "BOB's reading of the files gives {read}, apt answers {applied}: apt's answer is the one that counts (a file BOB did not read, or a syntax BOB does not know).",
+    "line_not_read": "{where} is not among the lines apt reads for it (in a block, or in a file apt skips).",
+    "head_bob": "BOB's findings on it",
+    "no_finding": "None at the moment.",
+    "cis": "CIS ({finding}): {ref}",
+    "priorities": "priority {values}",
+    "unsafe_option": "{option}: the signature check of this source is switched off.",
+    "sources_intro": "Each entry of the sources, switched off ones too: ✔ apt reads it (apt-get indextargets), · switched off, ✗ written and not read by apt. Enter: its panel; a: change it.",
+    "no_entry": "No source entry.",
+    "entry": {
+      "form_list": "A one-line entry (sources.list(5)): type, [options], address, suite, components.",
+      "form_deb822": "A deb822 stanza (sources.list(5)): one field per line; apt numbers the stanzas of a file from 1.",
+      "fields": "As written:",
+      "options": "Its options",
+      "no_signed_by": "No signed-by: any key apt trusts (in /etc/apt/trusted.gpg.d) may sign this source.",
+      "state_read": "apt reads this entry ({id}).",
+      "state_off": "Switched off: apt does not read it.",
+      "state_not_read": "Written, and apt does not read it ({id}): its file is skipped (its name), or apt read it otherwise.",
+      "state_unknown": "Whether apt reads it is not measured.",
+      "no_index": "No index of it downloaded yet: apt update fetches them; its priority is not known before."
+    },
+    "option": {
+      "trusted": "yes: apt reads this source without checking its signature.",
+      "signed-by": "the key, or keyring, this source must be signed with — that key only.",
+      "allow-insecure": "yes: this source may come without a signed Release file.",
+      "allow-weak": "yes: a weak signature is accepted for this source.",
+      "allow-downgrade-to-insecure": "yes: this source may lose its signature and still be read.",
+      "arch": "the architectures read from it.",
+      "lang": "the languages of the descriptions.",
+      "target": "the index files fetched.",
+      "pdiffs": "whether index differences are fetched.",
+      "by-hash": "whether files are fetched by their hash.",
+      "check-valid-until": "the Valid-Until check, for this source only.",
+      "other": "an option BOB has no text for (sources.list(5))."
+    },
+    "priority_scale": "apt's priorities: above 1000 a version is installed even if it goes back; 990 to 1000 it wins over the release's; 500 the usual; 100 an installed version, a backports source; 1 to 99 only if nothing else has the package; below 0 never installed (apt_preferences(5)).",
+    "pin": {
+      "version": "apt gives {package} {version} the priority {priority}.",
+      "no_version": "apt lists no version of it as pinned (no such package in the downloaded lists).",
+      "not_evaluated": "Which versions this pin selects is not evaluated by BOB (a version, a /pattern/, a package list with *): apt-cache policy PACKAGE says it.",
+      "selects_none": "It selects none of the downloaded indexes.",
+      "selects": "It selects {count} downloaded indexes.",
+      "other_priority": "Some of them have another priority ({values}): a Package: * pin read before it applies there (apt keeps the first of them that matches).",
+      "bob": "(BOB's)",
+      "doc_package": "Package: the packages it applies to (* every one).",
+      "doc_pin": "Pin: which versions — release (a= archive, n= codename, o= origin, l= label, c= component, v= version), origin (the host), version.",
+      "doc_order": "apt reads /etc/apt/preferences, then preferences.d in the order of the names. A pin that names packages wins over every Package: * pin; among Package: * pins, the first that matches an index gives it its priority, and a version takes the highest of its indexes'; among pins that name a package, the first that matches wins (measured, apt 2.8.4 and 3.0.4)."
+    },
+    "pins_intro": "Every pin, in apt's order — a pin that names packages wins over the Package: * pins; among Package: * pins, the first that matches an index (a version takes the highest of its indexes); among the others, the first that matches. n adds a pin to BOB's file ({path}, read first in its folder); c and d change or take out one of BOB's pins; Enter a pin's panel.",
+    "no_pin": "No pin.",
+    "line_unknown": "Line {number} sets none of the settings in BOB's base.",
+    "line_no_entry": "Line {number} is in no source entry.",
+    "line_no_pin": "Line {number} is in no pin.",
+    "default_short": "· default {value}",
+    "not_in_dump": "Neither a file nor apt-config's dump gives it: the program that reads it applies its default — {default}"
+  },
+  "apt_assist_ui": {
+    "title": "Assisted edit",
+    "here": "here:",
+    "apt": "apt:",
+    "removed": "taken out",
+    "read_only": "Not in the form: the commands apt runs as root and Origins-Pattern (shown on the settings' screen, changed with e only).",
+    "kind": {
+      "bool": "true or false",
+      "interval": "days, 0 or always",
+      "text": "a value",
+      "choice": "one of its values"
+    },
+    "value_prompt": "{name} ({hint})",
+    "bad": {
+      "read_only": "{name}: shown, never written by BOB.",
+      "empty": "{name}: a value is needed.",
+      "characters": "{name}: no quote, space, tab or line break in the value.",
+      "not_bool": "{name}: {value} is not a boolean apt reads (true, false, yes, no, 1, 0, on, off).",
+      "not_interval": "{name}: {value} is not a number of days, 0 or always.",
+      "not_a_choice": "{name}: {value} is not one of its values.",
+      "not_account": "{name}: {value} is not an account name.",
+      "not_time": "{name}: {value} is neither now nor a time such as 02:00.",
+      "not_a_path": "{name}: {value} is not a full path (it starts with /, with no space).",
+      "signed_by_embedded": "signed-by holds the key itself, written in the stanza: changed with e only.",
+      "not_a_pin": "Pin: release …, origin … or version … — nothing else.",
+      "not_a_priority": "Pin-Priority: {value} is not a whole number."
+    },
+    "nothing_to_remove": "{name}: BOB's file does not set it.",
+    "intro": "{path}: BOB's file. apt reads it after the files of apt.conf.d whose names sort before it, and before /etc/apt/apt.conf — the last value read wins. Enter types a value, d takes its line out, w shows what will be written.",
+    "set_after": "{name}: {where}, read after BOB's file, sets it again — apt keeps the last value: what you ask will not apply.",
+    "measured_again": "Asked of apt again:",
+    "now_row": "{name}: asked {wanted} — apt now {value}",
+    "not_applied": "not the value asked — the line that gives it: {where}",
+    "entry": {
+      "enabled": "Switched on: {value}",
+      "unsafe": "Take out {option}",
+      "signed_by": "signed-by: {value}",
+      "intro": "Enter switches the entry on or off, takes an option that switches the signature check off out (Enter again keeps it), or names its key (signed-by). w shows what will be written. BOB never adds trusted=yes.",
+      "read_now": "apt reads {id} now.",
+      "not_read_now": "apt does not read {id} now."
+    },
+    "yes": "yes",
+    "no": "no",
+    "signed_by_prompt": "signed-by: the full path of the key or keyring (such as /usr/share/keyrings/….gpg)",
+    "pin_not_bob": "Only the pins of BOB's file ({path}) are changed here; the others with e.",
+    "pin": {
+      "package_prompt": "Package: the packages (names separated by spaces, or *)",
+      "pin_prompt": "Pin: release a=…, n=…, o=…, origin HOST, or version …",
+      "priority_prompt": "Pin-Priority: a whole number (below 0: never installed)",
+      "read_before": "{where}, read before BOB's file, pins the same packages (priority {priority}): apt keeps the first of them that matches.",
+      "named_wins": "{where} names {packages} (priority {priority}): for them it wins over a Package: * pin, wherever it is read."
+    },
+    "review_foot": "y writes (apt checks the text on a copy first). Right after, apt is asked to read its files again — its configuration, its sources, its preferences: if what it read before no longer reads, the former text comes back at once.",
+    "result": "After the write",
+    "broken": "{path} written, and apt no longer reads its files:",
+    "timeout": "no answer within {seconds} seconds",
+    "exit": "it ended with code {code}",
+    "broken_check": "{check}: {why}. apt said:",
+    "check": {
+      "conf": "Its configuration (apt-config dump)",
+      "sources": "Its sources (apt-get indextargets)",
+      "prefs": "Its preferences (apt-cache policy)"
+    },
+    "new_words": "{path} written; apt reads its files, and now says:",
+    "read_again": "apt reads its files (configuration, sources, preferences).",
+    "read_again_long": "Written; apt reads its configuration, its sources and its preferences.",
+    "bob_absent": "{path} does not exist yet: a (the assisted edit) or e writes it — BOB's own file, read by apt.",
+    "keyrings_head": "signed-by: the keyrings of /etc/apt/keyrings and /usr/share/keyrings, where sources.list(5) recommends them.",
+    "keyrings_unread": "{path} could not be read: its keyrings are not listed.",
+    "keyrings_none": "No keyring (.gpg, .asc, .pgp) in {dirs}.",
+    "keyring_other": "Another path…"
+  },
+  "samba_kb": {
+    "server_min_protocol": {
+      "what": "The oldest SMB dialect smbd accepts from a client. NT1 is SMB1; SMB2_02 (Samba's default since 4.11) refuses SMB1; SMB3 refuses SMB2 as well.",
+      "why": "SMB1 is deprecated by Microsoft and by Samba for its weaknesses (no pre-authentication integrity, weaker signing); refusing it removes that surface.",
+      "danger": "A client that speaks only SMB1 (an old printer or scanner, Windows XP, some appliances) can no longer connect; with SMB3, clients older than Windows 8 fail too."
+    },
+    "client_min_protocol": {
+      "what": "The oldest dialect Samba's own client side (smbclient, libsmbclient, winbind's connections) uses towards other servers. Default SMB2_02.",
+      "why": "Keeps this host from talking SMB1 to a server.",
+      "danger": "A server that speaks only SMB1 can no longer be reached from this host through Samba's tools."
+    },
+    "server_signing": {
+      "what": "Whether smbd signs SMB packets: default (Samba's choice for its role: required on an Active Directory domain controller, offered otherwise), if_required (offered), desired, required (a client that cannot sign is refused), disabled.",
+      "why": "Signing proves that each packet comes from the authenticated peer and was not altered on the way.",
+      "danger": "required refuses the clients that cannot sign; disabled lets a machine placed on the path alter the traffic. Signing costs some throughput on fast links."
+    },
+    "server_smb_encrypt": {
+      "what": "Whether smbd encrypts the SMB3 traffic: default and if_required (offered, the client decides), desired (asked), required (a client without SMB3 encryption is refused), disabled. In [global] for every share, in a share for that share.",
+      "why": "The files' contents no longer cross the network in clear; an encrypted session is signed as well.",
+      "danger": "required refuses SMB1 and SMB2 clients and the ones that cannot encrypt; encryption costs processor time."
+    },
+    "ntlm_auth": {
+      "what": "Which NTLM logons smbd accepts: ntlmv2-only (the default since Samba 4.5), mschapv2-and-ntlmv2-only, ntlmv1-permitted (written yes), disabled (no NTLM logon at all).",
+      "why": "An NTLMv1 answer captured on the network is cracked offline quickly; NTLMv2 resists far longer.",
+      "danger": "ntlmv1-permitted lets whoever captures a logon recover the password; disabled refuses every password logon that does not go through Kerberos — a standalone server with local accounts can no longer be used."
+    },
+    "lanman_auth": {
+      "what": "Whether smbd accepts LANMAN logons (the pre-NT password hash). Default no.",
+      "why": "Kept off, the weakest hash of all is never accepted.",
+      "danger": "yes (with ntlm auth = ntlmv1-permitted) accepts a hash cracked in moments from a captured logon."
+    },
+    "null_passwords": {
+      "what": "Whether an account whose Samba password is empty may log in. Default no.",
+      "why": "Kept off, an account never enters without a password.",
+      "danger": "yes: whoever knows the name of an account with an empty password enters with its rights."
+    },
+    "restrict_anonymous": {
+      "what": "What an anonymous connection (no account) may ask: 0 the lists of accounts and groups are given to anyone who asks; 1 only to an authenticated account; 2 no anonymous connection at all.",
+      "why": "Without the lists, a stranger cannot learn the accounts' names to try passwords on.",
+      "danger": "2 can break programs that expect to work anonymously (smbclient -L without an account, some printers or old clients)."
+    },
+    "map_to_guest": {
+      "what": "What smbd does with a logon that fails: Never (refused, the default), Bad User (an account name that does not exist becomes the guest), Bad Password (a wrong password for a real account becomes the guest), Bad Uid (on a domain member: an account without a local account becomes the guest).",
+      "why": "Bad User lets guest shares be reached without an account while real accounts still need their password.",
+      "danger": "Bad User gives the guest shares to anyone, whatever name is typed; Bad Password turns every mistyped password into a guest session, and the person never learns the password was wrong."
+    },
+    "guest_account": {
+      "what": "The Unix account whose rights a guest gets. Default nobody.",
+      "why": "An account without files or groups limits what a guest can read or write.",
+      "danger": "A person's account, or one in privileged groups, gives its files and rights to every guest."
+    },
+    "usershare_allow_guests": {
+      "what": "Whether the shares that ordinary accounts publish (net usershare) may admit guests. Default no.",
+      "why": "Kept off, a share published without root always asks for an account.",
+      "danger": "yes: an account allowed to publish usershares can open a folder to anyone on the network."
+    },
+    "guest_ok": {
+      "what": "Whether a share admits a connection without password, as the guest account (public is the same).",
+      "why": "A folder meant for everyone needs no account.",
+      "danger": "With read only = no, anyone who reaches port 445 writes into the folder; with it, anyone reads it."
+    },
+    "guest_only": {
+      "what": "Every connection to the share made as the guest account, even with a valid account.",
+      "why": "A drop folder where everyone is the same person.",
+      "danger": "Nobody's identity is kept: the owners of the files and the logs say the guest."
+    },
+    "interfaces": {
+      "what": "The network interfaces or addresses Samba serves (names, addresses, networks). With bind interfaces only = yes it listens on them only. Empty: every interface.",
+      "why": "With bind interfaces only, keeps Samba off the interfaces not named — one facing the internet.",
+      "danger": "Without bind interfaces only, smbd still listens on every address. A name that does not exist leaves Samba unreachable."
+    },
+    "bind_interfaces_only": {
+      "what": "Whether smbd and nmbd listen only on the addresses of interfaces. Default no.",
+      "why": "Samba cannot be reached on an interface not named.",
+      "danger": "interfaces must name every network wanted, and 127.0.0.1 if local tools must reach Samba; otherwise they fail."
+    },
+    "hosts_allow": {
+      "what": "The addresses or networks allowed to connect; every other one is refused. In [global] it applies to every share, whatever a share sets (smb.conf(5)); BOB shows a share's own value.",
+      "why": "Only the local network reaches Samba, whatever the firewall says.",
+      "danger": "A wrong network refuses everyone, this host's own tools included (add 127.0.0.1). An address is not an identity: it complements the accounts, never replaces them."
+    },
+    "hosts_deny": {
+      "what": "The addresses or networks refused. When both name an address, hosts allow wins.",
+      "why": "Refuses a known network everywhere (ALL with hosts allow lets only the allowed ones in).",
+      "danger": "ALL without a hosts allow refuses everyone."
+    },
+    "path": {
+      "what": "The folder a share serves (directory is the same). %S, %U… are replaced per connection.",
+      "why": "Only that folder is reachable through the share.",
+      "danger": "A folder too wide (/, /etc, a whole home) puts all it holds on the network; for a guest share, for anyone."
+    },
+    "comment": {
+      "what": "The description clients see beside the share.",
+      "why": "Helps people pick the right share.",
+      "danger": "Anyone who lists the shares reads it: no secret in it."
+    },
+    "browseable": {
+      "what": "Whether the share appears in the list clients browse (browsable is the same). Default yes.",
+      "why": "Keeps a technical share out of people's way.",
+      "danger": "no hides the share, it does not protect it: anyone who knows its name still connects."
+    },
+    "read_only": {
+      "what": "Whether the share refuses writes (default yes). writable, writeable and write ok say the opposite.",
+      "why": "A share people only read cannot be altered through Samba.",
+      "danger": "no: every account let in — and the guest with guest ok — may write, within the folder's own permissions."
+    },
+    "valid_users": {
+      "what": "The accounts and groups (@group) allowed into the share. Empty: any account that logs in.",
+      "why": "Limits a share to the people it is for.",
+      "danger": "Empty, any account of this host enters; a name mistyped keeps its owner out."
+    },
+    "invalid_users": {
+      "what": "The accounts and groups refused, even when valid users names them.",
+      "why": "Keeps root and the administration accounts out of a share.",
+      "danger": "A group named here refuses all its members, even the ones a share is meant for."
+    },
+    "write_list": {
+      "what": "The accounts and groups that may write even when the share is read only.",
+      "why": "A share most people read and a few update.",
+      "danger": "A group named here gives writing to all its members."
+    },
+    "force_user": {
+      "what": "Every file operation in the share made as this account, whoever connected.",
+      "why": "Every file created belongs to one account, whatever the person.",
+      "danger": "A privileged account (root) makes every person connected act with its rights; owners and logs no longer say who did what."
+    },
+    "force_group": {
+      "what": "Every file operation in the share made with this primary group.",
+      "why": "Every file created belongs to one group the team shares.",
+      "danger": "A privileged group (sudo, wheel, adm, docker…) is given to every person connected."
+    },
+    "create_mask": {
+      "what": "The permission bits a new file may keep (create mode is the same): what the client asks, ANDed with it. Default 0744.",
+      "why": "0600 or 0640 keeps new files to their owner (and the group).",
+      "danger": "Too wide (0777) creates files the other accounts of this host may change."
+    },
+    "directory_mask": {
+      "what": "The permission bits a new folder may keep (directory mode is the same). Default 0755.",
+      "why": "0700 or 0750 keeps new folders to their owner (and the group).",
+      "danger": "Too wide (0777) creates folders where the other accounts of this host may add or remove files."
+    }
+  },
+  "samba_kb_ui": {
+    "measuring": "Measuring: testparm is asked what Samba applies (testparm -s -v)…",
+    "value_unset": "not set",
+    "value_empty": "(empty)",
+    "not_measured": {
+      "absent": "Not measured: testparm is not installed on this host.",
+      "timeout": "Not measured: testparm gave no answer within twenty seconds.",
+      "failed": "Not measured: testparm refused to load the files — {said}"
+    },
+    "unread": "{path} cannot be read by {account}: testparm run as {account} stops on it (exit 1), nothing is measured here (testparm run by root reads it).",
+    "per_client": "{where}: an include that names a file per client (%m, %U…) — not followed, not measured.",
+    "menu": {
+      "files": "Files",
+      "global": "[global] parameters",
+      "shares": "Shares"
+    },
+    "menu_global_count": "{count} parameters, as Samba applies them",
+    "menu_shares": "each share, who enters it and what it serves",
+    "no_main": "{path}: {state} — nothing to measure or edit.",
+    "from_global": "[global] {where}",
+    "as_global": "· as [global]",
+    "default_short": "· Samba's default",
+    "group": {
+      "protocol": "Protocol, signing, encryption",
+      "auth": "Logons",
+      "guest": "Guests",
+      "network": "Network",
+      "share": "Share settings"
+    },
+    "global_intro": "Each parameter of BOB's base as Samba applies it in [global], asked of testparm now (as {account}), with the line that gives it. Enter: what it does and every line that sets it; a: change it in smb.conf.",
+    "share_intro": "Each parameter of the share as Samba applies it, asked of testparm now (as {account}): its own value, else [global]'s. Enter: what it does and every line that sets it; a: change it in smb.conf.",
+    "state": {
+      "wins": "the last to set it: gives the value",
+      "replaced": "without effect: {where}, read after it, sets it again"
+    },
+    "head_doc": "General knowledge — smb.conf(5), not a measurement of this host",
+    "label": {
+      "what": "What it does:",
+      "why": "Why use it:",
+      "danger": "Dangers:",
+      "values": "Values:",
+      "aliases": "Also written:"
+    },
+    "scope": {
+      "global": "Set in [global] only: in a share, Samba ignores it.",
+      "share": "Set in a share, or in [global] for the shares declared after that line."
+    },
+    "head_measured": "What Samba applies on this host, now (asked of testparm as {account})",
+    "applied": "Samba's value in {where}: {value}",
+    "inherited_head": "Set by [global] before the share is declared:",
+    "as_global_long": "No line of the share sets it: it has [global]'s value.",
+    "set_by_none": "No line sets it: Samba applies its own value.",
+    "global_in_share": "A global parameter written in {where}: Samba ignores it there (testparm says so and still loads the files).",
+    "disagree": "BOB's reading of the files gives {read}, testparm answers {applied}: testparm's answer is the one that counts (a file BOB did not read, or a spelling BOB does not know).",
+    "line_not_read": "{where} is not among the lines Samba reads for it here.",
+    "head_bob": "BOB's findings on it",
+    "no_finding": "None at the moment.",
+    "cis": "CIS ({finding}): {ref}",
+    "share": {
+      "guest_writable": "⚠ guests enter and write",
+      "guest": "guests enter (read only)",
+      "writable": "accounts, writable",
+      "read_only": "accounts, read only",
+      "valid_users": "allowed: {value}",
+      "any_account": "allowed: any account that logs in",
+      "declared": "declared: {where}"
+    },
+    "shares_intro": "Each share Samba loads, asked of testparm now (as {account}). Enter: its parameters; n: a new share; d: the share removed from smb.conf.",
+    "no_share": "No share: Samba serves none.",
+    "line_unknown": "Line {number} is in no section.",
+    "line_not_in_base": "Line {number} sets {name}, which is not in BOB's base."
+  },
+  "samba_assist_ui": {
+    "title": "Assisted edit",
+    "here": "here:",
+    "samba": "Samba:",
+    "removed": "taken out",
+    "value_prompt": "{name} ({hint})",
+    "kind": {
+      "bool": "yes or no",
+      "account": "an account name",
+      "list": "names or addresses, separated by spaces",
+      "path": "a full path",
+      "text": "a value",
+      "mask": "octal bits, such as 0640"
+    },
+    "bad": {
+      "read_only": "{name}: shown, never written by BOB.",
+      "global_only": "{name}: a global parameter — in a share Samba ignores it; set it in [global].",
+      "empty": "{name}: a value is needed.",
+      "characters": "{name}: no line break or final backslash in the value (and no # or ; in a yes/no, a choice or a mask: testparm and smbd refuse them).",
+      "not_bool": "{name}: {value} is not a boolean Samba reads (yes, no, true, false, 1, 0).",
+      "not_a_choice": "{name}: {value} is not one of its values.",
+      "not_mask": "{name}: {value} is not octal bits (three or four digits from 0 to 7).",
+      "not_a_path": "{name}: {value} is not a full path (it starts with /).",
+      "not_account": "{name}: {value} is not an account name.",
+      "share_exists": "{value}: a section of that name already exists."
+    },
+    "no_section": "{section} is not declared in {path}.",
+    "intro": "{section} in {path}. A value is changed on the line that gives it when it is a line of its own in smb.conf; otherwise it is added at the end of the section. Enter types a value, d takes its lines out, w shows what will be written and what Samba will apply.",
+    "intro_new": "The share {section}, to be added at the end of {path}. The Samba column is [global]'s value, which the share gets unless it sets its own. Enter types a value, d takes it out, w shows what will be written.",
+    "nothing_to_remove": "{name}: no line of smb.conf sets it here.",
+    "path_needed": "A share needs its folder: path.",
+    "path_per_client": "{path}: replaced at each connection — not checked.",
+    "path_absent": "{path} does not exist: Samba will refuse the connections to this share until it is made.",
+    "path_unseen": "{path} cannot be seen by {account}: not checked.",
+    "path_not_dir": "{path} is not a folder: Samba will refuse the connections to this share.",
+    "measured_again": "Asked of testparm again:",
+    "now_row": "{name}: asked {wanted} — Samba now {value}",
+    "not_applied": "not the value asked — the line that gives it: {where}",
+    "share_name_prompt": "Name of the new share",
+    "share_path_prompt": "Its folder (path, a full path)",
+    "share_elsewhere": "[{section}] has lines in another file ({where}): not removed here — use e on that file.",
+    "changes_head": "What Samba will apply differently (testparm on a copy of the new text):",
+    "copy_refused": "testparm refuses the new text: {said} — it will not be written.",
+    "before_unknown": "What Samba applies now could not be measured: the changes are not listed.",
+    "share_gone": "{section}: share removed",
+    "share_new": "{section}: new share",
+    "no_applied_change": "Nothing Samba applies changes (a line read later sets it again, or the value was already this one).",
+    "more_changes": "… and {count} more",
+    "copy_words": "testparm now also says:",
+    "review_foot": "y writes in smb.conf (testparm checks the text on a copy first). Right after, testparm reads the files again: if it no longer loads them, the former text comes back at once. Then the reload of smbd is proposed.",
+    "result": "After the write",
+    "timeout": "no answer within {seconds} seconds",
+    "exit": "it ended with code {code}",
+    "broken": "{path} written, and testparm no longer loads the files ({why}):",
+    "new_words": "{path} written; testparm loads the files, and now says:",
+    "loaded_again": "testparm loads the files.",
+    "loaded_again_long": "Written; testparm loads the files.",
+    "not_checked": "testparm could not load the files as {account}, before the write as after: not checked."
+  },
+  "secret": {
+    "row": "The secret notepad (pass): its entries encrypted for each holder's key",
+    "title": "The secret notepad",
+    "err": {
+      "needs_root": "Only root makes the secret notepad's folder and sets its ACLs.",
+      "dir_not_roots": "{path} is not root's, or is open to all: left as it is, nothing done.",
+      "bad_entry": "{entry} is not an entry name BOB passes on: letters, digits, ._@+- and folders by /, never ..",
+      "no_recipient": "No holder of the secret notepad has declared a key: nothing to encrypt for (the key m, my key, declares yours).",
+      "bad_action": "{action} is not an action BOB runs on the secret notepad.",
+      "no_team": "No team declaration: the secret notepad belongs to a team."
+    },
+    "done": {
+      "made": "{path} made, opened to {accounts} ({count} objects).",
+      "synced": "The secret notepad opened to {accounts} ({count} objects)."
+    },
+    "sync_failed": "The secret notepad could not follow the team: {reason}",
+    "no_pass": "{tool} is not installed: {how}",
+    "not_holder": "{account} does not hold the secret notepad: a master, or a member given the attribute secret, holds it.",
+    "no_key": "You have declared no key: the key m (my key) chooses one of your gpg secret keys. Without one, no entry is encrypted for you.",
+    "key_not_in_store": "Your key {fingerprint} is declared, but not in the store's keyring: the key m (my key) adds it, so the others can encrypt for you.",
+    "your_key": "Your key: {fingerprint}.",
+    "others_without_key": "Holders without a key, for whom nothing is encrypted: {accounts}.",
+    "no_store": "The secret notepad ({path}) does not exist: a master makes it from this screen.",
+    "no_store_master": "The secret notepad ({path}) does not exist: the first row makes it.",
+    "store_closed": "{path} cannot be read by your account: its ACLs give you nothing.",
+    "recipients_differ": "The store is encrypted for {have} key(s), the declaration names {want}: a master re-encrypts it with the key c (re-encrypt).",
+    "not_signed": "The recipients file (.gpg-id) carries no signature: a master re-encrypts the store with the key c (re-encrypt), which signs it.",
+    "recipients_ok": "The store is encrypted for the {count} declared key(s); its recipients are signed by: {masters}. pass refuses a recipients file whose signature does not check.",
+    "editor_ok": "Editor: {command} — the clear text stays in /dev/shm (memory), no history kept.",
+    "editor_refused": "Editor {editor}: not one BOB measured (vim, nano). Its history or swap files could keep the clear text on disk: the keys e (edit entry) and n (new entry) are refused. Set EDITOR=vim or EDITOR=nano.",
+    "no_shm": "{path} cannot be written: pass would put the clear text on disk, unasked. The keys e (edit entry) and n (new entry) are refused.",
+    "limits": "Not measured here: entry names are in clear; a copy taken by a removed member stays readable to them; root, who can read any member's memory, is not kept out.",
+    "create_row": "Make the secret notepad ({path}), open to its holders",
+    "create_confirm": "Make {path}, open (ACLs) to {accounts}?",
+    "entry_unread": "not read: not an encrypted entry, or closed to you",
+    "entry_missing": "not encrypted for {accounts}",
+    "entry_team": "encrypted for the {count} declared key(s)",
+    "entry_foreign": "also for a key nobody declared",
+    "empty": "No entry yet: the key n (new entry) makes one.",
+    "more": "More than {count} entries: the first {count} are shown.",
+    "cannot_run": "Not here: what stops it is said above.",
+    "not_as_root": "pass runs as you, with your keys: open this screen with sudo bob, from your own account, not as root.",
+    "new_prompt": "Name of the new entry (letters, digits, ._@+- and folders by /): ",
+    "bad_new": "{entry}: not a name BOB passes on, or an entry by that name exists.",
+    "delete_confirm": "Delete the entry {entry}, for every holder?",
+    "reencrypt_confirm": "Re-encrypt every entry for the {count} declared key(s) ({accounts}), and sign the recipients with your key?",
+    "ran": "pass ended with code {code}",
+    "no_secret_key": "Your account has no gpg secret key: make one with gpg --full-generate-key, then come back.",
+    "my_key_title": "Your key",
+    "my_key_prompt": "Which of your keys encrypts the secret notepad's entries for you?",
+    "key_added": "your public key is in the store's keyring",
+    "key_not_added": "your public key could not be added to the store's keyring (gpg code {code})",
+    "needs_journal": "Running pass from here needs sudo bob --manage-team: root writes what was run to the team journal (pass itself runs as you).",
+    "not_initialised": "The store has no recipients yet (no .gpg-id): once the keys are declared, a master re-encrypts it with the key c (re-encrypt), which names and signs them."
+  },
+  "pick": {
+    "current": "(current)",
+    "value_head": "{name}: the values it takes — Enter chooses the one under the cursor.",
+    "line_head": "The lines that say something (neither blank nor a comment) — Enter opens the one under the cursor.",
+    "no_line": "No line to open: this file holds only blank lines and comments.",
+    "reread_failed": "The file could not be read again ({error}): its list is not shown."
   }
 }

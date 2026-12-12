@@ -419,7 +419,9 @@ _OP_TONE = {"init": "good", "grant": "good", "revoke": "bad", "remove": "bad",
             # v0.46.0 (B-066) — who reads the shared reports and journals changes: red too.
             "group": "bad",
             # v0.46.0 (B-060) — a group command run from the screen: who reads changes too.
-            "group_run": "bad"}
+            "group_run": "bad",
+            # v0.50.0 (B-064) — an account made from the screen: it adds.
+            "account": "good"}
 _KIND_TONE = {"cron_created": "good", "address_added": "good",
               "cron_removed": "bad", "address_removed": "bad", "report_deleted": "bad",
               "journals_altered": "bad", "altered": "bad",
@@ -506,6 +508,17 @@ def event_text(event: Event, t) -> str:
                "rights": "team.journal.notepad_rights", "edit": "team.journal.notepad_edit",
                "repair": "team.journal.notepad_repair"}.get(op)
         return _lead(t(key, **fields), "neutral") if key else k
+    if k == "secret":
+        # v0.50.0 (B-047) — what was run on the secret notepad: the action,
+        # the entry's name, the code the screen reports; never a secret.
+        action = str(d.get("action", ""))
+        if action == "sync":
+            return _lead(t("team.journal.secret_sync", accounts=", ".join(d.get("accounts") or []) or "—",
+                           count=str(d.get("objects", "?"))), "neutral")
+        known = action in ("show", "edit", "new", "delete", "reencrypt", "key")
+        return _lead(t("team.journal.secret", action=t(f"team.journal.secret_action.{action if known else 'unknown'}"),
+                       entry=str(d.get("entry", "")) or "—", code=str(d.get("rc", "—"))),
+                     "bad" if action == "delete" else "neutral")
     if k == "config_file":
         # v0.45.0 (B-048) — a configuration file: which, what, the digests;
         # never its text.
@@ -578,6 +591,19 @@ def _team_value(op: str, value, t, data=None) -> str:
         effect = d.get("effect") if d.get("effect") in ("done", "not_done") else "unknown"
         return t("team.journal.group_run", command=str(value or "—"), code=str(d.get("rc", "—")),
                  effect=t(f"team.journal.group_effect.{effect}"))
+    if op == "key":
+        # v0.50.0 (B-047) — a key declared for the secret notepad: its
+        # fingerprint (public), or its withdrawal.
+        return t("team.journal.key_none") if value in (None, "", "none") else t("team.journal.key",
+                                                                               fingerprint=str(value))
+    if op == "account":
+        # v0.50.0 (B-064) — an account made from the screen: the access
+        # chosen, the last command's code, whether root read it afterwards.
+        d = data or {}
+        access = value if value in ("password", "key", "none") else "unknown"
+        effect = d.get("effect") if d.get("effect") in ("done", "not_done") else "unknown"
+        return t("team.journal.account", access=t(f"team.journal.account_access.{access}"),
+                 code=str(d.get("rc", "—")), effect=t(f"team.journal.account_effect.{effect}"))
     if op == "mail":
         return {"set": t("team.journal.mail_value_set"), "off": t("team.journal.mail_value_off")}.get(
             str(value), "—")

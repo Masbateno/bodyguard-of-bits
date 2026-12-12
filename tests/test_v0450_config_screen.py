@@ -191,12 +191,16 @@ def test_a_service_other_than_sshd_is_reloaded_only_on_y(ran, editor, monkeypatc
     reloaded = []
     monkeypatch.setattr(C, "_run", lambda argv, *, err_only=False: (
         reloaded.append(list(argv)) if "reload" in argv else None) or (0, ""))
+    # v0.50.0 (B-079) — Samba opens a menu (1 its files); testparm reading
+    # the files again after the write is the test's own answer.
+    from bob import samba_knowledge as SBK
+    monkeypatch.setattr(SBK, "check", lambda main: SBK.Start("ok"))
     editor("[global]\\n   workgroup = A\\n")
-    scr = run("4", "e", "n", ESC, "q")
+    scr = run("4", "1", "e", "n", ESC, ESC, "q")
     assert reloaded == []
     assert any("Reload" in f and "systemctl reload smbd.service" in f for f in scr.frames)
     editor("[global]\\n   workgroup = B\\n")
-    run("4", "e", "y", ESC, "q")
+    run("4", "1", "e", "y", ESC, ESC, "q")
     assert reloaded == [["systemctl", "reload", "smbd.service"]]
     assert "workgroup = B" in smb.read_text()
 
@@ -337,7 +341,7 @@ def test_ssh_s_list_is_grouped_the_keys_apart_from_the_configuration(tmp_path):
     own.mkdir()
     for name in ("config", "authorized_keys", "id_ed25519", "id_ed25519.pub"):
         (own / name).write_text("x\n")
-    scr = run("1", "1", DOWN, ESC, ESC, "q")
+    scr = run("1", "1", DOWN, ENTER, ESC, ESC, ESC, "q")
     rows = scr.frames[2].splitlines()
     titles = [r.strip() for r in rows if r.strip() in (
         "Server configuration", "Client configuration", "Your configuration",
@@ -347,9 +351,10 @@ def test_ssh_s_list_is_grouped_the_keys_apart_from_the_configuration(tmp_path):
     at = {name: next(n for n, r in enumerate(rows) if name in r) for name in
           ("sshd_config ", "authorized_keys", "ssh_host_ed25519_key.pub", "id_ed25519.pub")}
     assert at["sshd_config "] < at["authorized_keys"] < at["ssh_host_ed25519_key.pub"] < at["id_ed25519.pub"]
-    # the cursor skips the titles: DOWN from sshd_config lands on its drop-in
-    highlighted = [r for r in scr.frames[3].splitlines() if "50-x.conf" in r]
-    assert highlighted and scr.frames[3] != scr.frames[2]
+    # the cursor skips the titles: DOWN from sshd_config lands on its drop-in,
+    # which Enter opens (v0.50.0 — the rows in columns reach the fake screen's
+    # edge with the test's long paths: the frame alone no longer shows the cursor).
+    assert "50-x.conf" in scr.frames[4].splitlines()[0]
 
 
 def test_a_long_list_scrolls_with_the_cursor(monkeypatch, tmp_path):
@@ -361,8 +366,9 @@ def test_a_long_list_scrolls_with_the_cursor(monkeypatch, tmp_path):
     monkeypatch.setattr(C, "_APT_LIST", etc / "sources.list")
     monkeypatch.setattr(C, "_APT_PARTS", etc / "sources.list.d")
     monkeypatch.setattr(C.shutil, "which", lambda name: "/usr/bin/" + name)
-    scr = run("3", *([DOWN] * 40), ESC, "q")
-    last = scr.frames[-2]
+    # v0.50.0 (B-078) — apt opens a menu: 1, its files.
+    scr = run("3", "1", *([DOWN] * 40), ESC, ESC, "q")
+    last = scr.frames[-3]
     assert "s39.list" in last and "s00.list" not in last
 
 

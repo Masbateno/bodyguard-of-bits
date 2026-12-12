@@ -85,7 +85,7 @@ après une couleur qu'il contient.
 
 ## 2. Couleur — écrans curses
 
-Dix-sept paires, définies une seule fois dans `bob/tui/_palette.py`. **N'appelez pas
+Dix-huit paires, définies une seule fois dans `bob/tui/_palette.py`. **N'appelez pas
 `init_pair` hors de ce module** — une garde le rejette, et elle existe parce que
 trois écrans ont un jour initialisé la même charte chacun de leur côté en étant
 d'accord, ce qui est ainsi que la ligne de curseur et le bandeau ont partagé un
@@ -110,6 +110,7 @@ fond sans que personne le voie.
 | `ACCOUNT` | un nom de compte, dans tous les assistants — cyan, gras (v0.43.0) |
 | `POSITIVE` | le terme d'un journal pour ce qui ajoute ou active — vert, gras (v0.43.0) |
 | `NEGATIVE` | le terme d'un journal pour ce qui retire, désactive ou alerte — rouge, gras (v0.43.0) |
+| `TOOL` | le nom d'un paquet, d'un outil ou d'une distribution (`pass`, `ufw`, Debian…), ou une version mesurée (OpenSSH_9.6p1…), dans une ligne jaune ou la prose d'`--explain` et des bases de connaissances — bleu, gras ; le DodgerBlue 256 couleurs quand le terminal l'a (v0.50.0) |
 
 **La ligne de contexte dit ce que signifie un message** (v0.39.0, décidé avec
 l'utilisateur). Sa couleur est celle de la sortie texte pour le même sens — vert
@@ -153,6 +154,74 @@ coupée par un retour à la ligne reste violette sur les deux lignes
 planifié et les protections du journal des correctifs de `--manage-logs`
 s'affichaient en blanc uni. *Gardé :* le message de clôture, les protections
 du journal et son verdict vide, les deux surfaces.
+
+**Le nom d'un paquet ou d'un outil est bleu** (v0.50.0, décidé avec
+l'utilisateur le 11 décembre 2026, sur le « pass n'est pas installé » du
+bloc-notes secret) : marqué par `_names.tool`, dessiné dans le bleu de `TOOL`,
+en gras, dans une ligne de n'importe quelle couleur — la ligne garde la sienne
+(un avertissement reste jaune et gras). Pas violet : le violet, c'est ce qui
+se tape tel quel, et la commande d'installation à côté du nom le prend déjà.
+Sans couleurs, le nom d'un outil est en gras, et souligné en plus sur une
+ligne déjà grasse. Un mot mis en valeur (`_names.strong` : le groupe de
+l'équipe) est en gras dans la couleur de sa ligne, souligné en plus sur une
+ligne grasse, pour la même raison.
+
+Où va le bleu (l'utilisateur, le même jour : « la coloration bleue doit
+apparaître avec les textes jaunes », puis, sur la base de connaissances SSH,
+« OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 devrait être bleu et sshd -V violet »,
+« dans les clés explain aussi », et le bleu dans leur prose aussi) : dans une
+**ligne jaune** — un avertissement — sur une page sans menu, et dans la
+**prose d'`--explain` et des bases de connaissances** (SSH, Bash, APT, Samba :
+lignes blanches, jaunes et rouges). Pas leurs intertitres, ni l'en-tête
+d'`--explain` — sa clé, son titre, sa ligne CIS et ses référentiels (« il y a
+des fuites dans les en-têtes ») —, ni une ligne d'information (cyan sur fond
+gris), ni une ligne verte (« pareil pour les lignes vertes ») ni les notes de pied d'`--explain` (ⓘ, orange) : celles-ci gardent leurs
+commandes en violet et rien en bleu (l'utilisateur, le même soir : « ne garder
+que les commandes en violet »). Une version
+mesurée est bleue aussi (celle d'OpenSSH, dans la base SSH). Jamais dans les
+entrées d'un menu (sur un menu, une couleur dit l'état d'une entrée : les
+chaînes des journaux) ; les lignes jaunes propres à un menu sont marquées par
+leur écran (celui du bloc-notes secret). Jamais dans une commande : une
+commande est **violette en entier**, outils compris. Jamais dans ce que
+contient un fichier (le texte d'un bloc-notes, la copie d'un fichier de
+configuration : genre `raw` ; une ligne de fichier que BOB marque de la
+couleur de son verdict, un diff de revue, une comparaison avec une copie : le
+texte du fichier gardé tel quel, `_names.as_is`), ni dans un rapport d'audit,
+qui ne porte aucune couleur. Les noms viennent d'une liste fermée, casse
+comprise (`_names.TOOL_NAMES`, et `DISTRO_NAMES` : le nom d'une distribution
+est bleu aussi, « Debian/Ubuntu » compris, et `NET_NAMES` : les protocoles
+et termes de réseau que nomment les textes, IPv4, IPv6, LAN, SSH, TCP, PAM… —
+« IPv4 et IPv6, LAN etc !? », le même bleu) ; les mots que la prose emploie
+autrement en restent exclus (`pass`, `aide`, `su`, `at`, `ping`, `find`…), de
+même que le nom d'une page de manuel (« bash(1) »), les chaînes et cibles d'un
+pare-feu (INPUT, ACCEPT…) et un intertitre en capitales. Un outil appartient à une
+commande, donc n'est pas bleu, quand une option le suit ou que `sudo`/`doas`
+le lance, de même que `sudo` qui lance quelque chose ; un chemin, un fichier
+ou un nom d'unité restent tels quels.
+
+**Une commande écrite dans une phrase est violette** (l'utilisateur : « une
+commande doit être entièrement violette »), dans toute ligne sauf le texte
+d'un fichier et une ligne déjà violette en entier : une commande de la liste
+fermée `_names.COMMANDS` (celles qu'écrivent les bases de connaissances :
+`sshd -V`, `sshd -T -f /dev/null`, `bash --login -i`, `testparm -s -v`,
+`apt-config dump`…), un littéral entre accents graves (ses accents graves hors
+de la couleur) et, après deux-points, une commande qui commence par `sudo` ou
+`doas`, jusqu'à la fin de la ligne ou à la parenthèse qui la commente
+(« vérifier : sudo aa-status »). Une commande coupée sur deux lignes est
+violette sur les deux. Une commande écrite dans la phrase sans aucun de ces
+signes (« puis ufw reload », « ls -ld <répertoire> ») n'est pas reconnue comme
+telle. *Gardé :* la paire créée (bleue, celle des 256 couleurs quand elle
+existe), `pass` dessiné en bleu sur son avertissement gras, avec et sans
+couleurs · lignes jaunes en bleu, les autres lignes d'un écran ordinaire non ·
+entrées de menu, ligne de commande, texte d'un fichier (brut, marqué d'un
+verdict, diff, comparaison) et rapport sans bleu ni violet · prose
+d'`--explain` en bleu, ses lignes à reproduire violettes en entier, son
+en-tête sans couleur · prose des
+panneaux de connaissances en bleu, leurs intertitres non, chaque panneau
+branché · version SSH en bleu et `sshd -V` en violet · les commandes trouvées,
+les littéraux, `sudo` après deux-points et le commentaire qui le suit, une
+commande coupée par le retour à la ligne · la détection, les distributions,
+les protocoles, les mots exclus, le nom d'une page de manuel.
 
 **Chaque touche a sa pastille** (v0.40.0, décidé avec l'utilisateur, 20 novembre
 2026 : sur la ligne orange uniforme, on distinguait mal les touches). Dans le
@@ -262,7 +331,14 @@ Dans la liste du journal de `--fix --apply`, le statut de chaque commande prend
 les mêmes couleurs (appliquée en vert, échec en rouge, le reste en jaune) et la
 commande elle-même est en violet (`VERBATIM`), comme dans son détail. Une ligne
 de journal se lit « action — détails » : l'action est toujours là où l'œil
-commence. Le texte porte des marques autour d'un nom ou d'un terme
+commence. Tout événement qui porte un détail l'écrit après « — » : les têtes
+sont complétées jusqu'à la plus longue, et un événement sans tiret posait ses
+propres colonnes — « Journaux › team » décalait ses déclarations par rapport à
+ses tentatives et à ses blocs-notes (v0.50.0, trouvé par l'user : « Dans les
+journaux de --manage-logs, controle l'allignenment des colones »). Une valeur
+portée par une ligne (l'empreinte d'une clé dans une déclaration) n'a pas de
+tiret. *Gardé :* les journaux team et admin dessinés avec tous leurs
+événements, et le texte de chaque événement, en et fr. Le texte porte des marques autour d'un nom ou d'un terme
 (`bob/_names.py` : SO pour un nom, DC1/DC2/DC3 pour un ton, DC4 pour une commande, SI pour fermer) ;
 une seule fonction les dessine, `bob/tui/fixlog.put_marked`, que tout écran
 dessinant une telle ligne appelle — l'aperçu d'un rapport dessinait jadis ses
@@ -291,6 +367,43 @@ en plus de la couleur, montre la marque. `d` agit sur les entrées marquées —
 sans marque, il demande lesquelles, lues comme toute sélection (`2`, `1,3`,
 `2-4`, `all`) — et confirme en les nommant. Entrée sur une liste de choix prend
 les marquées, sinon celle sous le curseur.
+
+**Ce que BOB peut lister se choisit dans une liste, jamais ne se tape**
+(v0.50.0, demandé par l'utilisateur le 11 décembre 2026 : « il ne serait pas
+possible d'afficher la liste des clés disponibles et permettre de sélectionner
+dans cette liste ? », puis « il faudrait généraliser ce comportement partout
+pour chaque situation équivalente » ; `bob/tui/pick.py`). La clé à autoriser
+sur un compte (le `~/.ssh` du compte, puis celles de son agent, `ssh-add -L` ;
+plusieurs à la fois, une confirmation qui les nomme), la clé d'un nouveau
+compte, une valeur d'un ensemble fermé dans les formulaires assistés (SSH,
+Bash, APT, Samba : oui/non, un choix que le manuel liste, l'actuelle dite), la
+ligne qu'ouvre `i` ou `a` (les lignes qui disent quelque chose : ni vides ni
+commentaires) et le trousseau `signed-by` d'APT (les dossiers que
+sources.list(5) recommande). Là où une valeur hors de la liste reste possible,
+la dernière ligne le dit (« Coller une ligne de clé publique… », « Un autre
+chemin… ») ; un ensemble fermé n'en a pas, son formulaire refuserait toute
+autre valeur. Une ligne qui ne peut pas être prise (une clé déjà autorisée) est
+dans la couleur d'information et le curseur la saute ; ce qui n'a pas été lu
+(un agent non interrogé, un dossier refusé) est dit sous la liste. La saisie
+reste pour ce qui n'a pas de liste : un nom, un nombre, une heure, un chemin à
+soi. *Gardé :* les touches de la liste, une ligne sautée, la dernière ligne, la
+valeur actuelle, le défilement d'une longue liste, chaque endroit branché, les
+clés proposées et les états de l'agent tels que mesurés (OpenSSH 9.6), les
+dossiers des trousseaux.
+
+**Échap sur ce qu'une liste a ouvert revient à cette liste** (v0.50.0,
+demandé par l'utilisateur le 11 décembre 2026 : « il faudrait pouvoir revenir
+en arrière avec echap et sélectionner une autre entrée … sans avoir à invoquer
+l'option i à chaque fois », puis « il faut généraliser ce comportement partout
+où c'est pertinent » ; `pick.browse`). Le panneau qu'ouvre `i` (SSH, Bash,
+Samba, APT) et le formulaire qu'ouvre `a` (sources APT, Samba) : Échap ramène
+la liste des lignes, son curseur sur la ligne ouverte, ce que le panneau ou le
+formulaire a dit affiché dessous ; Échap sur la liste revient au fichier.
+Après `a`, le fichier est relu avant que la liste soit dessinée : la ligne qui
+vient d'être écrite est proposée, et un fichier disparu ou refusé depuis est
+dit, sa liste non montrée. Les autres listes des assistants faisaient déjà
+ainsi (une action reste sur son écran). *Gardé :* le retour, le curseur, le
+statut, la relecture et son échec.
 
 **Partout où Espace marque une ligne, le ✔ est affiché, jamais la couleur
 seule** (v0.49.0, demandé par l'utilisateur le 5 décembre 2026). Une ligne
@@ -486,6 +599,51 @@ faisant : le champ de nom de 20 colonnes de `--manage-cron` (doublé à 40, qui
 cède sous 80 colonnes, jusqu'à 20, pour que l'horaire garde 36 colonnes), qu'un
 nom plus long débordait, et une tâche complétée au-delà de l'écran qui
 retombait sur une ligne non complétée. *Gardé :* la liste des audits planifiés.
+
+**Dans une ligne aussi, sur chaque écran et chaque sortie** (v0.50.0, demandé
+par l'user le 10 décembre 2026, sur la modification assistée de
+`sshd_config`, puis « il faut que la logique s'applique partout »). Une ligne
+de champs — `ce fichier : … · appliquée : … · défaut : …` — aligne chaque champ
+sur le même champ des autres lignes : la tête (numéro et nom) complétée
+jusqu'à la plus longue de la liste, chaque libellé et chaque valeur jusqu'à la
+plus longue de sa colonne. Une valeur de plus de 24 colonnes n'élargit pas sa
+colonne pour toute la liste : elle est écrite entière, et ce qui la suit
+commence à la ligne suivante, dans sa colonne (la règle ci-dessus). Une
+colonne qu'aucune ligne ne remplit est omise, jamais dessinée comme un trou.
+Un seul module met les lignes en colonnes, `bob/_columns.py` (`lay_out` et
+`laid` pour les lignes de champs à libellé, `table` pour une liste dessinée à
+raison d'une ligne par entrée), hors de `bob.tui` pour que les sorties texte
+s'en servent aussi. Une largeur fixe (`:<14`, `ljust(16)`) est un défaut : un
+nom plus long ou un libellé français la déborde. **Une valeur prend la couleur
+du verdict de l'audit sur elle** : vert, la vérification a tourné, a lu ses
+fichiers et n'a rien levé sur le réglage ; jaune, un WARN ; rouge, un ALERT
+(`config_files.verdict`, avec les tons de `bob/_names.py`). Pas de couleur
+dans ces cas :
+- la vérification n'a pas tourné, ou n'a pas lu ses fichiers (`UNREAD_KEYS`) ;
+- elle ne fait qu'informer (INFO) ;
+- la valeur est « — » (rien de réglé) ;
+- la valeur est une valeur par défaut (rien de mesuré) ;
+- c'est la valeur du fichier, mais pas la valeur appliquée ;
+- l'audit ne juge pas la valeur montrée. C'est le cas de Bash (la vérification
+  du umask lit `login.defs` et PAM, pas le shell que lance le formulaire) et
+  d'un bloc Host de client SSH (l'audit lit le fichier global).
+
+Un paramètre de partage Samba ne prend que les constats qui nomment ce
+partage. Trouvé en le faisant :
+- le libellé français de la phrase de passe débordait les 14 colonnes des
+  fiches de clé ;
+- une clé de 42 caractères débordait les 40 colonnes de `bob --explain list` ;
+- une adresse IPv6 débordait les 20 colonnes de la section des journaux ;
+- la liste des copies coupait le compte à 12 caractères et le dessinait sans
+  sa couleur ;
+- l'outil de repli partagé coupait chemins et commandes à leurs traits d'union
+  (`20auto-` / `upgrades`) ;
+- les tests des écrans Samba lançaient la vérification Samba de l'hôte.
+
+*Gardé :* la mise en colonnes, le débordement, la colonne vide, le complément
+hors de la couleur, les issues du verdict, les constats propres à un partage,
+les trois cases de la ligne SSH, l'outil de repli, la fiche de clé en
+français, `bob --explain list`.
 
 **Les deux surfaces s'accordent sur le sens.** L'orange marque ce qui est sous
 l'attention (ligne de curseur, bandeau de touches) ; le violet marque ce qui

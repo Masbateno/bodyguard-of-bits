@@ -302,15 +302,16 @@ class AuditReport:
 
         self._writeln(_SEPARATOR)
         self._writeln(f"[{_L.get('system_information', 'SYSTEM INFORMATION')}]")
-        self._writeln(f"{_L.get('system',      'System'     ):<12}: {info.os_name}")
-        self._writeln(f"{_L.get('host',        'Host'       ):<12}: {info.hostname}")
-        self._writeln(f"{_L.get('kernel',      'Kernel'     ):<12}: {info.kernel}")
         _ufw = (f"ufw {info.ufw_version}" if info.ufw_version
                 else _L.get("not_installed", "not installed"))
-        self._writeln(f"{_L.get('firewall',    'Firewall'   ):<12}: {_ufw}")
-        self._writeln(f"{_L.get('user',        'User'       ):<12}: {info.user}")
-        self._writeln(f"{_L.get('language',    'Language'   ):<12}: {info.language}")
-        self._writeln(f"{_L.get('port_config', 'Port config'):<12}: {info.config_path}")
+        # v0.50.0 — the labels padded to the longest (a fixed 12 before).
+        _rows = [(_L.get("system", "System"), info.os_name), (_L.get("host", "Host"), info.hostname),
+                 (_L.get("kernel", "Kernel"), info.kernel), (_L.get("firewall", "Firewall"), _ufw),
+                 (_L.get("user", "User"), info.user), (_L.get("language", "Language"), info.language),
+                 (_L.get("port_config", "Port config"), info.config_path)]
+        _w = max(12, max(len(label) for label, _v in _rows))
+        for label, value in _rows:
+            self._writeln(f"{label:<{_w}}: {value}")
         self._writeln("")
         self._writeln(_SEPARATOR)
         self._writeln("")
@@ -514,11 +515,14 @@ class AuditReport:
             for domain, deds in group_by_domain(breakdown):
                 if domain is not None:
                     self._writeln(f"  ▸ {names.get(domain, domain)}")    # v0.35.0 — per domain
-                for deduction in deds:
-                    suffix = f" ({deduction.context})" if deduction.context in ("public", "ddns") else ""
-                    self._writeln(
-                        f"  {deduction.reason:<50}  -{deduction.points}{suffix}"
-                    )
+                # v0.50.0 — a reason longer than 50 puts its points on the
+                # next line, in their column (they followed its length).
+                from bob._columns import CAP, Cell, Row, lay_out
+                laid = lay_out([Row("", (Cell("", d.reason),), f"-{d.points}" + (
+                    f" ({d.context})" if d.context in ("public", "ddns") else "")) for d in deds], cap=max(CAP, 50))
+                for line in laid:
+                    for piece in line.split("\n"):
+                        self._writeln(piece)
             self._writeln("")
 
     def write_risk_context_section(
@@ -542,9 +546,10 @@ class AuditReport:
         self._writeln(f"[{section_title}]")
         self._writeln("")
 
+        width = max(32, max(len(e["label"]) for e in entries))    # v0.50.0 — a fixed 32 before
         for entry in entries:
             self._writeln(
-                f"  {entry['label']:<32}  [{entry['level']}]"
+                f"  {entry['label']:<{width}}  [{entry['level']}]"
             )
             self._writeln(f"  {entry['exposure_label']} : {entry['exposure']}")
             self._writeln(f"  {entry['threat_label']} : {entry['threat']}")   # v0.42.0 — as the exposure line

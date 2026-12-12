@@ -123,8 +123,8 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  bob 0.49.0     ~82.9 kLoC Python · 0 runtime deps outside stdlib        │
-│                 29385 unit tests · 33 doc files · 7+ distros field-tested │
+│  bob 0.50.0     ~91.3 kLoC Python · 0 runtime deps outside stdlib        │
+│                 31218 unit tests · 33 doc files · 7+ distros field-tested │
 └─────────────────────────────────────────────────────────────────────────┘
 
 LAYER (top→bottom = imports flow down)
@@ -172,7 +172,7 @@ LAYER (top→bottom = imports flow down)
     bob/json_output.py + html_output.py + csv_output.py + markdown_output.py + report_markdown.py
         ← export formatters
     bob/formatter.py + bob/i18n.py + bob/_i18n_safe.py + bob/locales/{en,fr}.json
-        ← locale-independent reconstruction + i18n (4941 keys per language;
+        ← locale-independent reconstruction + i18n (5760 keys per language;
           _i18n_safe.py since v0.8.2 = shared make_fallback_t + t_or_hardcoded)
 
 DATA (read-only at runtime, shipped in the package)
@@ -261,30 +261,47 @@ bodyguard-of-bits/
 │   │   └── _manage.py         ← edit_cron_email/schedule + plain wizard + run_manage_cron (424 L)
 │   ├── tui/                   ← optional curses subpackage (v0.4.1 extraction)
 │   │   ├── __init__.py
-│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (643 L)
-│   │   ├── _palette.py        ← v0.16.1 THE curses colour chart, single source for all 3 screens (157 L)
+│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (657 L)
+│   │   ├── _palette.py        ← v0.16.1 THE curses colour chart, single source for all 3 screens (176 L)
 │   │   ├── _chrome.py         ← v0.16.3 THE bottom chrome: reserved context line + orange key banner (273 L)
 │   │   ├── _help.py           ← **NEW 0.45.0** (B-059) `h` on every wizard screen: that screen's help, from `screen_help.<topic>` (44 L)
-│   │   ├── cron.py            ← curses wizard for --install-cron / --manage-cron (1461 L)
+│   │   ├── cron.py            ← curses wizard for --install-cron / --manage-cron (1462 L)
 │   │   ├── fixlog.py          ← **NEW 0.40.0** the journal of --fix --apply in --manage-logs: days → commands → one command (a: note, root only), r: lines cut (251 L)
 │   │   ├── notepads.py            ← **NEW 0.45.0** (B-052) the notepads screen of `--manage-team`: a row per notepad with what you may do and what is wrong, Enter reads, `e` edits, `p` permissions or repair
 │   │   ├── config.py              ← **NEW 0.45.0** (B-048) `bob --manage-config`: the four tools, a tool's files, a file with BOB's findings beside its lines, `e` edit, `c` copies (compare, restore), the reload proposed
 │   │   ├── ssh_keys.py            ← **NEW 0.47.0** (B-069) the ssh entry of `--manage-config`: 1 Files, 2 Your keys (list, sheet; n c p a d), 3 Keys allowed into this account, 4 This host's keys, 5 Directives (0.48.0)
 │   ├── ssh_knowledge.py       ← **NEW 0.48.0** (B-070) the SSH directives' base: lookup, the lines read in sshd's (ssh's) order with each one's verdict (wins, no effect, adds, in its block, Match all, listed), the default measured now as the calling account (`sshd -T -f /dev/null` with a throwaway host key, `ssh -G -F /dev/null`), the value applied (`sshd -T`), a line checked alone (`sshd -t`, `ssh -G`; never Match/Host/Include), the recorded default as fallback
 │   ├── ssh_assist.py          ← **NEW 0.48.0** (B-071) the assisted edit's engine, pure: the fields (server groups, client Host fields; the cryptographic lists never), the value typed checked, the text generated keeping every line the form does not know (a new directive before the first Match, a new Host block before Host *), what will win (the lines read again with the new text), what may cut the access (refused / asked apart)
+│   ├── bash_knowledge.py      ← **NEW 0.50.0** (B-077) bash's settings base and its measure as the calling account: `bash --login -i -x -c` and `bash -i -x -c` (stdin closed, environment emptied, 10 s, the group killed), PS4 naming file:line — the values in bash's own words, the lines it ran in order (the last gives the value), the lines that did not run; a new shell started after a write (`starts`, `broken`, `new_words`)
+│   ├── bash_assist.py         ← **NEW 0.50.0** (B-077) bash's assisted edit, pure: a value checked, the line written, the text generated (changed in place on the last standalone line, else added under BOB's mark; BOB's file with a bash-only block sh skips)
+│   ├── apt_knowledge.py       ← **NEW 0.50.0** (B-078) APT's base and its measures as the calling account: apt.conf read in apt's order (`#include` followed), `apt-config dump` (the value applied, apt's own defaults), the source entries (one-line and deb822) beside what apt reads (`apt-get indextargets`), the pins (first match wins) beside `apt-cache policy`; the safety net after a write (`check_all`, `broken`, `new_words`)
+│   ├── apt_assist.py          ← **NEW 0.50.0** (B-078) APT's assisted edit, pure: a setting checked and written in BOB's `/etc/apt/apt.conf.d/99bob`, a source entry switched off or on / its unsafe options taken out / its `signed-by` named where it is, a pin added, changed, taken out in `/etc/apt/preferences.d/00bob`
+│   ├── samba_knowledge.py     ← **NEW 0.50.0** (B-079) Samba's base and its measure as the calling account: smb.conf read as Samba reads it (continuations, includes in place, the last line wins, synonyms, a share parameter in [global] reaching only the shares after it), `testparm -s -v` (a share's own value, else [global]'s), what a new text would change (`predict` on a copy, `changes`); testparm after a write (`check`, `broken`, `new_words`)
+│   ├── account_create.py      ← **NEW 0.50.0** (B-064) an account made with the host's tool: Debian's name rule, the host's facts (useradd or busybox adduser, the home's mode from login.defs), the commands in order (`chmod 700` for an open home, `*` for a key, `passwd` last), the account read again
+│   ├── secret.py              ← **NEW 0.50.0** (B-047) the secret notepad through pass: who holds it (masters, `secret`), the declared keys, the store `/var/lib/bob/secret` and its ACLs (root), the entries' recipients read from their packets (nothing decrypted), the pass commands and their environment, the editors measured (vim, nano)
+│   ├── samba_assist.py        ← **NEW 0.50.0** (B-079) Samba's assisted edit, pure, in smb.conf itself: a value checked (never a global parameter in a share), changed in place or added at the end of its section ([global]'s first block), a share added at the end, a share removed with its comment
 │   ├── config_rollback.py     ← **NEW 0.48.0** (B-071) the timed rollback of an sshd file: root's state in `/var/lib/bob/rollback` (0600 in 0700), a systemd timer (`systemd-run --on-startup`, a deadline a `daemon-reload` does not move) or a process of its own session, kept = the state removed, fired = the former text back only into the file BOB wrote (same device + inode) while its text is still BOB's, then the reload; not armable = the former text back at once
 │   │   ├── ssh_knowledge.py       ← **NEW 0.48.0** (B-070) the directives' index (entry 5 of the ssh menu) and a directive's panel: general knowledge, then what is measured on this host now; `i` in a file of sshd or ssh opens the panel of a line
 │   │   ├── ssh_assist.py          ← **NEW 0.48.0** (B-071) `a` in an sshd or ssh file's view: the server's form by groups, the client's Host blocks and a block's form, the review (difference, what will win, what may cut the access), the keep-or-give-back screen after sshd's reload
+│   │   ├── bash_knowledge.py      ← **NEW 0.50.0** (B-077) the bash menu (1 files, 2 settings), the settings measured at a login and in a terminal, a setting's panel; `i` in a bash file's view
+│   │   ├── bash_assist.py         ← **NEW 0.50.0** (B-077) `a`: the file (~/.bashrc or /etc/profile.d/bob.sh), the form, the review, the write, the new shells (the former text back at once when one no longer starts), the values measured again
+│   │   ├── apt_knowledge.py       ← **NEW 0.50.0** (B-078) the apt menu (1 files, 2 settings, 3 sources, 4 pins), each list and its panel (general knowledge, then measured); `i` in an apt file's view
+│   │   ├── apt_assist.py          ← **NEW 0.50.0** (B-078) `a`: the settings form, an entry's form, the pins' forms, the review, the write, apt asked to read its files again (what it no longer reads: the former text back at once), the values measured again
+│   │   ├── samba_knowledge.py     ← **NEW 0.50.0** (B-079) the samba menu (1 files, 2 [global], 3 shares), a section's parameters, the shares, a parameter's panel; `i` in a Samba file's view
+│   │   ├── samba_assist.py        ← **NEW 0.50.0** (B-079) `a`: a section's form, a new share (n), a share removed (d), the review with what Samba will apply differently, the write, testparm again (the former text back at once when it no longer loads the files), the reload proposed
+│   │   ├── pick.py                ← **NEW 0.50.0** what BOB can list, chosen in a list, never typed (user, 11 December 2026): the keys to allow (~/.ssh, the agent's), a new account's key, a closed value of the assisted forms, the line `i`/`a` opens, APT's signed-by keyring
+│   │   ├── account_new.py         ← **NEW 0.50.0** (B-064) `+` on `--manage-team`'s team (and the last row of `n`'s list): the name, the access (password, SSH key, none), the commands shown whole, run through the person's sudo or doas, the account read again, offered to the team
+│   │   ├── secret.py              ← **NEW 0.50.0** (B-047) the secret notepad's screen, first row of the notepads: Enter shows, e edits, n makes, d deletes, c re-encrypts (a master), m declares your key; pass on the person's terminal, as them, through sudo bob
 │   │   ├── journals.py            ← **NEW 0.43.0** the journals in `--manage-logs` (landing screen's third choice), read-only
 │   │   ├── switch.py              ← **NEW 0.44.0** (B-051) one curses session for every wizard: F2 team, F3 cron, F4 logs, F5 config, F6 explain, F7 audit (0.49.0), Ctrl+G a selector; switching replaces the wizard; refused screens said
 │   │   └── team.py                ← **NEW 0.43.0** `--manage-team` on a full screen: landing (team, what is recorded, notepads, the masters and their mail — 0.45.0), members' attributes as boxes, the same code as `--team` / `--journals`
 │   ├── display.py             ← terminal output helpers + _compute_posture_annotation single helper (v0.7.2 M-10), 1253 L
-│   ├── output.py              ← low-level terminal primitives, 764 L
+│   ├── output.py              ← low-level terminal primitives, 770 L
 │   ├── panorama.py            ← services panorama table builder
 │   ├── breakdown.py           ← --breakdown score computation transparency
 │   ├── exposure.py            ← attack-surface table (compute_exposure)
 │   ├── formatter.py           ← locale-independent reconstruction (v0.4.1)
-│   ├── i18n.py                ← t(key, **vars), 4941 keys per locale (strict parity)
+│   ├── i18n.py                ← t(key, **vars), 5760 keys per locale (strict parity)
 │   ├── locales/
 │   │   ├── en.json            ← English translation keys
 │   │   └── fr.json            ← French translation keys (strict parity)
@@ -314,6 +331,7 @@ bodyguard-of-bits/
 │   ├── mail_probe.py          ← **NEW 0.45.0** a test message wherever BOB mails (`e` in --manage-cron's and --manage-team's address screens, the text menus): --test-email's checks, the answer said as it is
 │   ├── config_files.py        ← **NEW 0.45.0** (B-048) the configuration files BOB audits: files per tool (Include followed), validation on a copy (sshd -t, bash -n, apt indextargets, testparm and its warnings), atomic install keeping owner/mode/SELinux/ACL, copies, restore, the reload proposed
 │   ├── ssh_keys.py            ← **NEW 0.47.0** (B-069) the account's SSH keys: read (type, size, SHA256 fingerprint from the public part or the clear part of an OpenSSH private key, passphrase, files' dates by statx, where each serves: IdentityFile, ssh's default names, the agent, authorized_keys), made by ssh-keygen on the terminal (never -N), BOB's register `~/.config/bob/ssh_keys.json`, comment/passphrase/agent/retire (moved to `~/.ssh/retired/<day>/`), `authorized_keys` lines (options parsed, added, removed through `config_files.write_own`), the host's keys read only
+│   ├── _columns.py            ← **NEW 0.50.0** rows of fields in columns (`lay_out`, `laid`, `table`), each value in the colour of the audit's verdict; used by the screens and the text outputs
 │   ├── _names.py              ← **NEW 0.43.0** account names marked in text (SO/SI), drawn in their colour by the shared screen drawer, stripped from every text output
 │   ├── journals.py            ← **NEW 0.43.0** one journal per domain (team, cron, admin) on `fix_journal._append`; `record(category, …)` whoever acts; `--journals` (what is recorded, `/etc/bob/journals.conf`)
 │   ├── team_wizard.py         ← **NEW 0.43.0** `--manage-team`: a numbered menu over the `--team` / `--journals` code
@@ -335,7 +353,7 @@ bodyguard-of-bits/
 │   └── _tty.py                ← safe_input + raw-mode read_line() + prompt_wizard() (Esc-to-cancel); EOFError swallow contract uniform (v0.6.1 I-2)
 ├── .ruff.toml                 ← v0.13.3 correctness-only lint gate (E9/F/B); nothing ignored since v0.14.0
 ├── scripts/lint_locales.py    ← v0.8.2 locale linter (EN/FR parity + placeholder sanity)
-├── tests/                     ← 638 test files, ~10464 functions, 29385 collected (0.49.0)
+├── tests/                     ← 654 test files, ~10858 functions, 31218 collected (0.50.0)
 ├── DOCUMENTS/                 ← public technical documentation
 ├── debian/                    ← Debian source package (bob-core/bob-tui/bob meta)
 ├── packaging/rpm/             ← Fedora COPR RPM spec
@@ -373,15 +391,15 @@ bodyguard-of-bits/
 | `_v0160_renames.py` | 59 | **v0.16.0** cross-version shim for the one whole-key rename that release made: `logs.brute_found` → `logs.blocked_repeat_public`. `FINDING_RENAMES_V0160`, `remap_finding_key()` applied at baseline load (composed after the v0.9.0 prefix remap, in that order), and `legacy_ignore_matches()` so an `ignore.yml` written before the rename keeps suppressing what it was written to suppress. Each back-compat surface fails differently when forgotten, so each has its own test |
 | `_sysctl_apply.py` | 145 | **NEW v0.18.0** native apply path for sysctl fixes: `apply_sysctl()` sets, persists idempotently via `atomic_write`, and reads back — `SysctlResult` distinguishes *applied*, *live but not persisted* and *refused*. Dispatched from `fixes._apply_native()` through `Finding.fix_action`, which bypasses the shell-operator barrier because no shell is run |
 | `_fs.py` | 65 | **NEW v0.18.0** version-proof path predicates. Python 3.14 made `Path.is_file()`/`exists()`/`is_symlink()` return False on a denial (3.13 raised), silently turning *off-limits* into *absent* at every call site that caught the raise. Imported by 10 modules, among them `profiles` (`lookup_profile_file`), `services` (`_is_safe_service_config`), `log_rotation` (`_count_logrotate_rules`), `plugin_checks` (`_load_one`) |
-| `explain.py` | 1679 | `--explain` TUI + `EXPLAIN_KEYS` (241 keys, 62 prefixes) + `EXPLAIN_KEY_ALIASES` map (emptied v0.9.0 D-3; **first live entry v0.10.1** mapping the old `ssh.x11_forwarding` umbrella to the D-4 Rank 1 server/client split). v0.8.0 drift batch added 51 entries to cover WARN/ALERT findings previously emitted without --explain content; v0.10.1 added `ssh.x11.forwarding.client`. |
+| `explain.py` | 1708 | `--explain` TUI + `EXPLAIN_KEYS` (241 keys, 62 prefixes) + `EXPLAIN_KEY_ALIASES` map (emptied v0.9.0 D-3; **first live entry v0.10.1** mapping the old `ssh.x11_forwarding` umbrella to the D-4 Rank 1 server/client split). v0.8.0 drift batch added 51 entries to cover WARN/ALERT findings previously emitted without --explain content; v0.10.1 added `ssh.x11.forwarding.client`. |
 | `cis_refs.py` | 236 | CIS lookup with `lru_cache(maxsize=1)`, reads `data/cis_refs.json` (241 entries); **v0.18.1** `cis_family()` (distro-level) + `split_benchmark()` + `benchmark_labels()` + `benchmark_refs()` + `cis_family_sort_key()` drive the three-level `--explain` tree (distro → benchmark version → type) and the per-key **Also cited in** block; `CIS_BENCHMARK_URLS` + `cis_benchmark_url()` link each CIS family to its online benchmark page — all derived from the canonical English ref so grouping is locale-stable |
 | `display.py` | 1253 | Terminal output: section boxes, finding emission, summary box, score bar; `_LEVEL_DISPATCH` table + `print_audit_summary` split into 3 helpers (v0.5.x); `_compute_posture_annotation` single helper (v0.7.2 M-10); A1 footer under the summary box — the verdict is conditioned by the profile and network context shown above (v0.8.0) |
-| `output.py` | 764 | Low-level primitives: `print_ok/warn/alert/info/section/banner` |
+| `output.py` | 770 | Low-level primitives: `print_ok/warn/alert/info/section/banner` |
 | `panorama.py` | 90 | Services panorama table builder (after-audit summary) |
 | `breakdown.py` | 257 | `--breakdown` / `-B` score computation transparency display; **v0.40.0** `breakdown_state` (what the engine held, kept in a `-d` report's `.state`) and `breakdown_lines` (replayed through `display_breakdown` itself, for the `b` block of the `--manage-logs` preview) |
 | `exposure.py` | 302 | `compute_exposure()` — attack-surface table for the audit summary (synthesises firewall state + ports + network context + finding keys) |
 | `formatter.py` | 119 | `format_finding()`, `format_deduction()` — locale-independent via `template_vars` |
-| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 4941 keys EN/FR |
+| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 5760 keys EN/FR |
 | `compare.py` | 939 | `AuditBaseline`, `AuditDelta`, `build_baseline()`, `compute_delta()`, `display_delta()`. **v0.9.0 F-2**: `AuditBaseline.hostname` field + `BaselineLoadError` + strict-mode `load_baseline(path, strict=True)` for `--diff [PATH]` cross-machine compare. **v0.9.2**: `load_baseline` calls `bob._v090_renames.remap_finding_key` per entry to remap legacy section prefixes at load + `BaselineLoadError` raise sites use `_i18n_safe.t_or_hardcoded` for 4 new `compare.baseline_load.*` keys. |
 | `correlation.py` | 161 | 6 compound-risk rules (`CorrelationRule` with frozensets) |
 | `recurrence.py` | 101 | Recurring finding tracker: consecutive-audit counters |
@@ -392,17 +410,26 @@ bodyguard-of-bits/
 | `fix_witness.py` | 314 | **v0.40.0** `read_witness` (journald, root-sent lines only — `_UID` is set by journald, not by the sender), `verify` → `Verdict`: line differs from its witness, re-chained after a changed line, two witnesses disagreeing, witness with no line (cut, deleted), no witness though journald covers the date (unproven), witness gone with rotation (said, not a falsification), append-only removed, sealing set up or not |
 | `team.py` | 418 | **v0.43.0** team perimeters (B-045): `load`/`write` the declaration, `allows`/`perimeter`, `fix_attribute` (score domain of the finding), `gate(attribute, action, t, ask=, say=)` — BOB prevents nothing: outside the declared perimeter the author is told, asked (not by `-y`), and the attempt written; `run`/`journal_lines` for `--team`/`--team-journal` |
 | `shared_reports.py` | 150 | **v0.45.0** (B-055 step 3) the team's reports folder: `team_gid`, **v0.45.1** (B-061) `close_personal` (the folders 0.45.0 gave to an account's own group, taken back), `ensure` (root, before the split: made or brought back to root:bob 2770), `for_me` (the kernel's answer: may this account write there), `is_shared` |
-| `_collector.py` | 956 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller) |
+| `_collector.py` | 993 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller) |
 | `notepads.py` | 618 | **v0.45.0** (B-052) the team's notepads in `/var/lib/bob/notepads`: `Acl` / `decode` (the kernel's `system.posix_acl_access` format), `effective` (owner, named user and mask, groups, other), `look` (what the reader may do; a reducing mask, an open notepad, an ACL gone, a team notepad behind the team), `plan`/`setup`/`set_rights`/`repair`/`sync_team` (root, read back, written to the team journal), `read_text`/`edit` (in a child as the calling account; rewritten in place) |
 | `team_journal.py` | 68 | **v0.43.0** the team journal: a thin layer over `journals.py` (`append`, `load`, last declaration digest) |
 | `team_mail.py` | 557 | **v0.45.0** (B-045, B-049) the masters' mail: `after_attempt` (called by `team_journal.append`, so as root; `each` / `first` of the day), `masters_changed` (to the other masters), `summary` (`--team mail-summary`: each day due since the mail was set, late ones said with `missed_reason` — off only between two boots `journalctl --list-boots` knows, the running boot lasting until now), `schedule` (`bob-team-mail.timer` with `Persistent=true`, `/etc/cron.d/bob_team_mail`, or root's crontab). Every mail written to the team journal; never raises |
 | `mail_probe.py` | 84 | **v0.45.0** (asked by the user, 29 November 2026) `send_test(to, t, purpose)` — a valid address, a `sendmail` binary, the real hand-over, said without its glyph (the screen gives the tone); traced as `--test-email` (admin journal, `config`; for a master the account, never the address); `from_screen` asks the team's perimeter (`config`) on the context row first |
-| `config_files.py` | 1647 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
+| `config_files.py` | 1780 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
 | `ssh_keys.py` | 885 | **v0.47.0** (B-069) `keys(home)` → `Panel` (keys, folder/agent/register states), `host_keys()`, `allowed()` / `parse_allowed()` / `added_text()` / `removed_text()`, `keygen_command()` (never `-N`), `comment_command()` / `passphrase_command()` / `agent_command()`, `retire()`, `record_key()` / `read_registry()` (a register BOB cannot read is never replaced); seams `_home`, `agent_fingerprints`, `HOST_DIR` (conftest points them away from the host) |
 | `ssh_knowledge.py` | 585 | **v0.48.0** (B-070) `directives(side)`, `lookup(side, name)` → `Directive` (kind, values, `many`, aliases, value synonyms, findings); `read_order` (Include followed, depth 8), `verdicts` / `winner`; `defaults(side)`, `applied(main)`, `check_line(side, text)` through `_run` (C locale, own session, 10 s); `recorded_for` (fallback when `-T` is refused: OpenSSH 9.6 without `/run/sshd`), `varies`; `reading(side, files, text_of)` on `config_files.files`; `facts(side, name, read, line)` → `Facts`, the panel's data |
 | `ssh_assist.py` | 423 | **v0.48.0** (B-071) `SERVER_GROUPS`, `SERVER_READ_ONLY`, `CLIENT_FIELDS`; `check_value`; `current(text, d)`, `generate_server(text, answers)`; `blocks(text)` → `Block`, `generate_client(text, block, patterns, answers)`; `effective(side, files, text_of, path, new_text, keys, defaults)`; `matches` (sshd's pattern lists), `risks(before, after, changed, caller, groups, own_keys, others)` → `Risk` (refuse / confirm) |
-| `config_rollback.py` | 269 | **v0.48.0** (B-071) `arm(tool, path, before, after_digest, seconds)` → (token, systemd \| detached), `keep`, `now`, `fire` (from the timer), `_launcher` (this interpreter, `-I`, BOB's package folder first), `_when` (`--on-startup` on systemd's clock, `UserspaceTimestampMonotonic`; `--on-active` only when unread), `_put_back` (only into the file BOB wrote: device + inode taken at `arm`, a link followed, the text still BOB's), `give_back` (a rollback that cannot be armed: the former text back at once, no reload); 30–600 s, a state older than 2400 s never acted on |
-| `_names.py` | 78 | **v0.43.0** account names in colour in every wizard: `mark`, `cell` (padded), `segments` (for `tui/fixlog._draw`), `plain` (every text output) |
+| `bash_knowledge.py` | 606 | **v0.50.0** (B-077) `settings()`, `lookup`, `recorded`; `sets(s, text)`, `prefix_only`; `measure(context)` / `measures()` → `Measure` (values, ran, files, traced); `events`, `written`, `facts`; `starts` / `start_all`, `broken`, `new_words`; `path_risks`, `same` |
+| `bash_assist.py` | 278 | **v0.50.0** (B-077) `check_value`, `line_for`, `written_value`; `scan` (a line alone at the top), `lines_setting`, `current`; `generate(text, answers, bob_file)` |
+| `apt_knowledge.py` | 822 | **v0.50.0** (B-078) `settings()`, `lookup`, `apt_reads`, `conf_files`, `parse_conf`, `file_lines` → `Line`; `measure()` → `Measure`, `applied`, `facts` → `Facts`, `later_than`; `parse_list`, `parse_deb822`, `entries` → `Entry`, `read_entries`; `policy()` → `Policy`, `priorities`; `parse_prefs`, `pins` → `Pin`, `pin_matches`, `pin_effect`; `check`, `check_all`, `broken`, `new_words` |
+| `apt_assist.py` | 274 | **v0.50.0** (B-078) `check_value`, `written_value`, `line_for`, `current`, `generate` (BOB's 99bob); `check_signed_by`, `entry_in`, `change_entry`; `check_pin`, `add_pin`, `set_priority`, `remove_pin` |
+| `account_create.py` | 232 | **v0.50.0** (B-064) `NAME_RE` (Debian's rule, `\Z`), `check_name`, `facts` (`Facts`), `plan` (`Step`: argv, stdin, asks), `made` (`Made`) — measured on Debian 13, Fedora 44, Alpine 3.24 |
+| `secret.py` | 413 | **v0.50.0** (B-047) `holders`, `recipients`, `signers`, `valid_entry`, `editor` (`EDITORS`), `env`, `argv`, `pkesk_keyids`, `key_ids`, `look` (`Store`, `Entry`), `for_whom`; root: `acls`, `sync`, `sync_served`, `ran` — measured on Debian 13 (pass 1.7.4, gpg 2.4.7) and Mint 22.3 (vim 9.1, nano 7.2) |
+| `samba_knowledge.py` | 464 | **v0.50.0** (B-079) `settings()`, `lookup`, `for_section`, `canon` / `same`; `read` → `Reading` (`Line`), `events`, `inherited`, `read_value`; `measure` → `Measure`, `applied`, `shares`, `facts` → `Facts`, `changes`, `predict`; `check` → `Start`, `broken`, `new_words` |
+| `samba_assist.py` | 249 | **v0.50.0** (B-079) `check_value`, `written_value`, `line_for`; `blocks` → `Block`, `current`, `generate`; `check_share_name`, `add_share`, `share_elsewhere`, `remove_share` |
+| `config_rollback.py` | 276 | **v0.48.0** (B-071) `arm(tool, path, before, after_digest, seconds)` → (token, systemd \| detached), `keep`, `now`, `fire` (from the timer), `_launcher` (this interpreter, `-I`, BOB's package folder first), `_when` (`--on-startup` on systemd's clock, `UserspaceTimestampMonotonic`; `--on-active` only when unread), `_put_back` (only into the file BOB wrote: device + inode taken at `arm`, a link followed, the text still BOB's), `give_back` (a rollback that cannot be armed: the former text back at once, no reload); 30–600 s, a state older than 2400 s never acted on |
+| `_columns.py` | 142 | **v0.50.0** every list in columns (asked by the user, 10 December 2026): `Cell`/`Row`, `lay_out` (a value over `CAP` takes a line of its own), `laid` (rows and fields mixed), `table` (one line per row); outside `bob.tui` so `report.py` and `display.py` use it |
+| `_names.py` | 278 | **v0.43.0** account names in colour in every wizard: `mark`, `cell` (padded), `segments` (for `tui/fixlog._draw`), `plain` (every text output) |
 | `journals.py` | 365 | **v0.43.0** journals per domain — `team`, `cron` (scheduled audits, address book), `admin` (configuration, deleted reports, changes of what is recorded); `record()` (never raises: a trace not written is said), settings with hand-edit detection, `journal_lines`, `run` for `--journals` |
 | `team_wizard.py` | 203 | **v0.43.0** `--manage-team`: show, init, grant, revoke, remove, what is recorded, read a journal — through `team.command` and `journals.set_categories` |
 | `fixes.py` | 903 | `--fix` interactive UI with [y/N] prompts; `_run_fix_command()` runs each fix in its own session so a timeout stops the whole tree (v0.17.1), `_timeout_for()` gives package transactions minutes rather than seconds; an `ufw enable` that exited 0 is read back with `ufw status` before it counts as applied (v0.38.0); every command launched is written to the journal of fixes, a journal that cannot be written stops everything before the first (v0.40.0) |
@@ -414,6 +441,15 @@ bodyguard-of-bits/
 | `tui/ssh_keys.py` | 757 | **v0.47.0** (B-069) the ssh menu of `--manage-config` and its screens: `menu`, `key_list`, `sheet_lines` (what is measured, where it serves, what is not), `new_key` (type, purpose, name, comment, the command confirmed, ssh-keygen on the terminal with BOB's pause line), the sheet's c/p/a/d, `allowed_list` (n, d; two confirmations), `host_list` (read only); sheets wrapped, never cut |
 | `tui/ssh_knowledge.py` | 232 | **v0.48.0** (B-070) `panel_lines(t, f, findings)` (general knowledge, then measured: version, default, recorded default, applied, the lines with ▶ on the one opened, unread files, the disagreement, the line check, BOB's findings + the host's CIS reference), `show`, `index_rows`, `index` (scroll kept) |
 | `tui/ssh_assist.py` | 556 | **v0.48.0** (B-071) `assist` (a), `server_form`, `server_rows`, `client_blocks`, `block_form`, `review_lines` + `diff_lines`, `_write` (the edit with BOB's own "editor" comparing root's text with the form's; the account's own file through `config_files.write_own`), `_after_write` (reload with `reload_guarded`), `_keep_screen` (y keeps, n now, Esc leaves it armed) |
+| `tui/bash_knowledge.py` | 334 | **v0.50.0** (B-077) `menu`, `settings_list`, `list_rows`, `panel_lines`, `show`, `for_line` |
+| `tui/bash_assist.py` | 379 | **v0.50.0** (B-077) `choose_and_assist`, `assist`, `form`, `review_and_write`, `give_back`, `after_write` (also after e and a copy restored) |
+| `tui/apt_knowledge.py` | 605 | **v0.50.0** (B-078) `menu`, `settings_list`, `panel_lines`, `show`; `sources_list`, `entry_lines`, `entry_panel`; `pins_list`, `pin_lines`, `pin_panel`; `for_line` (i) |
+| `tui/apt_assist.py` | 511 | **v0.50.0** (B-078) `settings_form`, `settings_review`, `entry_form`, `pin_add` / `pin_change` / `pin_remove`, `review_lines`, `propose`, `after_write` (the net: `check_all` before and after, `give_back`) |
+| `tui/account_new.py` | 205 | **v0.50.0** (B-064) `create` (the whole flow; the status and the account made), `plan_lines` (the page before anything runs), `result_lines` (each command's code, the account read again), `key_back` (the key read back, as root only) |
+| `tui/secret.py` | 360 | **v0.50.0** (B-047) `run` (the screen), `info_lines` (the tool, your key, the recipients, the editor, the limits), `entry_rows`, `refusal` (never as root, through sudo bob), `secret_keys`, `CLEAR` (the terminal wiped after an entry shown) |
+| `tui/samba_knowledge.py` | 437 | **v0.50.0** (B-079) `menu`, `section_list`, `section_rows`, `panel_lines`, `show`; `shares_list`, `share_rows`; `line_at`, `for_line` (i) |
+| `tui/samba_assist.py` | 443 | **v0.50.0** (B-079) `form`, `share_new`, `share_remove`, `for_line` (a); `change_lines`, `review_lines`, `propose`, `after_write` (testparm before and after, `give_back`, then `config.propose_reload`) |
+| `tui/pick.py` | 134 | **v0.50.0** `choose` (one, or several marked; a row skipped; the last row typed, `OTHER`), `rows`, `value` (a closed set, the current one said), `line` (the lines that say something, as the file holds them) |
 | `tui/audit.py` | 427 | **v0.49.0** (B-063) --bob-tui's sixth entry (F7): `run` (profile, sections, `--exhaustive`, run, last report, its fixes), `command` (`bob -d` + the choices + the language, after the person's sudo or doas), `handover` (the terminal handed over, output never captured, Enter back), `_after` (the report written, opened in --manage-logs's preview), `_fixes` (the fixes the report's state keeps, Space ✔, x → `--fix --apply --fix-only`; **B-060** its reads run with x, a change in `&&` steps through `--fix-only`, what it does not run said why) |
 | `tui/key_table.py` | 198 | **v0.49.0** `t` on --bob-tui's menu: every key of every screen, one ruled box per wizard (screen, key, action) — `SCREENS` (wizard → help topic → the key tuples its banner reads), `NOT_LISTED` (text fields, confirmations); a sweep fails on a screen's tuple left out |
 | `tui/fixlog.py` | 251 | **v0.40.0** the journal of `--fix --apply` under `--manage-logs`'s landing screen: `run` (the verdict in its colour, then one line per day, most recent first; `r` the lines cut, announced only when there are some), `_day` (its commands in the order they ran), `_entry` (detail, witness, notes; `a` adds one, offered to the journal's owner only, the others told how). Never imports curses at top level |
@@ -425,7 +461,7 @@ bodyguard-of-bits/
 | `watch.py` | 190 | `--watch=N` live monitoring loop; posture stickiness + ignore key wiring (v0.7.1 I-1, I-2) |
 | `plugin_checks.py` | 386 | `PluginCheck`, size-limited + ANSI-sanitized user plugin loader; **execution delegated to `_sandbox.SandboxRunner` since v0.7.0 T3** — single path now that the `BOB_SANDBOX_LEGACY` trap door is gone (v0.9.0 TD-1) |
 | `registry.py` | 470 | `ServiceRegistry.load()`: bundle services.json + ~/.config/bob/services.d/ |
-| `report.py` | 643 | `AuditReport` + `NullReport`, immediate flush, ASCII art header. `NullReport` is the canonical Protocol type since v0.5.x (`bob/watch.py:_NullReport` removed); field labels i18n (v0.7.3 M-5); posture annotation propagation (v0.7.0 I-3) |
+| `report.py` | 648 | `AuditReport` + `NullReport`, immediate flush, ASCII art header. `NullReport` is the canonical Protocol type since v0.5.x (`bob/watch.py:_NullReport` removed); field labels i18n (v0.7.3 M-5); posture annotation propagation (v0.7.0 I-3) |
 | `report_markdown.py` | 817 | `MarkdownReport` + `send_html_email()` (multipart/alternative); XSS fix in `_safe_url` (html.escape with quote=True, v0.5.x); Markdown signature drift fix (v0.7.1 I-5); uses `_i18n_safe.make_fallback_t` since v0.8.2 |
 | `json_output.py` | 458 | `build_json_data(..., schema_version=DEFAULT_SCHEMA_VERSION="3")` — **v3-only** (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9); `posture_escalation` block (v0.7.0 T1); per-domain `active`/`reason` (v0.12.1, ADV-1); uses `engine.domain_scores` cache when populated (v0.7.4 M-7). Module validates `schema_version` and raises `ValueError` for any value other than `"3"`. |
 | `csv_output.py` | 136 | `--format csv` formatter; **BREAKING v0.7.3 I-3**: column renamed `section` → `nature` to match the Finding field it actually carries |
@@ -562,9 +598,9 @@ These are the **integration points**. They're the entry/orchestration layer.
 
 | LoC | File | Hotspot reason |
 |---:|---|---|
-| 1679 | `bob/explain.py` | EXPLAIN_KEYS (241 keys / 62 prefixes) + alias map (emptied v0.9.0 D-3, first live entry v0.10.1) + interactive TUI |
-| 1511 | `bob/checks/_run.py` | Shared helpers every check module imports: `_run()` / `run_result()` and the timeout policy, `_C_LOCALE_ENV`, unit and OpenRC state, sysctl fix and boot-drift helpers, package ownership / installation queries and install commands, PAM stack paths, safe path probes |
-| 1461 | `bob/tui/cron.py` | Curses TUI for cron wizards (extracted v0.4.1) |
+| 1708 | `bob/explain.py` | EXPLAIN_KEYS (241 keys / 62 prefixes) + alias map (emptied v0.9.0 D-3, first live entry v0.10.1) + interactive TUI |
+| 1514 | `bob/checks/_run.py` | Shared helpers every check module imports: `_run()` / `run_result()` and the timeout policy, `_C_LOCALE_ENV`, unit and OpenRC state, sysctl fix and boot-drift helpers, package ownership / installation queries and install commands, PAM stack paths, safe path probes |
+| 1462 | `bob/tui/cron.py` | Curses TUI for cron wizards (extracted v0.4.1) |
 | 1534 | `bob/checks/services.py` | 39 services × detection paths × risk classification (32 → 38 via v0.8.0 T2, 39 in 0.31.4) |
 | 1362 | `bob/runner.py` | `_sec()` closure + unified `_SECTIONS` tuple (v0.9.0 D-2) + v0.9.0 D-1 fatal migration error path via `SECTION_RENAMES_V090` |
 | 1253 | `bob/display.py` | Renders all sections + risk context blocks + summary box + posture annotation helper (v0.7.2 M-10) + the A1 footer under the summary box (v0.8.0) |
@@ -576,7 +612,7 @@ These are the **integration points**. They're the entry/orchestration layer.
 | 1082 | `bob/checks/firewall.py` | UFW state and rules, firewalld zones / policies / sources, and `resolve_firewall_posture()` — the one firewall answer every summary reads (v0.24.1) |
 | 1120 | `bob/checks/logs.py` | UFW log parser + repeated attempts and port scans + GeoIP + IoT detection |
 | 817 | `bob/report_markdown.py` | Markdown report + HTML email (MIME multipart) |
-| 764 | `bob/output.py` | Low-level terminal primitives (grew with v0.5.x helpers) |
+| 770 | `bob/output.py` | Low-level terminal primitives (grew with v0.5.x helpers) |
 
 > The biggest *split package* totals: `bob/checks/ssh/` at 1817 L (across 5 files, largest sub `_subchecks.py` at 658) and `bob/cron/` at 1738 L (across 6 files, largest sub 452). Both are net-larger than the pre-split monolith because the split added docstrings and re-export boilerplate, but per-file LoC is now well under the 1000-L soft ceiling.
 >
@@ -987,7 +1023,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 ## Quick references
 
 - **Add a service**: edit `bob/data/services.json` (38 entries, schema in `bob/data/schemas/`). No Python code change. See [README_DEV.md § Adding a service](README_DEV.md).
-- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 4941 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
+- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 5760 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
 - **Add a check** (full checklist):
   1. Create `bob/checks/foo.py` with `FooSnapshot.from_system()` + `check_foo(snapshot, t)` (follow the pattern of an existing simple check, e.g. `ntp.py`).
   2. Wire in `bob/runner.py`: add the import at the top, add a `_Section` entry to the `_SECTIONS` tuple (`bob/runner.py`, v0.9.0 D-2) — `_ALL_SECTIONS` is *derived* from it (`tuple(s.name for s in _SECTIONS if not s.always_on)`) and cannot be appended to, and invoke via `_sec("foo", foo_snapshot, check_foo)` in the appropriate GROUP block.
@@ -1013,12 +1049,12 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Metric | Value | Source |
 |---|---:|---|
 | Python source (bob/) | 53,849 LoC across 137 files (0.26.0 work tree) | `find bob -name '*.py' | xargs wc -l` |
-| Tests | 638 test files, ~10464 functions, **29385 collected** (0.49.0) | `pytest --collect-only -q` |
+| Tests | 654 test files, ~10858 functions, **31218 collected** (0.50.0) | `pytest --collect-only -q` |
 | Runtime deps outside stdlib | **0** | `pyproject.toml` |
 | Optional runtime deps | `geoip2` (IP geolocation) | `pipx inject bodyguard-of-bits geoip2` |
 | Distro CI matrix | 7 distro containers + 1 emulated arm64 job | `.github/workflows/integration.yml` |
 | Python versions tested | 3.10, 3.11, 3.12, 3.13, 3.14 | `.github/workflows/tests.yml` + `pyproject.toml` classifiers |
-| Locale keys | 4941 EN ↔ 4941 FR (strict parity) | `bob/locales/{en,fr}.json` |
+| Locale keys | 5760 EN ↔ 5760 FR (strict parity) | `bob/locales/{en,fr}.json` |
 | EXPLAIN_KEYS | 241 (in 62 prefixes) | `bob.explain.EXPLAIN_KEYS` |
 | CIS references | 241 primary (91 CIS Ubuntu 22.04 + 7 CIS Docker 1.6 + 7 CIS Kubernetes 2.0 + **1 CIS Red Hat 8/9** + 135 BOB-authored best-practice) + **339 cross-benchmark citations** on 95 keys (91 CIS Debian 12 + 82 CIS Debian 13 + 91 CIS Ubuntu 24.04 + 75 CIS Ubuntu 26.04, the last Level 1 only as ComplianceAsCode publishes it since 20 November 2026; sourced from ComplianceAsCode/content by `scripts/gen_cis_benchmarks.py`, which also re-bases the primary Ubuntu 22.04 numbering onto CAC v2.0.0 from the rule anchor) | `bob/data/cis_refs.json` |
 | Known services | 39 | `bob/data/services.json` |
@@ -1031,7 +1067,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Doc files | 26 public markdown (20 in `DOCUMENTS/` + 6 at the repo root) + 3 man pages | `DOCUMENTS/` + `man/` |
 | JSON schema_version | `"3"` only (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9) | `bob.json_output.DEFAULT_SCHEMA_VERSION` |
 | Release-engineering CI guards | 5 — 3 workflow-level (integration-first / smoke-after-commit / smoke-plugin) + 2 pytest guards (`tests/test_version_consistency.py`, `tests/test_doc_version_consistency.py`) **plus the ruff correctness gate** (v0.13.3, `bob/` only, nothing ignored since v0.14.0) | `.github/workflows/*.yml` |
-| Version | 0.49.0, released 2026-12-06 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
+| Version | 0.50.0, released 2026-12-12 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
 | Supported branch | 0.43.x (everything ≤ 0.42.x is EOL — latest-minor-only policy) | `SECURITY.md` |
 | First release | v0.1.0 (2026-04-26) | `CHANGELOG.md` |
 

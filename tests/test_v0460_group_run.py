@@ -303,12 +303,13 @@ def _team_screen(*items):
 def test_x_shows_the_exact_commands_then_runs_them_after_y(terminal, groups):
     groups({"bob": (1500, ["carl", "zed"])})
     _declare()
-    scr = _team_screen("1", "x", "x", "y", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", "y", ESC, ESC, "q")
     assert "x " + t("tui.keys.run") in scr.frames[1]                     # the team screen's banner
     shown = next(f for f in scr.frames if t("team_tui.run_title") in f and t("team_tui.run_how", tool="sudo")[:20] in f)
     assert terminal["ran"] == [["sudo", "usermod", "-aG", "bob", "alice"], ["sudo", "gpasswd", "-d", "zed", "bob"]]
-    for command in terminal["ran"]:
-        assert "    " + " ".join(command) + "\n" in shown + "\n"   # what ran is what was shown, word for word
+    for n, command in enumerate(terminal["ran"], 1):
+        # what ran is what was shown, word for word — numbered (v0.50.0)
+        assert f"{n:>4}  " + " ".join(command) in [ln.rstrip() for ln in shown.splitlines()]
     assert t("team_tui.run_cuts", account="zed", group="bob") in shown
     result = next(f for f in scr.frames if t("team_tui.run_now") in f)
     assert "✔ " + t("team_tui.run_done", command="sudo usermod -aG bob alice") in result
@@ -321,7 +322,7 @@ def test_x_shows_the_exact_commands_then_runs_them_after_y(terminal, groups):
 def test_no_at_the_first_question_runs_nothing(terminal, groups):
     groups({"bob": (1500, ["carl", "zed"])})
     _declare()
-    scr = _team_screen("1", "x", "x", "n", ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "n", ESC, "q")
     assert terminal["ran"] == [] and _runs() == []
     assert t("team_wizard.cancelled") in scr.frames[-2]
 
@@ -329,7 +330,7 @@ def test_no_at_the_first_question_runs_nothing(terminal, groups):
 def test_taking_an_account_out_is_asked_apart(terminal, groups):
     groups({"bob": (1500, ["carl", "zed"])})
     _declare()
-    scr = _team_screen("1", "x", "x", "y", "n", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", "n", ESC, ESC, "q")
     assert terminal["ran"] == [["sudo", "usermod", "-aG", "bob", "alice"]]
     assert any(t("team_tui.run_confirm_cut", account="zed", group="bob") in f for f in scr.frames)
     result = next(f for f in scr.frames if t("team_tui.run_now") in f)
@@ -340,7 +341,7 @@ def test_the_first_failure_stops_the_rest(terminal, groups):
     groups({"bob": (1500, [])})
     _declare()
     terminal["answer"] = {1: (1, "usermod: Permission denied.")}
-    scr = _team_screen("1", "x", "x", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", ESC, ESC, "q")
     assert terminal["ran"] == [["sudo", "usermod", "-aG", "bob", "alice"]]
     result = next(f for f in scr.frames if t("team_tui.run_now") in f)
     assert "✖ " + t("team_tui.run_failed", command="sudo usermod -aG bob alice", code=1) in result
@@ -351,7 +352,7 @@ def test_a_code_0_is_not_taken_for_the_effect(terminal, groups):
     groups({"bob": (1500, [])})
     _declare()
     terminal["apply"] = False
-    scr = _team_screen("1", "x", "x", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", ESC, ESC, "q")
     assert len(terminal["ran"]) == 1                                  # stopped: the group did not change
     result = next(f for f in scr.frames if t("team_tui.run_now") in f)
     assert "✖ " + t("team_tui.run_not_seen", command="sudo usermod -aG bob alice", group="bob") in result
@@ -362,7 +363,7 @@ def test_as_root_the_words_have_no_sudo(terminal, groups, monkeypatch):
     monkeypatch.setattr(team, "run_prefix", lambda: [])
     groups({"bob": (1500, ["carl"])})
     _declare()
-    scr = _team_screen("1", "x", "x", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", ESC, ESC, "q")
     assert terminal["ran"] == [["usermod", "-aG", "bob", "alice"]]
     assert any(t("team_tui.run_how_root") in f for f in scr.frames)
 
@@ -395,7 +396,7 @@ def test_nothing_to_close_nothing_offered(terminal, groups):
 def test_the_group_s_page_creates_the_group_it_was_refused_for(terminal, groups):
     groups({})
     _declare()
-    scr = _team_screen("1", "c", "newteam", ENTER, "x", "x", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "c", "newteam", ENTER, "x", "x", ENTER, "y", ESC, ESC, "q")
     assert terminal["ran"] == [["sudo", "groupadd", "newteam"]]
     result = scr.frames[-3]
     assert t("team_tui.run_created", group="newteam") in result
@@ -415,7 +416,7 @@ def test_a_journal_root_alone_writes_is_said_once(terminal, groups, monkeypatch)
     monkeypatch.setattr(TJ, "append", refused)
     groups({"bob": (1500, [])})
     _declare_unjournaled()
-    scr = _team_screen("1", "x", "x", "y", ESC, ESC, "q")
+    scr = _team_screen("1", "x", "x", ENTER, "y", ESC, ESC, "q")
     result = next(f for f in scr.frames if t("team_tui.run_now") in f)
     said = t("team.not_recorded", path=str(TJ.path()), reason="Permission denied")
     assert len(terminal["ran"]) == 2 and result.count(said.strip()) == 1
@@ -465,3 +466,38 @@ def test_r_on_the_needs_root_screen_asks_too(offer):
     assert switch.said(scr, t, "logs", "why") is None
     assert offer["ran"] == []
     assert any(t("switch.confirm_relaunch", command="sudo bob --bob-tui=logs --english") in f for f in scr.frames)
+
+
+# --- v0.50.0 (asked by the user, 11 December 2026): one, several or all ---------------------------------
+
+def test_x_runs_the_selection_typed(terminal, groups):
+    groups({"bob": (1500, ["carl", "zed"])})
+    _declare()
+    _team_screen("1", "x", "x", *[_Curses.KEY_BACKSPACE] * 3, "2", ENTER, "y", "y", ESC, ESC, "q")
+    assert terminal["ran"] == [["sudo", "gpasswd", "-d", "zed", "bob"]]
+    assert [e["value"] for e in _runs()] == ["gpasswd -d zed bob"]
+
+
+def test_x_runs_the_marked_ones_in_the_screen_s_order(terminal, groups):
+    groups({})
+    _declare()
+    # 1 groupadd, 2 usermod alice, 3 usermod carl: mark 3 then 1 — run 1 then 3.
+    _team_screen("1", "x", _Curses.KEY_DOWN, _Curses.KEY_DOWN, " ", "g", " ", "x", "y", ESC, ESC, "q")
+    assert terminal["ran"] == [["sudo", "groupadd", "bob"], ["sudo", "usermod", "-aG", "bob", "carl"]]
+
+
+def test_a_marks_them_all_and_u_unmarks(terminal, groups):
+    groups({"bob": (1500, ["carl", "zed"])})
+    _declare()
+    scr = _team_screen("1", "x", "a", "u", "a", "x", "y", "y", ESC, ESC, "q")
+    assert "u " + t("tui.keys.unmark") in "\n".join(scr.frames)
+    assert len(terminal["ran"]) == 2
+
+
+def test_a_selection_out_of_range_is_refused_and_nothing_runs(terminal, groups):
+    groups({"bob": (1500, ["carl", "zed"])})
+    _declare()
+    scr = _team_screen("1", "x", "x", *[_Curses.KEY_BACKSPACE] * 3, "7", ENTER, ESC, ESC, "q")
+    assert terminal["ran"] == [] and _runs() == []
+    page = next(f for f in reversed(scr.frames) if t("team_tui.run_title") in f)
+    assert "✖" in page and "7" in page                  # said on the page, which stays

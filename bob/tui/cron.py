@@ -282,7 +282,8 @@ def _curses_status_flash(stdscr, t, msg: str) -> None:
     for _i, (_line, _kind) in enumerate(_rendered):
         if _i >= _room:
             break
-        _fl.put_marked(stdscr, _curses, 2 + _i, 2, _line, attrs[_kind], has_color, w)
+        _fl.put_marked(stdscr, _curses, 2 + _i, 2, _line, attrs[_kind], has_color, w,
+                       tools=_fl.tools_in(_kind, menu=False))          # v0.50.0 — a message: the tools' blue
     _chrome.draw_text(stdscr, _curses, has_color, _banner)
     stdscr.refresh()
     try:
@@ -860,7 +861,7 @@ def _curses_edit_sub(stdscr, entry, config, t) -> None:
 # ---------------------------------------------------------------------------
 
 def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str]",
-                          selected: int, hint: str = "") -> "int | None":
+                          selected: int, hint: str = "", topic: str = "cron_choice") -> "int | None":
     """One curses screen, one closed question. Returns index, or None on Esc.
 
     Same key contract as the schedule wizard's step 1: arrows or vi keys to
@@ -885,7 +886,7 @@ def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str
         ch_i = _read_key(stdscr)
         if ch_i in (ord("h"), ord("H")):       # v0.45.0 (B-059) — this screen's help
             from bob.tui import _help
-            _help.show(stdscr, _curses, t, has_color, 'cron_choice')
+            _help.show(stdscr, _curses, t, has_color, topic)    # v0.50.0 — the caller's screen
             continue
         _keys.root_pressed(ch_i, _menu_keys(len(options)))    # v0.46.0 — r, when the menu offers it
         if ch_i == 27:

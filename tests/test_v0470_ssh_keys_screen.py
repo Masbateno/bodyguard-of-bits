@@ -106,7 +106,7 @@ def test_a_key_without_passphrase_is_said_when_made(home, keygen):
     keygen["cipher"] = b"none"
     scr = run("1", "2", "n", ENTER, ENTER, ENTER, ENTER, "y", ESC, ESC, ESC, "q")
     sheet = next(f for f in scr.frames if "made:" in f)
-    assert "Passphrase     none — whoever reads the file uses the key" in sheet       # the sheet, whatever the width
+    assert "Passphrase  none — whoever reads the file uses the key" in sheet       # the sheet, whatever the width
 
 
 def test_no_is_no_key_and_a_failure_records_nothing(home, keygen):
@@ -242,7 +242,8 @@ def test_3_lists_the_keys_allowed_and_enter_shows_one(home, allowed):
     scr = run("1", "3", ENTER, ESC, ESC, ESC, "q")
     assert "3  🚪 Keys allowed into this account — 2 key(s)" in scr.frames[1]
     listing = scr.frames[2]
-    assert "1  🔒 Ed25519    laptop" in listing and "2    Ed25519    phone  (your id_ed25519)" in listing
+    # v0.50.0 — in columns: the type padded to the longest, the owner after the longest comment.
+    assert "1  🔒 Ed25519  laptop" in listing and "2    Ed25519  phone   (your id_ed25519)" in listing
     sheet = scr.frames[3]
     assert 'from="192.0.2.0/24"' in sheet and K.fingerprint(ed(1)) in sheet
     assert "Whose key it is, and where its private part is, is not known here." in sheet
@@ -250,7 +251,7 @@ def test_3_lists_the_keys_allowed_and_enter_shows_one(home, allowed):
 
 def test_n_adds_a_key_after_its_confirmation(home, allowed):
     line = 'restrict ' + pub(ed(3), "ci").strip()
-    scr = run("1", "3", "n", *line, ENTER, "y", ESC, ESC, "q")
+    scr = run("1", "3", "n", "G", ENTER, *line, ENTER, "y", ESC, ESC, "q")     # v0.50.0: last row, paste
     assert allowed.read_text().endswith(line + "\n")
     assert any(f"{K.fingerprint(ed(3))} added to ~/.ssh/authorized_keys, checked first." in f for f in scr.frames)
 
@@ -300,7 +301,7 @@ def test_what_the_write_says_goes_to_the_status(home, allowed, monkeypatch):
 
 def test_n_declined_writes_nothing(home, allowed):
     before = allowed.read_text()
-    scr = run("1", "3", "n", *pub(ed(3), "ci").strip(), ENTER, "n", ESC, ESC, "q")
+    scr = run("1", "3", "n", "G", ENTER, *pub(ed(3), "ci").strip(), ENTER, "n", ESC, ESC, "q")
     assert allowed.read_text() == before and any("Nothing written." in f for f in scr.frames)
 
 

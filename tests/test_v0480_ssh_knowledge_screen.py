@@ -77,10 +77,11 @@ def test_the_index_moves_to_a_client_directive():
     assert "Applied: depends on the destination: ssh -G <destination> prints it." in panel
 
 
-def test_i_in_an_sshd_file_opens_the_panel_of_the_line_typed(tools, monkeypatch):
+def test_i_in_an_sshd_file_opens_the_panel_of_the_line_chosen(tools, monkeypatch):
     C._SSHD_CONFIG.write_text("Include sshd_config.d/*.conf\nPermitRootLogin yes\n")
     (C._SSH_DIR / "sshd_config.d" / "50-x.conf").write_text("PermitRootLogin no\n")
-    scr = run("1", "1", ENTER, "i", *"2", ENTER, PGDN, PGDN, ESC, ESC, ESC, ESC, "q")
+    # v0.50.0 — the line chosen in a list (DOWN: line 2), never typed.
+    scr = run("1", "1", ENTER, "i", DOWN, ENTER, PGDN, PGDN, ESC, ESC, ESC, ESC, ESC, "q")
     frames = flat(scr)
     view = next(f for f in frames if "i directive" in f)
     assert "e edit" in view and "c copies" in view
@@ -109,27 +110,48 @@ def test_a_line_flush_left_after_a_host_line_is_said_in_its_block(tmp_path):
     assert f"no effect: {own}:2 comes first (in “Host x”)" in text
 
 
-def test_a_line_number_out_of_range_or_a_comment_is_refused():
-    C._SSHD_CONFIG.write_text("# a comment\nPort 22\n")
-    scr = run("1", "1", ENTER, "i", *"9", ENTER, "i", *"1", ENTER, "i", *"x", ENTER, ESC, ESC, ESC, "q")
-    frames = flat(scr)
-    assert any("“9” is not a line number (1-2)." in f for f in frames)
-    assert any("Line 1 sets no directive (blank or comment)." in f for f in frames)
-    assert any("“x” is not a line number (1-2)." in f for f in frames)
+def test_the_lines_offered_are_those_that_say_something():
+    # v0.50.0 (asked by the user, 11 December 2026) — a number typed could
+    # point past the end or at a comment; the list holds neither.
+    C._SSHD_CONFIG.write_text("# Port 2222 once\n\nPort 22\n")
+    scr = run("1", "1", ENTER, "i", ESC, ESC, ESC, ESC, "q")
+    pick = next(f for f in flat(scr) if "The lines that say something" in f)
+    assert "3 Port 22" in pick and "2222 once" not in pick
 
 
-def test_i_is_not_offered_on_a_file_of_another_tool(monkeypatch, tmp_path):
+def test_esc_on_a_panel_comes_back_to_the_list_on_its_line():
+    # v0.50.0 (asked by the user, 11 December 2026): "il faudrait pouvoir
+    # revenir en arrière avec echap et sélectionner une autre entrée … sans
+    # avoir à invoquer l'option i à chaque fois". Line 2 opened, Esc, Enter
+    # opens line 2 again (the cursor stayed on it), Esc, then line 1.
+    C._SSHD_CONFIG.write_text("Port 22\nPermitRootLogin no\n")
+    scr = run("1", "1", ENTER, "i", DOWN, ENTER, ESC, ENTER, ESC, "k", ENTER, ESC, ESC, ESC, ESC, ESC, "q")
+    opened = [f for f in flat(scr) if "General knowledge — sshd_config(5)" in f]
+    titles = ["PermitRootLogin" if "PermitRootLogin — server" in f else "Port" if "Port — server" in f else "?"
+              for f in opened]
+    assert titles == ["PermitRootLogin", "PermitRootLogin", "Port"]
+
+
+def test_a_file_of_comments_only_has_no_line_to_open():
+    C._SSHD_CONFIG.write_text("# a comment\n")
+    scr = run("1", "1", ENTER, "i", ESC, ESC, ESC, "q")
+    assert any("No line to open: this file holds only blank lines and comments." in f for f in flat(scr))
+
+
+def test_i_on_a_bash_file_is_a_setting_s_sheet_never_a_directive_s(monkeypatch, tmp_path):
+    # v0.50.0 (B-077) — bash opens a menu (1 its files); i in a bash file's
+    # view opens bash's own panel, announced as such.
     (tmp_path / "home" / ".bashrc").write_text("export A=1\n")
-    scr = run("2", ENTER, "i", ESC, ESC, "q")
-    view = next(f for f in flat(scr) if "e edit" in f and ".bashrc" in f)
-    assert "i directive" not in view
+    scr = run("2", "1", ENTER, ESC, ESC, ESC, "q")
+    view = next(f for f in flat(scr) if "e edit" in f and "export A=1" in f)
+    assert "i directive" not in view and "i setting sheet" in view
 
 
 def test_a_disagreement_between_sshd_and_the_lines_read_is_said(tools):
     answers, _calls = tools
     C._SSHD_CONFIG.write_text("PermitRootLogin yes\n")
     answers["-T -f"] = (0, "permitrootlogin no\n", "")
-    scr = run("1", "1", ENTER, "i", *"1", ENTER, PGDN, PGDN, ESC, ESC, ESC, ESC, "q")
+    scr = run("1", "1", ENTER, "i", ENTER, PGDN, PGDN, ESC, ESC, ESC, ESC, ESC, "q")
     assert "sshd applies no; the lines BOB read give yes: the two differ." in panel(scr)
 
 
@@ -204,3 +226,33 @@ def test_the_index_never_asks_one_key_more():
     from bob.tui import config as screen
     with pytest.raises(_KeysRanOut):
         screen.run(_Screen(keys("1", "5", ENTER)), None, t)
+
+
+def test_the_version_measured_is_blue_and_its_command_violet():
+    """The user, 11 December 2026: "sur la ligne Version: OpenSSH_9.6p1
+    Ubuntu-3ubuntu13.20 (sshd -V), OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 devrait
+    être bleu et sshd -V violet"."""
+    from bob import _names as N
+    from bob.tui import fixlog as _fl
+    from bob.tui import ssh_knowledge as SK
+    f = K.facts("sshd", "PermitRootLogin", K.reading("sshd", C.files("ssh"), C.read_text))
+    line = next(ln for ln, _k in _fl._wrap(_fl.prose(SK.panel_lines(t, f, [])), 200)
+                if "OpenSSH_9.9p1" in N.plain(ln))
+    assert N.segments(line)[-4:] == [("OpenSSH_9.9p1", "tool"), (" (", None), ("sshd -V", "verbatim"), (")", None)]
+
+
+def test_the_panels_prose_names_its_tools_in_blue_on_the_screen(monkeypatch):
+    """The user, 11 December 2026: the blue in the knowledge bases' prose too
+    — a white line ("What it does: Whether sshd accepts…") drawn with its
+    tool marked, on the panel the screen really shows."""
+    from bob import _names as N
+    drawn = []
+    real = __import__("bob.tui.fixlog", fromlist=["put_marked"]).put_marked
+
+    def put(stdscr, curses, row, col, text, *a, **k):
+        drawn.append(text)
+        return real(stdscr, curses, row, col, text, *a, **k)
+    monkeypatch.setattr("bob.tui.fixlog.put_marked", put)
+    run("1", "5", DOWN, ENTER, ESC, ESC, ESC, "q")
+    line = next(text for text in drawn if "Whether sshd accepts" in N.plain(text))
+    assert ("sshd", "tool") in N.segments(line)

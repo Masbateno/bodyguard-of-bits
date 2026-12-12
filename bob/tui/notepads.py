@@ -51,13 +51,14 @@ def rows(decl, t, who=None) -> "tuple[list[tuple[str, str]], list]":
         out.append(("  ➕ " + t("team_tui.notepads_create", count=len(missing)), "info"))
         targets.append("create")
     pads = [p for p in N.all_pads(decl, who) if p.exists]
-    width = max([len(N.label(p.name, t)) for p in pads] + [10])
-    for pad in pads:
-        mine = t("team_tui.you_may", rights=N.rights_text(pad.mine, t))
-        cell = _names.cell(N.label(pad.name, t), width)
-        problems = "; ".join(t(f"notepads.problem.{p}") for p in pad.problems)
-        line = f"  {_ICON[pad.is_team]} {cell}  {mine:<34} {pad.size:>7} B"
-        out.append((line + ("  ⚠ " + problems if problems else ""), "warn" if problems else "body"))
+    # v0.50.0 — in columns: the rights were padded to a fixed 34.
+    from bob import _columns
+    laid = _columns.table([[_names.mark(N.label(pad.name, t)), t("team_tui.you_may", rights=N.rights_text(pad.mine, t)),
+                            f"{pad.size:>7} B",
+                            "⚠ " + "; ".join(t(f"notepads.problem.{p}") for p in pad.problems) if pad.problems else ""]
+                           for pad in pads])
+    for pad, line in zip(pads, laid, strict=True):
+        out.append((f"  {_ICON[pad.is_team]} {line}", "warn" if pad.problems else "body"))
         targets.append(pad)
     if not targets:
         out.append(("  " + t("team_tui.notepads_none"), "body"))
@@ -79,12 +80,18 @@ def _read(stdscr, curses, t, has_color, pad) -> str:
     from bob import notepads as N
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
+    if not pad.is_team and not pad.mine & N.R:
+        # v0.50.0 (asked by the user, 11 December 2026) — a member's notepad is
+        # private to its owner until the owner or the master gives a right
+        # (B-052): said, where the kernel's "Permission denied" named neither.
+        return _chrome.refused(t("notepads.err.private", notepad=N.label(pad.name, t), account=pad.name))
     try:
         text = N.read_text(pad.name)
     except N.NotepadError as exc:
         return _err(t, exc)
-    lines = [("  " + ln, "body") for ln in text.splitlines()] or [("  " + t("notepads.edit.unchanged",
-                                                                           notepad=N.label(pad.name, t)), "body")]
+    # v0.50.0 — a notepad's text is a file's: shown as it is, never coloured ("raw").
+    lines = [("  " + ln, "raw") for ln in text.splitlines()] or [("  " + t("notepads.edit.unchanged",
+                                                                          notepad=N.label(pad.name, t)), "body")]
     title = "  bob --manage-team    " + N.label(pad.name, t)
     scroll = 0
     while True:
@@ -227,6 +234,10 @@ def run(stdscr, curses, t, has_color) -> str:
     cursor = 0
     while True:
         body, targets = rows(decl, t)
+        # v0.50.0 (B-047, decided with the user, 11 December 2026) — the secret
+        # notepad first: its entries encrypted through pass (bob/tui/secret.py).
+        body = [("  \U0001f510 " + t("secret.row"), "body")] + body
+        targets = ["secret"] + targets
         h, w = stdscr.getmaxyx()
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _LIST_KEYS, w))
         cursor = min(cursor, max(0, len(targets) - 1))
@@ -246,6 +257,11 @@ def run(stdscr, curses, t, has_color) -> str:
         if not targets:
             continue
         target = targets[cursor]
+        if target == "secret":
+            if act == _keys.SELECT:
+                from bob.tui import secret
+                status = secret.run(stdscr, curses, t, has_color)
+            continue
         if target == "create":
             if act == _keys.SELECT:
                 status = _create(stdscr, curses, t, decl)

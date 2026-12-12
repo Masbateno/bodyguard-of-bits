@@ -80,7 +80,7 @@ embedded reset.
 
 ## 2. Colour — curses screens
 
-Seventeen pairs, defined once in `bob/tui/_palette.py`. **Do not call `init_pair`
+Eighteen pairs, defined once in `bob/tui/_palette.py`. **Do not call `init_pair`
 outside that module** — a guard rejects it, and it exists because three screens
 once initialised the same chart independently and agreed, which is how the
 cursor row and the banner shared a background unnoticed.
@@ -104,6 +104,7 @@ cursor row and the banner shared a background unnoticed.
 | `ACCOUNT` | an account name, in every wizard — cyan, bold (v0.43.0) |
 | `POSITIVE` | a journal's term for what adds or turns on — green, bold (v0.43.0) |
 | `NEGATIVE` | a journal's term for what removes, turns off or alarms — red, bold (v0.43.0) |
+| `TOOL` | the name of a package, a tool or a distribution (`pass`, `ufw`, Debian…), or a version measured (OpenSSH_9.6p1…), in a yellow line or the prose of `--explain` and the knowledge bases — blue, bold; the 256-colour DodgerBlue where the terminal has it (v0.50.0) |
 
 **The context line says what a message means** (v0.39.0, decided with the
 user). Its colour is the text output's for the same meaning — green done, red
@@ -141,6 +142,66 @@ command cut by a wrap stays violet on both lines (`carry_marks`). Found while
 doing this: the message closing a new scheduled audit and the guards of
 `--manage-logs`' journal of fixes were drawn in plain white. *Guarded:* the
 closing message, the journal's guards and its empty verdict, both surfaces.
+
+**A package's or a tool's name is blue** (v0.50.0, decided with the user, 11
+December 2026, on the secret notepad's "pass is not installed"): marked with
+`_names.tool`, drawn in `TOOL`'s blue, bold, inside a line of any colour — the
+line keeps its own (a warning stays yellow and bold). Not violet: violet is
+what is typed as it is, and the install command beside the name already
+takes it. Without colours, a tool's name is bold, and underlined too on a
+line already bold. A word marked strong (`_names.strong`: the team's group)
+is bold in its line's colour, underlined too on a bold line, for the same
+reason.
+
+Where the blue goes (the user, the same day: "la coloration bleue doit
+apparaître avec les textes jaunes", then, on the SSH knowledge base,
+"OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 devrait être bleu et sshd -V violet", "dans
+les clés explain aussi", and the blue in their prose too): in a **yellow
+line** — a warning — on a page with no menu, and in the **prose of
+`--explain` and of the knowledge bases** (SSH, Bash, APT, Samba: white, yellow
+and red lines). Not their headings, nor `--explain`'s header — its key,
+title, CIS line and benchmarks ("il y a des fuites dans les en-têtes") —, nor
+an information line (cyan on grey), a green line ("pareil pour les lignes
+vertes") nor `--explain`'s notes at the foot (ⓘ, orange): those keep their commands in violet and nothing in blue (the user,
+the same evening: "ne garder que les commandes en violet"). A version measured is blue too
+(OpenSSH's, in the SSH base). Never in a menu's entries (on a menu a colour
+says an entry's state: the journals' chains); a menu's own yellow lines are
+marked by their screen (the secret notepad's). Never inside a command: a
+command is **violet whole**, its tools included. Never in what a file holds
+(a notepad's text, a copy of a configuration file: kind `raw`; a file's line
+BOB marks with its verdict's colour, a review diff, a comparison with a copy:
+the file's text kept as it is, `_names.as_is`), nor in an audit report, which
+carries no colour at all. The names come from a closed, case-kept list
+(`_names.TOOL_NAMES`, and `DISTRO_NAMES`: a distribution's name is blue too,
+"Debian/Ubuntu" included, and `NET_NAMES`: the protocols and network terms
+the texts name, IPv4, IPv6, LAN, SSH, TCP, PAM… — "IPv4 et IPv6, LAN etc !?",
+the same blue); the words the prose uses otherwise stay out (`pass`, `aide`,
+`su`, `at`, `ping`, `find`…), and so do a manual page's name ("bash(1)"), a
+firewall's chains and targets (INPUT, ACCEPT…) and a heading in capitals. A tool is a command's, so not blue, when an option follows it or
+`sudo`/`doas` runs it, and so is `sudo` running something; a path, a file or
+a unit name are left as they are.
+
+**A command a sentence writes is violet** (the user: "une commande doit être
+entièrement violette"), in every line but a file's text and a line already
+violet whole: a command of the closed list `_names.COMMANDS` (the ones the
+knowledge bases write: `sshd -V`, `sshd -T -f /dev/null`, `bash --login -i`,
+`testparm -s -v`, `apt-config dump`…), a literal between backquotes (its
+backquotes left out of the colour), and, after a colon, a command starting
+with `sudo` or `doas` up to the end of the line or the parenthesis that
+comments it ("check: sudo aa-status"). A command wrapped over two lines is
+violet on both. A command written inline without any of these signs ("then
+ufw reload", "ls -ld <dir>") is not recognised as one. *Guarded:* the pair
+made (blue, the 256-colour one where it exists), `pass` drawn blue on its bold
+warning, with and without colours · yellow lines blue, other lines of an
+ordinary screen not · a menu's entries, a command line, a file's text (raw,
+marked by a verdict, a diff, a comparison) and a report without blue nor
+violet · `--explain`'s prose blue, its lines to reproduce violet whole, its
+header without colour · the
+knowledge panels' prose blue, their headings not, each panel wired · the SSH
+version blue and `sshd -V` violet · the commands found, the literals, `sudo`
+after a colon and the comment after it, a command cut by the wrapping · the
+detection, the distributions, the protocols, the words left out, a manual
+page's name.
 
 **Each key sits in its own cap** (v0.40.0, decided with the user, 20 November
 2026: on the plain orange line the keys were hard to tell apart). In the
@@ -239,7 +300,14 @@ colour of its effect:
 In the list of `--fix --apply`'s journal, each command's status takes the same
 colours (applied green, failed red, the rest yellow) and the command itself is
 violet (`VERBATIM`), as in its detail. A journal line reads "action — details"
-so the action is always where the eye starts. The text carries marks around a name or a term (`bob/_names.py`:
+so the action is always where the eye starts. Every event that carries a detail
+writes it after " — ": the heads are padded to the longest one, and an event
+without the dash laid out columns of its own — "Journals › team" drew its
+declarations off the column of its attempts and notepads (v0.50.0, found by the
+user: "Dans les journaux de --manage-logs, controle l'allignenment des colones").
+A value inside a line (a key's fingerprint in a declaration) keeps no dash.
+*Guarded:* the team and admin journals drawn with every event, and each event
+text, en and fr. The text carries marks around a name or a term (`bob/_names.py`:
 SO for a name, DC1/DC2/DC3 for a tone, DC4 for a command, SI to close); one function draws them,
 `bob/tui/fixlog.put_marked`, which every screen that draws such a line calls —
 the report preview once drew its own lines and showed `^Nalice^O` (found by the
@@ -266,6 +334,39 @@ banner says so; a ✔ before the number, in addition to the colour, shows a
 mark. `d` acts on the marked entries — with none marked, it asks which, read as
 every selection is read (`2`, `1,3`, `2-4`, `all`) — and confirms naming them.
 Enter on a list of choices takes the marked ones, else the one under the cursor.
+
+**What BOB can list is chosen in a list, never typed** (v0.50.0, asked by the
+user, 11 December 2026: "il ne serait pas possible d'afficher la liste des clés
+disponibles et permettre de sélectionner dans cette liste ?", then "il faudrait
+généraliser ce comportement partout pour chaque situation équivalente";
+`bob/tui/pick.py`). The key to allow into an account (the account's `~/.ssh`,
+then its agent's, `ssh-add -L`; several at once, one confirmation naming them),
+the key of a new account, a value of a closed set in the assisted forms (SSH,
+Bash, APT, Samba: yes/no, a choice the manual lists, the current one said), the
+line `i` or `a` opens (the lines that say something: neither blank nor a
+comment) and APT's `signed-by` keyring (the folders sources.list(5)
+recommends). Where something outside the list may still be given, the last row
+says so ("Paste a public key line…", "Another path…"); a closed set has no such
+row, since its form would refuse anything else. A row that cannot be taken (a
+key already allowed) is shown in the information colour and the cursor skips
+it; what was not read (an agent not asked, a folder refused) is said under the
+list. Typing stays for what has no list: a name, a number, a time, a path of
+one's own. *Guarded:* the list's keys, a row skipped, the last row, the
+current value, a long list's scroll, each place wired, the keys offered and
+the agent's states as measured (OpenSSH 9.6), the keyrings' folders.
+
+**Esc on what a list opened comes back to that list** (v0.50.0, asked by the
+user, 11 December 2026: "il faudrait pouvoir revenir en arrière avec echap et
+sélectionner une autre entrée … sans avoir à invoquer l'option i à chaque
+fois", then "il faut généraliser ce comportement partout où c'est
+pertinent"; `pick.browse`). The panel `i` opens (SSH, Bash, Samba, APT) and the
+form `a` opens (APT sources, Samba): Esc is the list of lines again, its cursor
+on the line opened, what the panel or form said shown beneath it; Esc on the
+list goes back to the file. After `a`, the file is read again before the list
+is drawn: the line just written is offered, and a file gone or refused since
+is said, its list not shown. The other lists of the wizards already worked so
+(an action stays on its screen). *Guarded:* the return, the cursor, the status,
+the reading again and its failure.
 
 **Wherever Space marks a row, ✔ is shown, never the colour alone** (v0.49.0,
 asked by the user, 5 December 2026). A marked row of a list: ` ✔` before its
@@ -444,6 +545,46 @@ there, else under the column before. Found while doing this: `--manage-cron`'s
 20-column name field (now doubled to 40, giving way below 80 columns, down to
 20, so the schedule keeps 36), which a longer name overran, and a job padded
 past the screen that fell back to an unpadded line. *Guarded:* the cron list.
+
+**Inside a row too, on every screen and every output** (v0.50.0, asked by the
+user, 10 December 2026, on the assisted edit of `sshd_config`, then "the logic
+must apply everywhere"). A row of fields — `this file: … · applied: … ·
+default: …` — lines each field up with the same field of the other rows: the
+head (number and name) padded to the longest of the list, each label and each
+value to the longest of its column. A value longer than 24 columns does not
+widen its column for the whole list: it is written whole, and what follows it
+starts on the next line, in its column (the rule above). A column no row fills
+is left out, never drawn as a gap. One module lays rows out, `bob/_columns.py`
+(`lay_out` and `laid` for rows of labelled fields, `table` for a list drawn one
+line per row), outside `bob.tui` so the text outputs use it too. A fixed width
+(`:<14`, `ljust(16)`) is a fault: a longer name or a French label overruns it.
+**A value takes the colour of the audit's verdict on it**: green, the check ran,
+read its files and raised nothing about the setting; yellow, a WARN; red, an
+ALERT (`config_files.verdict`, with the tones of `bob/_names.py`). There is no
+colour in these cases:
+- the check did not run, or did not read its files (`UNREAD_KEYS`);
+- it only informs (INFO);
+- the value is "—" (nothing set);
+- the value is a default (nothing measured);
+- it is the file's value but not the value applied;
+- the audit does not judge the value shown. That is the case for Bash (the
+  umask check reads `login.defs` and PAM, not the shell the form starts) and
+  for an SSH client's Host block (the audit reads the global file).
+
+A Samba share's parameter takes only the findings that name that share.
+Found while doing this:
+- the French passphrase label overran the 14 columns of the key sheets;
+- a 42-character key overran the 40 columns of `bob --explain list`;
+- an IPv6 address overran the 20 columns of the log section;
+- the copies list cut the account at 12 characters and drew it without its
+  colour;
+- the shared wrapper broke paths and commands at their hyphens
+  (`20auto-` / `upgrades`);
+- the tests of the Samba screens ran the host's Samba check.
+
+*Guarded:* the layout, the overflow, the empty column, the padding outside the
+colour, the verdict's outcomes, a share's own findings, the SSH row's three
+cells, the wrapper, the key sheet in French, `bob --explain list`.
 
 **The two surfaces agree on meaning.** Orange marks the thing under attention
 (the cursor row, the key banner); violet marks what must be reproduced exactly,

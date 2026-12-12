@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.49.0
+Version:        0.50.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,20 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sat Dec 12 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.50.0-1
+- --manage-config: Bash, APT and Samba, each setting of a base beside
+  what the tool itself applies, with an assisted edit; right after the
+  write the tool reads its files again, and what it no longer reads gives
+  the former text back.
+- --manage-team: an account made from BOB (useradd or busybox adduser),
+  its access a password asked by passwd, an SSH key, or none, through the
+  calling account's own sudo or doas; a secret notepad on pass, under
+  each member's own account and gpg key.
+- Values in columns, a measured value in the colour of the audit's
+  verdict; what BOB can list is chosen in a list; Esc on what a list
+  opened comes back to it.
+- The SSH knowledge base corrected against measurements.
+
 * Sun Dec 06 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.49.0-1
 - --bob-tui, F7: an audit chosen and run from the screens (profile,
   sections, --exhaustive, language), through the calling account's own

@@ -1,0 +1,255 @@
+{
+ "note": "v0.50.0 (B-078). Defaults: apt.conf(5) for apt's; /usr/lib/apt/apt.systemd.daily (apt 3.0.3) for APT::Periodic; /usr/bin/unattended-upgrade (unattended-upgrades 2.12, Debian 13) for Unattended-Upgrade — read on 6 December 2026.",
+ "settings": [
+  {
+   "key": "allow_unauthenticated",
+   "name": "APT::Get::AllowUnauthenticated",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "false",
+   "findings": [
+    "package_authenticity.disabled"
+   ]
+  },
+  {
+   "key": "allow_insecure",
+   "name": "Acquire::AllowInsecureRepositories",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "false",
+   "findings": [
+    "package_authenticity.disabled"
+   ]
+  },
+  {
+   "key": "allow_weak",
+   "name": "Acquire::AllowWeakRepositories",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "false",
+   "findings": [
+    "package_authenticity.disabled"
+   ]
+  },
+  {
+   "key": "allow_downgrade",
+   "name": "Acquire::AllowDowngradeToInsecureRepositories",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "false",
+   "findings": [
+    "package_authenticity.disabled"
+   ]
+  },
+  {
+   "key": "check_valid_until",
+   "name": "Acquire::Check-Valid-Until",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "true"
+  },
+  {
+   "key": "check_date",
+   "name": "Acquire::Check-Date",
+   "group": "authenticity",
+   "type": "bool",
+   "default": "true"
+  },
+  {
+   "key": "sandbox_user",
+   "name": "APT::Sandbox::User",
+   "group": "authenticity",
+   "type": "text",
+   "default": "_apt"
+  },
+  {
+   "key": "periodic_enable",
+   "name": "APT::Periodic::Enable",
+   "group": "updates",
+   "type": "bool",
+   "default": "1",
+   "default_note": "periodic"
+  },
+  {
+   "key": "update_lists",
+   "name": "APT::Periodic::Update-Package-Lists",
+   "group": "updates",
+   "type": "interval",
+   "default": "0",
+   "default_note": "periodic"
+  },
+  {
+   "key": "download",
+   "name": "APT::Periodic::Download-Upgradeable-Packages",
+   "group": "updates",
+   "type": "interval",
+   "default": "0",
+   "default_note": "periodic"
+  },
+  {
+   "key": "unattended",
+   "name": "APT::Periodic::Unattended-Upgrade",
+   "group": "updates",
+   "type": "interval",
+   "default": "0",
+   "default_note": "periodic",
+   "findings": [
+    "updates.unattended_not_configured"
+   ]
+  },
+  {
+   "key": "autoclean",
+   "name": "APT::Periodic::AutocleanInterval",
+   "group": "updates",
+   "type": "interval",
+   "default": "0",
+   "default_note": "periodic"
+  },
+  {
+   "key": "reboot",
+   "name": "Unattended-Upgrade::Automatic-Reboot",
+   "group": "unattended",
+   "type": "bool",
+   "default": "false",
+   "default_note": "unattended"
+  },
+  {
+   "key": "reboot_with_users",
+   "name": "Unattended-Upgrade::Automatic-Reboot-WithUsers",
+   "group": "unattended",
+   "type": "bool",
+   "default": "true",
+   "default_note": "unattended"
+  },
+  {
+   "key": "reboot_time",
+   "name": "Unattended-Upgrade::Automatic-Reboot-Time",
+   "group": "unattended",
+   "type": "text",
+   "default": "now",
+   "default_note": "unattended"
+  },
+  {
+   "key": "remove_unused",
+   "name": "Unattended-Upgrade::Remove-Unused-Dependencies",
+   "group": "unattended",
+   "type": "bool",
+   "default": "false",
+   "default_note": "unattended"
+  },
+  {
+   "key": "remove_kernels",
+   "name": "Unattended-Upgrade::Remove-Unused-Kernel-Packages",
+   "group": "unattended",
+   "type": "bool",
+   "default": "true",
+   "default_note": "unattended"
+  },
+  {
+   "key": "mail",
+   "name": "Unattended-Upgrade::Mail",
+   "group": "unattended",
+   "type": "text",
+   "default": null,
+   "default_note": "unattended"
+  },
+  {
+   "key": "mail_report",
+   "name": "Unattended-Upgrade::MailReport",
+   "group": "unattended",
+   "type": "choice",
+   "default": "on-change",
+   "default_note": "unattended",
+   "values": [
+    "always",
+    "only-on-error",
+    "on-change"
+   ]
+  },
+  {
+   "key": "origins",
+   "name": "Unattended-Upgrade::Origins-Pattern",
+   "group": "unattended",
+   "type": "list",
+   "default": null,
+   "default_note": "unattended",
+   "editable": false
+  },
+  {
+   "key": "install_recommends",
+   "name": "APT::Install-Recommends",
+   "group": "surface",
+   "type": "bool",
+   "default": "true"
+  },
+  {
+   "key": "install_suggests",
+   "name": "APT::Install-Suggests",
+   "group": "surface",
+   "type": "bool",
+   "default": "false"
+  },
+  {
+   "key": "http_proxy",
+   "name": "Acquire::http::Proxy",
+   "group": "surface",
+   "type": "text",
+   "default": null
+  },
+  {
+   "key": "https_proxy",
+   "name": "Acquire::https::Proxy",
+   "group": "surface",
+   "type": "text",
+   "default": null
+  },
+  {
+   "key": "dpkg_pre_invoke",
+   "name": "DPkg::Pre-Invoke",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  },
+  {
+   "key": "dpkg_post_invoke",
+   "name": "DPkg::Post-Invoke",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  },
+  {
+   "key": "dpkg_pre_install",
+   "name": "DPkg::Pre-Install-Pkgs",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  },
+  {
+   "key": "update_pre_invoke",
+   "name": "APT::Update::Pre-Invoke",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  },
+  {
+   "key": "update_post_invoke",
+   "name": "APT::Update::Post-Invoke",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  },
+  {
+   "key": "update_post_success",
+   "name": "APT::Update::Post-Invoke-Success",
+   "group": "hooks",
+   "type": "list",
+   "default": null,
+   "editable": false
+  }
+ ]
+}

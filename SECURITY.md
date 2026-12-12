@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.49.x         | ✅ current          |
+| 0.50.x         | ✅ current          |
+| 0.49.x         | ❌ end of life      |
 | 0.48.x         | ❌ end of life      |
 | 0.47.x         | ❌ end of life      |
 | 0.46.x         | ❌ end of life      |
@@ -174,15 +175,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.49.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.50.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.50.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.51.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.48.x is end-of-life as of the day 0.49.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.48.x
-must `pipx upgrade bodyguard-of-bits` to v0.49.x.
+**v0.49.x is end-of-life as of the day 0.50.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.49.x
+must `pipx upgrade bodyguard-of-bits` to v0.50.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -385,7 +386,27 @@ BOB makes three assumptions about its operating environment:
      calling account's own sudo or doas, each shown and confirmed first:
      BOB grants no right of its own and starts no shell — a command it
      cannot run as bash would (an operator other than `&&`, an expansion,
-     a first word bash reads itself…) is not run, its reason said. Still run as root: `--install-completion`,
+     a first word bash reads itself…) is not run, its reason said.
+     **Since 0.50.0** the assisted edits of Bash, APT and Samba (B-077,
+     B-078, B-079) take that same path; root may now also make a file of
+     BOB's own when it does not exist (`/etc/profile.d/bob.sh`,
+     `/etc/apt/apt.conf.d/99bob`, `/etc/apt/preferences.d/00bob`: root's,
+     0644, never over an object that appeared at the path), and gives the
+     former text back when the screen reports that a new shell no longer
+     starts, or that apt or testparm no longer reads the files — only into a
+     file it wrote itself in this session, never over a later change, and
+     the file it made removed. An account made from `--manage-team` (B-064)
+     is made by the commands shown, through the caller's own sudo or doas;
+     root only reads whether the account exists and writes it to the team
+     journal — no password ever crosses: `passwd` asks it on the terminal.
+     The secret notepad (B-047): root makes `/var/lib/bob/secret` and sets
+     its ACLs for the holders it reads in the declaration itself (a master's
+     action), and journals what the screen reports pass ran — the action, an
+     entry's name checked against a closed pattern, a code; pass and gpg run
+     as the caller, never as root, on the terminal: BOB captures none of
+     their output and writes no clear text, and reads no passphrase. Limits written on the screen: root, who can read any
+     member's memory, is not kept out; a member taken out keeps what they read; entry names are in
+     clear. Still run as root: `--install-completion`,
      `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
      reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused
@@ -758,9 +779,20 @@ code, are false positives; they are kept, with a comment at the line:
     (reported on 0.46.0): the text of a configuration file crosses between
     root and the screen as base64 because JSON carries no raw bytes; once
     decoded it is checked by its own tool (`sshd -t`, `testparm`…) and written
-    as a file, never executed.
+    as a file, never executed. The same on 0.49.0 for
+    `bob/config_rollback.py`: the former text of an sshd file is kept in
+    root's rollback state (a 0600 JSON file) as base64 and given back as a
+    file; its subprocesses are `systemctl`, `systemd-run` and the timer's
+    launcher (BOB's own `fire`, run with `python -I`), their arguments fixed or
+    a hexadecimal token — nothing decoded is run. And for `bob/ssh_keys.py`: base64 is the very form of an SSH
+    key (`ssh-ed25519 AAAA…`), decoded to check the key's type, compute its
+    SHA256 fingerprint and read, in an OpenSSH private key, its cipher and its
+    public key (both in clear); its subprocesses are `ssh-add -l` and, since
+    0.50.0, `ssh-add -L` (the agent's public keys, offered to allow).
   - **"Credential file access"** (`.ssh/`): BOB reads `~/.ssh` on purpose —
-    the SSH checks and, since 0.47.0, the key panel of `--manage-config`. It
+    the SSH checks and, since 0.47.0, the key panel of `--manage-config`. In
+    the locales and `bob/data/ssh_directives.json`, `.ssh/` is text: messages
+    and the defaults of directives (`IdentityFile ~/.ssh/id_ed25519…`). It
     reads key files as the calling account, sends none of them anywhere, and never
     reads a passphrase (`ssh-keygen` asks it itself).
 

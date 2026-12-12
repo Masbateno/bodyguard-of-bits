@@ -152,6 +152,12 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     from bob import team
     monkeypatch.setattr(team, "CONF", _host_dir(_host_dirs_root, "team") / "team.conf")
     monkeypatch.setattr(team, "MAIL_CONF", _host_dir(_host_dirs_root, "team") / "team-mail.conf")
+    # v0.50.0 (B-047) — nor the notepads and the secret notepad of
+    # /var/lib/bob: found on the workstation, where both existed (11 December
+    # 2026) and a test read the real store. A test wanting one makes its own.
+    from bob import notepads, secret
+    monkeypatch.setattr(notepads, "DIR", _host_dirs_root / "no-notepads")      # never made: absent
+    monkeypatch.setattr(secret, "DIR", _host_dirs_root / "no-secret")          # never made: absent
     # v0.45.0 (B-048) — nor the settings and copies of bob --manage-config.
     from bob import config_files
     monkeypatch.setattr(config_files, "SETTINGS", _host_dir(_host_dirs_root, "team") / "config-files.conf")
@@ -173,6 +179,7 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     monkeypatch.setattr(ssh_keys, "_home",
                         lambda: made[0] if made else made.append(_host_dir(_host_dirs_root, "ssh-home")) or made[0])
     monkeypatch.setattr(ssh_keys, "agent_fingerprints", lambda: ("no_socket", set()))
+    monkeypatch.setattr(ssh_keys, "agent_public_keys", lambda: ("no_socket", []))   # v0.50.0 — ssh-add -L
     monkeypatch.setattr(ssh_keys, "HOST_DIR", _host_dirs_root / "no-etc-ssh")       # never made: absent
     # v0.46.0 — nor whether the machine has sudo or doas: r relaunching a
     # wizard with root is offered only where a test asks for it.

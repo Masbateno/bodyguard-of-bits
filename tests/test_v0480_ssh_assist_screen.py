@@ -25,6 +25,9 @@ def caller(monkeypatch):
     monkeypatch.setattr(ssh_keys, "allowed_counts", lambda: dict(counts))
     # sshd -t, ssh -G and systemctl: faked (sshd -t accepts every text).
     monkeypatch.setattr(C, "_run", lambda argv, *, err_only=False: (0, ""))
+    # v0.50.0 — the form colours the applied values from the audit's
+    # findings: never the host's (tests/test_v0500_columns.py fakes them).
+    monkeypatch.setattr(C, "findings", lambda tool, t: [])
     return counts
 
 
@@ -110,7 +113,7 @@ def test_the_last_field_shows_whole_with_the_lines_that_close_the_form():
 
 def test_a_value_changed_is_reviewed_then_written_before_the_first_match(tools):
     C._SSHD_CONFIG.write_text("Port 22\nInclude sshd_config.d/*.conf\nMatch User x\n  X11Forwarding yes\n")
-    scr = run(*form(ENTER, *"no", ENTER, "w", "y"), *leave())
+    scr = run(*form(ENTER, "G", ENTER, "w", "y"), *leave())
     assert C._SSHD_CONFIG.read_text() == ("Port 22\nInclude sshd_config.d/*.conf\nPermitRootLogin no\n\n"
                                          "Match User x\n  X11Forwarding yes\n")
     review = next(f for f in flat(scr) if "What BOB will write in" in f)
@@ -123,7 +126,7 @@ def test_a_value_changed_is_reviewed_then_written_before_the_first_match(tools):
 def test_a_value_beaten_by_a_drop_in_read_first_is_said():
     # X11Forwarding: 50-x.conf (read at the Include, before the main file's
     # own lines) says no; setting yes in the main file has no effect.
-    keys_ = form(*[DOWN] * 9, ENTER, *"yes", ENTER, "w", ESC, ESC, "y")
+    keys_ = form(*[DOWN] * 9, ENTER, "g", ENTER, "w", ESC, ESC, "y")
     scr = run(*keys_, *leave())
     review = next(f for f in flat(scr) if "What BOB will write in" in f)
     drop = C._SSH_DIR / "sshd_config.d" / "50-x.conf"
@@ -131,16 +134,22 @@ def test_a_value_beaten_by_a_drop_in_read_first_is_said():
     assert C._SSHD_CONFIG.read_text() == "Port 22\nInclude sshd_config.d/*.conf\n"     # left: nothing written
 
 
-def test_a_value_refused_as_typed_writes_nothing():
-    scr = run(*form(ENTER, *"maybe", ENTER, ESC), *leave())
-    assert any("PermitRootLogin: “maybe” is not one of its values." in f for f in flat(scr))
+def test_a_closed_value_is_chosen_in_its_list_never_typed():
+    # v0.50.0 (asked by the user, 11 December 2026) — the values the manual
+    # lists, the current one said; Esc chooses nothing, the form stays.
+    C._SSHD_CONFIG.write_text("PermitRootLogin prohibit-password\n")
+    scr = run(*form(ENTER, ESC, ESC), *leave())
+    pick = next(f for f in flat(scr) if "PermitRootLogin: the values it takes" in f)
+    for value in ("1 yes", "2 prohibit-password (current)", "3 forced-commands-only", "4 no"):
+        assert value in pick
+    assert C._SSHD_CONFIG.read_text() == "PermitRootLogin prohibit-password\n"
 
 
 def test_keys_only_without_a_key_of_one_s_own_cannot_be_written(caller):
     caller["ann"] = 0
     C._SSHD_CONFIG.write_text("PasswordAuthentication yes\n")
     # PasswordAuthentication: the 6th field; y is not offered on the review.
-    scr = run(*form(*[DOWN] * 5, ENTER, *("\b" * 3), *"no", ENTER, "w", ESC, ESC, "y"), *leave())
+    scr = run(*form(*[DOWN] * 5, ENTER, "G", ENTER, "w", ESC, ESC, "y"), *leave())
     review = next(f for f in flat(scr) if "What BOB will write in" in f)
     assert "Keys only, and ann has no key in its authorized_keys" in review
     assert "Not written: a change above would cut your access" in review
@@ -151,13 +160,13 @@ def test_keys_only_without_a_key_of_one_s_own_cannot_be_written(caller):
 def test_other_accounts_without_a_key_ask_their_own_confirmation(caller):
     caller["bob"] = 0
     C._SSHD_CONFIG.write_text("PasswordAuthentication yes\n")
-    scr = run(*form(*[DOWN] * 5, ENTER, *("\b" * 3), *"no", ENTER, "w", "y", "n"), *leave())
+    scr = run(*form(*[DOWN] * 5, ENTER, "G", ENTER, "w", "y", "n"), *leave())
     assert any("bob will no longer log in by SSH: write it anyway?" in f for f in flat(scr))
     assert C._SSHD_CONFIG.read_text() == "PasswordAuthentication yes\n"     # n: not written
 
 
 def test_the_reload_arms_the_rollback_first_and_y_keeps_the_change(armed):
-    scr = run(*form(ENTER, *"no", ENTER, "w", "y", "y", "y"), *leave())
+    scr = run(*form(ENTER, "G", ENTER, "w", "y", "y", "y"), *leave())
     assert armed == [("armed", 120), ("systemctl", "reload", "ssh.service")]
     keep = next(f for f in flat(scr) if "Open a NEW SSH connection" in f)
     assert "y confirm" in keep and "n former text now" in keep
@@ -169,7 +178,7 @@ def test_the_reload_arms_the_rollback_first_and_y_keeps_the_change(armed):
 def test_the_keep_screen_is_titled_by_the_rollback_not_the_form(armed):
     # e and a restored copy come to this screen too (measured on Ubuntu
     # 26.04, 5 December 2026: "Assisted edit" after e).
-    scr = run(*form(ENTER, *"no", ENTER, "w", "y", "y", "y"), *leave())
+    scr = run(*form(ENTER, "G", ENTER, "w", "y", "y", "y"), *leave())
     keep = next(f for f in flat(scr) if "Open a NEW SSH connection" in f)
     assert f"{C._SSHD_CONFIG} › Timed rollback" in keep
     assert f"{C._SSHD_CONFIG} › Assisted edit" not in keep
@@ -191,14 +200,14 @@ def test_root_s_answer_lost_is_said_never_a_crash(monkeypatch):
 
 def test_n_gives_the_former_text_back_at_once(armed):
     before = C._SSHD_CONFIG.read_text()
-    scr = run(*form(ENTER, *"no", ENTER, "w", "y", "y", "n"), *leave())
+    scr = run(*form(ENTER, "G", ENTER, "w", "y", "y", "n"), *leave())
     assert C._SSHD_CONFIG.read_text() == before
     assert any("The former text of" in f and "is back, sshd reloaded." in f for f in flat(scr))
     assert ops() == ["edit", "rollback_armed", "reload", "rollback"]
 
 
 def test_esc_on_the_keep_screen_leaves_the_rollback_to_its_time(armed):
-    scr = run(*form(ENTER, *"no", ENTER, "w", "y", "y", ESC), *leave())
+    scr = run(*form(ENTER, "G", ENTER, "w", "y", "y", ESC), *leave())
     assert len(list(R.STATE_DIR.glob("*.json"))) == 1
     assert any("Left without an answer: the former text comes back at" in f for f in flat(scr))
 
@@ -213,7 +222,7 @@ def test_a_file_changed_since_the_form_read_it_is_never_overwritten():
 
 
 def test_leaving_a_form_with_changes_asks_first():
-    scr = run(*form(ENTER, *"no", ENTER, ESC, "n", ESC, "y"), *leave())
+    scr = run(*form(ENTER, "G", ENTER, ESC, "n", ESC, "y"), *leave())
     assert any("Leave the form? Its 1 change(s) are not written." in f for f in flat(scr))
     assert "PermitRootLogin" not in C._SSHD_CONFIG.read_text()
 

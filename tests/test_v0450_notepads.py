@@ -497,16 +497,16 @@ def test_the_list_announces_read_edit_permissions_and_back(screen):
 def test_enter_reads_the_notepad(screen, pads, monkeypatch):
     (pads / "equipe.md").write_text("prod: green\n")
     monkeypatch.setattr("bob._sandbox._invoker_identity", lambda: None)
-    scr = _Screen([10, 27, 27])
+    scr = _Screen([_Curses.KEY_DOWN, 10, 27, 27])   # v0.50.0: the secret notepad's row first
     screen.run(scr, _Curses, i18n.t, False)
-    assert "prod: green" in scr.frames[1]
+    assert "prod: green" in scr.frames[2]
 
 
 def test_without_root_edit_and_permissions_say_the_command(screen, monkeypatch):
     monkeypatch.setattr(screen.os, "geteuid", lambda: 1000)
-    scr = _Screen([ord("e"), ord("p"), 27])
+    scr = _Screen([_Curses.KEY_DOWN, ord("e"), ord("p"), 27])
     screen.run(scr, _Curses, i18n.t, False)
-    assert all("sudo bob --manage-team" in f for f in scr.frames[1:3])
+    assert all("sudo bob --manage-team" in f for f in scr.frames[2:4])
 
 
 def test_in_the_child_of_a_split_the_screen_edits_without_root(screen, monkeypatch):
@@ -518,7 +518,7 @@ def test_in_the_child_of_a_split_the_screen_edits_without_root(screen, monkeypat
     edited = []
     monkeypatch.setattr(N, "edit", lambda name, t, record, run_editor=None: edited.append(name) or "edited")
     monkeypatch.setattr(screen, "_suspended", lambda stdscr, curses, job: job())   # the editor is the fake above
-    scr = _Screen([ord("e"), 27])
+    scr = _Screen([_Curses.KEY_DOWN, ord("e"), 27])
     screen.run(scr, _Curses, i18n.t, False)
     assert edited and not any("sudo bob --manage-team" in f for f in scr.frames[1:])
 
@@ -531,22 +531,22 @@ def test_permissions_space_walks_the_rights_and_enter_applies_them(screen, monke
     # down to alice's notepad (equipe, alice), p; Space twice on bob2 (read → read and write), Enter.
     # Its other members: bob2, master — the cursor starts on bob2. ("owner" is
     # a seam here, not repairable: p opens the permissions, not the repair.)
-    scr = _Screen([_Curses.KEY_DOWN, ord("p"), ord(" "), ord(" "), 10, 27, 27])
+    scr = _Screen([_Curses.KEY_DOWN, _Curses.KEY_DOWN, ord("p"), ord(" "), ord(" "), 10, 27, 27])
     screen.run(scr, _Curses, i18n.t, False)
     assert applied == [("alice", "bob2", N.R | N.W)]
-    assert "Who may read or write alice's notepad" in scr.frames[2]
+    assert "Who may read or write alice's notepad" in scr.frames[3]
 
 
 def test_the_teams_notepad_has_no_permissions_of_its_own(screen):
-    scr = _Screen([ord("p"), 27])
+    scr = _Screen([_Curses.KEY_DOWN, ord("p"), 27])
     screen.run(scr, _Curses, i18n.t, False)
-    assert "opens to the team's members" in scr.frames[1]
+    assert "opens to the team's members" in scr.frames[2]
 
 
 def test_p_offers_the_repair_of_what_a_repair_sets_right(screen, pads, monkeypatch):
     repaired = []
     monkeypatch.setattr(N, "repair", lambda name, decl, t, rec: repaired.append(name) or "repaired")
     os.chmod(pads / "alice.md", 0o644)          # open to every account: repairable
-    scr = _Screen([_Curses.KEY_DOWN, ord("p"), ord("y"), 27])
+    scr = _Screen([_Curses.KEY_DOWN, _Curses.KEY_DOWN, ord("p"), ord("y"), 27])
     screen.run(scr, _Curses, i18n.t, False)
-    assert repaired == ["alice"] and "readable by every account" in scr.frames[2]
+    assert repaired == ["alice"] and "readable by every account" in scr.frames[3]

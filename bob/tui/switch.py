@@ -150,17 +150,21 @@ def _paused(command: "list[str]", text: "str | None" = None) -> None:
         pass
 
 
-def _as_root(stdscr, command: "list[str]", runner=None, paused: "str | None" = None) -> "tuple[int, str]":
+def _as_root(stdscr, command: "list[str]", runner=None, paused: "str | None" = None,
+             stdin: "bytes | None" = None) -> "tuple[int, str]":
     """Run *command* on the terminal, BOB's screen suspended: its exit code
     and the last line it wrote on stderr. sudo (or doas) asks for the password
     on the terminal itself — BOB reads and passes nothing. Ctrl+C reaches the
     command, not this session: ignored here while it runs, back to its default
     in the child (an ignored signal would be inherited through exec). *runner*
-    is a seam for the tests."""
+    is a seam for the tests. v0.50.0 (B-064) — *stdin*: what the command reads
+    (busybox's ``chpasswd -e`` reads ``NAME:*``, never a password); sudo and
+    doas still ask on the terminal, which they open themselves."""
     import curses
     import signal
     import subprocess
     from bob.output import sanitize
+    fed = {"input": stdin} if stdin is not None else {}
     runner = runner or subprocess.run
     curses.def_prog_mode()
     curses.endwin()
@@ -168,7 +172,7 @@ def _as_root(stdscr, command: "list[str]", runner=None, paused: "str | None" = N
     _paused(command, paused)
     try:
         done = runner(command, stderr=subprocess.PIPE, check=False,
-                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL), **fed)
         code, err = done.returncode, done.stderr or b""
     except OSError as exc:
         code, err = 127, str(exc).encode()

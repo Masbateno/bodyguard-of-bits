@@ -172,7 +172,9 @@ def test_every_startup_file_yours_then_the_system_s(monkeypatch, tmp_path):
     found = C.files("bashrc")
     assert [(f.path.name, f.own, f.kind) for f in found] == [
         (".profile", True, "profile"), (".bashrc", True, "bash"), ("bash.bashrc", False, "bash"),
-        ("profile", False, "profile"), ("a.sh", False, "profile"), ("bash.bash_logout", False, "bash")]
+        ("profile", False, "profile"), ("a.sh", False, "profile"),
+        # v0.50.0 (B-077) — BOB's own file for every account, listed even absent.
+        ("bob.sh", False, "profile"), ("bash.bash_logout", False, "bash")]
 
 
 def test_a_path_chosen_and_a_file_added_are_listed(root):
@@ -231,6 +233,18 @@ def test_testparm_exiting_0_on_an_unknown_parameter_is_a_refusal(root, ran):
     assert said == ['Unknown parameter encountered: "bogus parameter"', 'Ignoring unknown parameter "bogus parameter"']
     ran.answer(0, "Load smb config files from /x\nLoaded services file OK.\n")
     assert C.validate(f, b"[global]\n")[0]
+
+
+def test_testparm_exiting_0_on_a_global_parameter_in_a_share_is_a_refusal(root, ran):
+    """v0.50.0 (B-079) — measured with testparm 4.19.5 and 4.22.11: a global
+    parameter in a share is ignored there, exit 0."""
+    (root / "samba").mkdir()
+    (root / "samba" / "smb.conf").write_text("[global]\n")
+    f = C.files("samba")[0]
+    ran.answer(0, "Load smb config files from /x\nGlobal parameter server signing found in service section!\n"
+                  "Loaded services file OK.\n")
+    ok, said = C.validate(f, b"[global]\n[pub]\n   path = /srv\n   server signing = required\n")
+    assert not ok and said == ["Global parameter server signing found in service section!"]
 
 
 def test_apt_reads_the_edited_list_among_the_others(root, ran, monkeypatch):
@@ -424,7 +438,7 @@ def test_the_journal_says_each_change_without_the_text():
                data={"op": "edit", "path": "/etc/ssh/sshd_config", "before": "a" * 64, "after": "b" * 64,
                      "copy": "20261129-edit-etc__ssh__sshd_config", "tool": "ssh"})
     text = _names.plain(J.event_text(ev, t))
-    assert text.startswith("file edited: /etc/ssh/sshd_config (aaaaaaaaaaaa → bbbbbbbbbbbb")
+    assert text.startswith("file edited — /etc/ssh/sshd_config (aaaaaaaaaaaa → bbbbbbbbbbbb")
 
 
 def test_a_finding_naming_a_directive_marks_its_line():
@@ -467,18 +481,21 @@ def test_apt_preferences_and_configuration_are_checked_by_apt(root, ran, monkeyp
     (apt / "preferences.d" / "nosnap.pref").write_text("Package: snapd\nPin: release a=*\nPin-Priority: -10\n")
     (apt / "preferences.d" / "ignored.txt").write_text("x\n")
     (apt / "apt.conf.d" / "01autoremove").write_text('APT::NeverAutoRemove { "^linux"; };\n')
+    (apt / "apt.conf.d" / "notes.txt").write_text("apt skips it (measured, apt 2.8.4)\n")
     for name, value in (("_APT_LIST", "sources.list"), ("_APT_PARTS", "sources.list.d"), ("_APT_PREFS", "preferences"),
                         ("_APT_PREFS_D", "preferences.d"), ("_APT_CONF", "apt.conf"), ("_APT_CONF_D", "apt.conf.d")):
         monkeypatch.setattr(C, name, apt / value)
     monkeypatch.setattr(C.shutil, "which", lambda name: "/usr/bin/" + name)
     found = C.files("sources")
-    assert [(f.path.name, f.kind) for f in found if f.kind != "apt_sources"] == [
-        ("nosnap.pref", "apt_prefs"), ("01autoremove", "apt_conf")]
-    pref = next(f for f in found if f.kind == "apt_prefs")
+    # v0.50.0 (B-078) — BOB's own files listed too, absent, in apt's order.
+    assert [(f.path.name, f.kind, f.role) for f in found if f.kind != "apt_sources"] == [
+        ("00bob", "apt_prefs", "bob"), ("nosnap.pref", "apt_prefs", "prefs"), ("01autoremove", "apt_conf", "conf"),
+        ("99bob", "apt_conf", "bob")]
+    pref = next(f for f in found if f.kind == "apt_prefs" and f.role != "bob")
     C.validate(pref, b"Package x\n")
     argv, _texts = ran[-1]
     assert argv[0] == "apt-cache" and argv[-1] == "policy"
-    conf = next(f for f in found if f.kind == "apt_conf")
+    conf = next(f for f in found if f.kind == "apt_conf" and f.role != "bob")
     C.validate(conf, b'APT::Periodic::Update-Package-Lists "1"\n')
     argv, extra = ran[-1]
     assert argv == ["apt-config", "dump"] and extra["APT_CONFIG"].endswith("main.conf")

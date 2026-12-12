@@ -248,7 +248,12 @@ class TestTheScreens:
             fl._entry(scr, _Curses, _t, False, entry.id, "t")
         except _OutOfKeys:
             pass
-        assert "To add a note: sudo bob --manage-logs" in "\n".join(scr.frames[0].values())
+        # v0.50.0 — the command is drawn violet, a piece of its own: each row
+        # put back together from its pieces, by column.
+        rows: "dict[int, str]" = {}
+        for (row, col), text in sorted(scr.frames[0].items()):
+            rows[row] = rows.get(row, "").ljust(col) + text
+        assert "To add a note: sudo bob --manage-logs" in "\n".join(rows.values())
         monkeypatch.setattr(fl, "_is_root", lambda: True)
         _silent(lambda s: fl._entry(s, _Curses, _t, False, entry.id, "t"), fl._FIXENTRY_KEYS)
 

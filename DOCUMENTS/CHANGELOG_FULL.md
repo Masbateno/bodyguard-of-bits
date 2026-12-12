@@ -6,6 +6,379 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.50.0] — 2026-12-12
+
+**Minor — Bash, APT, Samba in `--manage-config`; accounts made from BOB; a secret notepad on pass; audit-coloured values.**
+
+What changes for which host:
+
+- **You open `bob --manage-config`**: the Bash, APT and Samba entries open a
+  menu, as SSH's has since 0.48.0 — their files, as before, then their
+  settings beside what the tool applies, and an assisted edit (sections 1
+  to 3).
+- **You use `--manage-team`**: `+` makes an account (section 4); a 🔐 row at
+  the top of the notepads opens the secret notepad (section 5); `x` on the
+  group's commands takes one, several or all.
+- **You run `--team`**: a new action, `--team key FINGERPRINT|none`, and a new
+  attribute, `secret` (section 5).
+- **Every screen and the text report**: values in columns, coloured by the
+  audit's verdict (section 6); lists instead of typing; Esc back to the list;
+  blue and violet (section 7).
+- **The SSH knowledge base** (0.48.0): 11 entries corrected after an external
+  review, each correction measured or read in OpenSSH's manual (section 8).
+- **Anything else**: nothing changes. No score, finding key, JSON-schema,
+  CSV-column or exit-code change.
+
+### 1. Bash (B-077)
+
+Asked by the user (6 December 2026: "the counterpart of what was done for
+SSH, but for bash, first"). `--manage-config` › Bash: 1 its files, 2 its
+settings.
+
+- **The settings**: 21 (the history's size, file and filters, `umask`, the
+  core-dump limit, `TMOUT`, `PATH`, `PROMPT_COMMAND`, `noclobber`, `shopt`
+  options, `EDITOR`, `PAGER`…), each with what bash's manual says and what bash
+  applies for your account, measured when the list opens: a login shell and a
+  terminal shell are started as your account with an emptied environment, and
+  bash's own trace (`-x`, with a `PS4` that names file and line) tells which
+  line of which file set a value when it shows a command BOB reads as setting
+  it (an assignment, `export` or `declare`, `unset`, `shopt`, `set -o`,
+  `umask`, `ulimit`). When no such line ran, the panel says so, and where the
+  value comes from otherwise (`umask`: the session, PAM's `pam_umask` or
+  `login.defs`), unless a command BOB does not read set it. A
+  line that did not run (a condition, a function) is said; a value that
+  differs from the last line setting it is said too, the measure counting.
+  Run as root, bash ignores the `PS4` the trace needs: the values are
+  measured, which line set them is not known, and the screen says so.
+- **The assisted edit** writes two files only: your `~/.bashrc`, or, for
+  every account, BOB's own `/etc/profile.d/bob.sh` (made by root, 0644, when
+  first written; never a distribution's file, which an update may replace).
+  A value is changed on the last line setting it when that line stands alone,
+  outside any block, and nothing after it sets it again; otherwise a line is
+  added at the end, under BOB's mark. `PATH` and `PROMPT_COMMAND` are shown,
+  never written. `bob.sh` is read by `sh` as well: a `shopt` line goes there
+  inside a test of `$BASH_VERSION`.
+- **The safety net**: right after the write, a new login shell and a new
+  terminal shell are started. If one no longer starts — an error, or no
+  answer within ten seconds — the former text comes back at once (a
+  `bob.sh` made by this write is removed). New words on bash's error output
+  are shown and the change is asked again. Then the values are measured
+  again, and one that is still not the value asked is said with the line
+  that sets it after, or "BOB's file is not read there" (a terminal shell on
+  Debian, Ubuntu or Mint reads `/etc/profile.d` only at a login).
+
+### 2. APT (B-078)
+
+`--manage-config` › APT: 1 its files, 2 its settings, 3 its sources, 4 its
+pins.
+
+- **The settings**: 30 of `apt.conf` (the authentication switches,
+  `Check-Valid-Until`, `APT::Periodic::*`, unattended upgrades and their
+  reboot, recommends and suggests, proxies, `APT::Sandbox::User`; the
+  commands apt runs around dpkg and `apt update` shown, never written),
+  each beside the value `apt-config dump` gives and the lines that set it, in apt's order (`APT_CONFIG`, then the
+  files of `apt.conf.d` in name order, then `apt.conf`; the last read wins).
+- **The sources**: every entry, one-line and deb822, switched-off ones too,
+  said read or not by apt (`apt-get indextargets`), with the priorities
+  `apt-cache policy` gives it. `a` on an entry switches it on or off, takes
+  out an option that switches its signature check off (`trusted=yes`,
+  `allow-insecure`…), or names its keyring (`signed-by`); the entry is
+  changed where it is, every other line kept. BOB never adds `trusted=yes`.
+- **The pins**: every pin in apt's order, with apt's priority scale and the
+  priority `apt-cache policy` gives. Measured (apt 2.8.4, and 3.0.4 in a
+  Debian 13 container), and read in apt's source (`apt-pkg/policy.cc`): a
+  pin that names packages wins over every `Package: *` pin, wherever either
+  is read, and among those the first that matches a version wins; among
+  `Package: *` pins, the first that matches an index gives that index its
+  priority, and a version takes the highest priority of the indexes that
+  carry it — the "maximum" of apt_preferences(5). The screens say it in
+  those words. `n` adds a pin to BOB's own
+  `/etc/apt/preferences.d/00bob`, read first in its folder; before the write,
+  a pin read before it that holds the same packages is said, and, for a
+  `Package: *` pin, every pin that names packages.
+- **The assisted edit** of a setting writes BOB's own
+  `/etc/apt/apt.conf.d/99bob` (root's, 0644); a value set again by a file
+  read after it is said before the write. The text is checked by apt on a
+  copy first; right after the write apt reads its configuration, its sources
+  and its preferences again (`apt-config dump`, `apt-get indextargets`,
+  `apt-cache policy`): what read before and no longer reads gives the former
+  text back at once.
+
+### 3. Samba (B-079)
+
+`--manage-config` › Samba: 1 its files, 2 the `[global]` parameters, 3 the
+shares.
+
+- **The parameters**: 28 (protocols, signing, encryption, NTLM and
+  anonymous access, guests, interfaces, a share's path, its hosts and users
+  allowed, its write rights and masks…), each beside the
+  value `testparm -s -v` gives — run as your account, so a file that account
+  cannot read makes testparm refuse, said, nothing measured (testparm 4.19.5:
+  code 1) — and the line that sets it. A share shows the value it has from `[global]`, and the
+  parameter set in `[global]` before the share is declared (measured: a
+  share parameter in `[global]` reaches only the shares declared after it).
+  A global parameter written in a share is said ignored (testparm ignores it
+  and still exits 0); an include that names a file per client (`%m`,
+  `%U`…) is said not followed.
+- **The assisted edit** writes `smb.conf` in place (Samba reads no folder
+  of fragments on its own: an `include` names each file): a value is changed on the line that gives it when that line is
+  in `smb.conf`, a line of its own, and nothing read after sets it again;
+  otherwise it is added at the end of the section. A share is made at the
+  end of the file, or removed with every block of it in `smb.conf` (one with
+  lines in an included file is not removed here). Before the write, testparm
+  on a copy shows what Samba will apply differently; after it, testparm
+  loads the files again (the former text back at once if it no longer
+  does), then the reload of smbd is proposed and run only when confirmed.
+  Never written: a global parameter in a share, a value ending with a
+  backslash, a line break.
+
+The three panels follow SSH's conventions: the manual's text apart from what
+is measured, BOB's findings on the setting beside it, `i` on a file's view
+opens the panel of a line, `a` its form.
+
+### 4. Making an account (B-064)
+
+Designed with the user (6, 10 and 11 December 2026). In `--manage-team`: `+`
+on the team's list; a last row "➕ An account that does not exist yet…" in
+the list `n` offers; a name typed without an account is offered to be made.
+
+- **The name** follows Debian's rule (`^[a-z_][a-z0-9_-]{0,31}$`; useradd
+  itself accepts `Bob`, `1abc`, `a.b` — measured); an existing account or
+  group is refused, the rule said.
+- **The commands**: `useradd -m -s /bin/bash NAME` (`/bin/sh` where there
+  is no bash — busybox's `adduser` accepts a shell that does not exist,
+  measured), or busybox's `adduser -D` where there is no useradd (Alpine). A
+  home others may read (busybox makes it 2755, measured) gets `chmod 700`,
+  shown with the rest.
+- **The access**, chosen: a password — `passwd NAME` runs on the terminal
+  and asks for it; BOB never sees, passes or writes a password, and a
+  `passwd` left unanswered is said (the account stays locked); an SSH key
+  — one of yours, chosen in a list (section 7), or a line pasted —
+  written to the account's `~/.ssh/authorized_keys` (folder 700, file 600), the password field set to
+  `*`; or none for now.
+- **Why `*`**: useradd and busybox's adduser both leave `!`, which sshd
+  without PAM (Alpine) reads as a locked account — a key was refused there
+  ("account is locked"); with `*` the key opened a session on Debian 13,
+  Fedora 44 and Alpine 3.24. Busybox's `passwd -u` on `!` leaves an empty
+  password: BOB never runs it.
+- Every command is shown whole, then run on the terminal through your own
+  sudo or doas, each step's code said; the account is read again afterwards
+  (its shell, its home's mode, its password field — a code 0 proves
+  nothing). Adding it to the team is then proposed, its roles chosen. Root
+  writes "account made" to the team journal, with the access chosen and
+  what it read itself.
+
+### 5. The secret notepad (B-047)
+
+Asked by the user (23 November 2026), decided on 11 December 2026 after a
+measure. BOB encrypts nothing itself and captures none of pass's output:
+`pass` (the standard password store) and gpg run on your own terminal,
+under your own account and key.
+
+- **The store**: one per team, `/var/lib/bob/secret` (root's, 0770), opened
+  by POSIX ACLs to the accounts holding the new attribute `secret` (a master
+  holds every attribute), set by root after a confirmation, as the
+  notepads' rights.
+- **The keys**: each account declares its own (`--team key FINGERPRINT`, or
+  `m` on the screen, which lists your gpg secret keys), its public part added
+  to a keyring inside the store. Entries are encrypted for every holder that
+  declared a key, each pinned by its full fingerprint; a holder without a
+  key cannot decrypt them, said — the store's ACL still lets them see the
+  entries' names and their encrypted files.
+- **The recipients file** (`.gpg-id`) is signed by a master: BOB gives pass
+  `PASSWORD_STORE_SIGNING_KEY` on every call. Measured: a member can replace
+  that file (the folder is theirs to write) and every later edit would be
+  encrypted for them alone; signed, a replaced, re-signed or planted
+  `.gpg-id` is refused by pass. Only a master re-encrypts (`c`).
+- **The screen**: a row "🔐 The secret notepad (pass)" at the top of the
+  notepads. Enter shows an entry, `e` edits it, `n` makes one, `d` removes
+  one, `c` re-encrypts, `m` declares your key; pass runs on the terminal,
+  never captured; after an entry is shown the screen is cleared and the
+  terminal asked to clear its scrollback (a terminal that ignores it, a
+  multiplexer or a session recorder may keep it — not measured). Each entry says, read without decrypting it (gpg's
+  packets), whether it is encrypted for every declared key, misses one, or
+  also names a key nobody declared. The team journal gets the action, the
+  entry's name and pass's code — never a secret.
+- **The editor**, set from a measure (11 December 2026): vim kept the text
+  edited in `~/.viminfo`, nano (with Mint's `/etc/nanorc`) what was searched
+  in its search history; `vim -i NONE -n` and `nano -I` left nothing outside
+  `/dev/shm`. BOB runs only those two; another editor is refused, the reason
+  said. Without a writable `/dev/shm`, pass would put the clear text in
+  `/tmp`, on disk, without asking: BOB refuses to edit then.
+- pass runs only through `sudo bob --manage-team` (root writes the journal)
+  and never as root.
+
+Limits, said on the screen: root, who can read any member's memory, is not
+kept out; a member taken out keeps what they read, and any copy made before;
+entry names are not encrypted. Also: gpg-agent keeps a passphrase in its
+cache (10 minutes by default); a member running pass outside BOB, without the
+signing key, can still encrypt an entry for themselves alone — measured, and
+shown on that entry ("not encrypted for …").
+
+### 6. Values in columns, coloured by the audit (B-080)
+
+Asked by the user (10 December 2026: on the assisted edit of `sshd_config`,
+then "the logic must apply everywhere").
+
+- **Columns**: on every screen, a row's values line up with the other rows'
+  (forms, lists of files, copies, sources, pins, shares, keys, the team,
+  the address book, the journals); in the text report, the system
+  information, the deductions, the risk context and the log section's
+  addresses and ports follow their longest value instead of a fixed width
+  (an IPv6 address or a long deduction reason pushed the next column), as do
+  the audit banner's labels and `bob --explain list` (a 42-character key
+  overran its 40). A reason longer than the column puts its points on the
+  next line.
+- **Colours**: a measured value takes the colour of the audit's verdict on
+  it — green when its check ran without a finding, yellow for a warning, red
+  for an alert; none when the check did not run, was not read, gave
+  information only, or the value is a default or a file's value not applied.
+  Bash's values and the SSH client's `Host` blocks line up without colour:
+  the audit does not judge the value shown there.
+
+### 7. Every screen
+
+- **What BOB can list is chosen in a list, never typed** (asked by the user,
+  11 December 2026): the keys to allow into an account (your `~/.ssh`, then
+  your agent's, `ssh-add -L`; several at once, one confirmation naming
+  them), a new account's key, a value of a closed set in the assisted forms
+  (SSH, Bash, APT, Samba), the line `i` or `a` opens, APT's `signed-by`
+  keyring (the folders sources.list(5) recommends). Where a value outside the
+  list may still be given, the last row says so ("Paste a public key line…",
+  "Another path…").
+- **Esc on what a list opened comes back to that list**, its cursor on the
+  line opened: the panels `i` opens (SSH, Bash, Samba, APT) and the forms
+  `a` opens (APT sources, Samba), the file read again after a form wrote.
+- **Blue and violet** (asked by the user, 11 December 2026): on the warning
+  lines of the screens and in the prose of `--explain` and the knowledge
+  bases, the tools, packages, distributions and network terms BOB names are
+  blue (from closed lists), a command is violet from end to end. Menus,
+  headings, the lines of a file and the audit's raw lines and reports keep no
+  such colour.
+- **Journals**: every event that carries a value writes it after " — ", so
+  the journals' columns line up (team declarations and the admin journal's
+  file events were off).
+- `--manage-team`: the team's group in bold; `x` on the group's commands
+  runs one, several (Space, or a selection such as `1,3` or `2-4`) or all; a
+  member's private notepad you may not read says whose it is and who opens it
+  (`p`), instead of "Permission denied".
+
+### 8. The SSH knowledge base, corrected
+
+An external review of the 62 entries (0.48.0) was judged point by point; what
+was measured — sshd run as an ordinary account on 127.0.0.1, throwaway keys,
+OpenSSH 9.6p1 — or read in OpenSSH's manual is corrected, in English and
+French (14 texts of 11 entries):
+
+- the client's `PasswordAuthentication no` alone still lets PAM ask
+  "Password:" through keyboard-interactive; only with
+  `KbdInteractiveAuthentication no` is it refused at once;
+- a `Host *` at the top fixes only the values it sets (`ssh -G` keeps a
+  later section's `Port`);
+- `StrictHostKeyChecking no` with a changed host key warns and turns
+  password, keyboard-interactive, agent, X11 and port forwarding off — but a
+  key still opens the session;
+- the server's `HostKeyAlgorithms` leaving out the key type a client knows
+  it by — measured with OpenSSH 9.6p1 on both sides, other versions not
+  measured: a client that knew the host only by an ECDSA key, a server
+  offering only ed25519, `ask` (the default) and a terminal to answer —
+  "REMOTE HOST IDENTIFICATION HAS CHANGED", "Host key verification failed",
+  no question asked; a client offering none of the server's algorithms —
+  "no matching host key type found". The entry now begins "Measured with
+  OpenSSH 9.6";
+- `UserKnownHostsFile /dev/null`: `ask` asks again each time; the global
+  file is still checked;
+- read in the manual: `MaxStartups` (a linear probability), `PermitTunnel`
+  (`yes` = both kinds), `ControlPersist` (`no` closes), `PermitRootLogin`
+  and `PermitEmptyPasswords` (subject to the other rules), `ForwardAgent`
+  (usable by any process of the remote account, measured, and its root).
+
+The same error is corrected in `--explain ssh.client_strict_host_no` and
+`ssh.client_known_hosts_devnull`, and in the text of the finding
+`ssh.client_strict_host_no` (its key, level and points unchanged).
+
+### Fixed
+
+Present in earlier releases, found while building this one:
+
+- `e` on `smb.conf` (0.45.0): the check on a copy let a global parameter
+  written in a share through — testparm ignores it and exits 0 — while the
+  screen promised testparm's warnings too;
+- the screens: the French label "phrase de passe" overran its 14 columns; a
+  long line was wrapped at a hyphen (`keyboard-interactive` cut in two); a
+  copy's account name was cut at 12 characters, without its colour;
+- the journals: the team declarations and the admin journal's file events
+  had no " — ", so their columns did not line up with the others'.
+
+Never released: a name ending with a line break passed BOB's account-name
+rule (`$` where `\Z` was meant) — found by the tests; before `00bob` existed,
+the pin form said every pin holding the same packages was read before BOB's
+file, even one read after it — found while answering the external review.
+
+### Measured
+
+- **Bash**: bash 5.2.21 on the developer's workstation (6 December 2026);
+  a container run of the screens.
+- **APT**: apt 2.8.4 (workstation) and apt 3.0.3 (Debian 13 container):
+  `99bob` made and applied, a deb822 entry switched off, a pin written, a
+  broken change refused before the write. Which pin wins (apt 2.8.4 on the
+  workstation, 3.0.4 in a Debian 13 container, 12 December 2026; two local
+  repositories, no root, no network): two `Package: *` pins matching one
+  index — the first wins, in both orders; a version carried by two indexes
+  pinned 400 and 600 — 600, in all three orders tried; a pin naming the
+  package at 300 and a `Package: *` pin at 900 — 300, in both orders; two
+  pins naming the package — the first wins, in both orders.
+- **Samba**: testparm 4.19.5 (workstation) and 4.22.11 (Debian 13
+  container): a parameter written, a share made and removed, the reload
+  proposed.
+- **Accounts**: containers of Debian 13, Fedora 44 and Alpine 3.24 (11
+  December 2026): a key account (`*`, `.ssh` 700, `authorized_keys` 600)
+  opened an SSH session on all three; Alpine's 2755 home made 700; a
+  password asked by `passwd` on the terminal (Debian).
+- **Secret notepad**: containers of Debian 13 (pass 1.7.4, gpg 2.4.7) and
+  Linux Mint 22.3 (vim 9.1, nano 7.2), three accounts: the shared store and
+  its ACLs, encryption for another member, the signed `.gpg-id` (replaced,
+  re-signed, planted: refused), a member taken out, the editors' traces,
+  `/tmp` without `/dev/shm`.
+- **The agent's keys** (`ssh-add -L`, OpenSSH 9.6): an empty agent exits 1,
+  an agent that does not answer exits 2; both are said.
+
+Not measured: Bash, APT and Samba on a real (not container) host; the secret
+notepad on a real host and with vi or neovim (refused, to be measured); a
+SELinux-enforcing Fedora's context on the `~/.ssh` BOB makes; the screens'
+colours on a real terminal other than the developer's.
+
+### What did not change
+
+- No score, finding key, level, points, option meaning, exit-code meaning,
+  JSON-schema or CSV-column change; `EXPLAIN_KEYS` unchanged.
+- New: `--team key FINGERPRINT|none`; the attribute `secret`; the
+  declaration's `key ACCOUNT: FINGERPRINT` lines; four operations root
+  serves (a file BOB wrote given back when a new shell no longer starts, an
+  account made, the secret store kept in step with the team, what pass ran);
+  pass's install command, said when pass is missing.
+- Output that changes: the text report's column widths (above); the text
+  of the finding `ssh.client_strict_host_no`; the journals' event texts
+  (" — "); colours on the screens.
+
+### The bench
+
+A test of the notepads read the workstation's real `/var/lib/bob`, and the
+Samba screens' tests ran the host's Samba check: both are now kept to the
+test's own folders. Two guards of the journals' columns had gone inert once
+the events wrote " — " (the full mutation run said so): the wrapping one
+tried a single width, whose break no longer fell on a space — it now tries
+every width from 80 to 199; the action word's padding is now tested in the
+text of each event, as the masters' daily summary prints it, since
+`--journals show` lines the columns up itself.
+
+**Tests** 29385 → **31218** (new: `test_v0500_bash_*`, `test_v0500_apt_*`,
+`test_v0500_samba_*`, `test_v0500_account_create.py`, `test_v0500_secret.py`,
+`test_v0500_columns.py`, `test_v0500_pick.py`, `test_v0500_tool_colour.py`,
+`test_v0500_ssh_kb_measured.py`), mutations 3214 → **3486**, all killed.
+
+---
+
 ## [0.49.0] — 2026-12-06
 
 **Minor — audits run from `--bob-tui`, their fixes chosen there; the commands BOB proposes run once asked, or say why not.**

@@ -834,11 +834,14 @@ def _print_explain_list(t) -> None:
             if versioned:
                 vcount = sum(len(ks) for _s, ks in sections)
                 print(f"    \U0001F4C1 {bench_label}  ({vcount})")
+            # v0.50.0 — the keys padded to the longest listed (40 before,
+            # which a 42-character key overran).
+            width = max((len(k) for _s, ks in sections for k in ks), default=0)
             for section_label, keys in sections:
                 rule = dash * max(0, 42 - len(section_label))
                 print(f"{indent}{dash}{dash} {section_label} {rule}{dash}")
                 for k in keys:
-                    print(f"{indent}  {k:<40}  {t('explain.' + k + '.title')}")
+                    print(f"{indent}  {k:<{width}}  {t('explain.' + k + '.title')}")
     print()
 
 
@@ -1176,6 +1179,8 @@ def _detail_screen(stdscr, key: str, t) -> None:
     import curses
     import textwrap
 
+    from bob import _names
+
     has_color = _init_colors()
 
     norm      = normalize_key(key)
@@ -1187,6 +1192,21 @@ def _detail_screen(stdscr, key: str, t) -> None:
     _title_label = t("explain.ui.label_title")
     _cis_label   = t("explain.ui.label_cis")
     cis_line  = f"  {_cis_label}:   {_cis}" if _cis else ""
+
+    def _wrapped(para: str, width: int, verbatim: bool = False, tools: bool = True) -> "list[str]":
+        """*para* wrapped; in the prose, each command it writes marked violet,
+        each tool or distribution it names blue (bob/_names.prose_marked), a
+        mark the wrapping cut carried to the next line. v0.50.0 (the user, 11
+        December 2026: "une commande doit être entièrement violette", "dans
+        les clés explain aussi", the blue in the prose too). A line to
+        reproduce (indented) stays violet whole."""
+        if verbatim:
+            return textwrap.wrap(para, width) or [""]
+        from bob.tui import fixlog as _fl
+        # v0.50.0 — the notes at the foot (ⓘ, orange): their commands only,
+        # no blue (the user, 11 December 2026, on auditd.not_installed).
+        marked = _names.prose_marked(para) if tools else _names.commands_marked(para)
+        return _fl.carry_marks(textwrap.wrap(marked, width)) or [""]
 
     def _build_lines(w: int) -> list[tuple[str, int]]:
         """Return (text, attr) pairs for each display line."""
@@ -1206,6 +1226,9 @@ def _detail_screen(stdscr, key: str, t) -> None:
         bold        = _c.A_BOLD
 
         lines.append((f"  {_key_label}:   {norm}", dim))
+        # v0.50.0 (the user, 11 December 2026: "il y a des fuites dans les
+        # en-têtes des clés explain", ICMP blue in the title) — the header keeps
+        # its own colour: its key, title, CIS line and benchmarks are not marked.
         lines.append((f"  {_title_label}: {title_val}", h_attr))
         if cis_line:
             lines.append((cis_line, dim))
@@ -1222,7 +1245,7 @@ def _detail_screen(stdscr, key: str, t) -> None:
             lines.append(("  " + t("explain.ui.why_title"), bold))
             lines.append(("  " + "─" * 10, dim))
             for para in why_val.split("\n"):
-                for wrapped in textwrap.wrap(para, w - 4) or [""]:
+                for wrapped in _wrapped(para, w - 4):
                     lines.append((f"  {wrapped}", normal))
             # One section per profile
             for profile in _EXPLAIN_PROFILES:
@@ -1234,7 +1257,7 @@ def _detail_screen(stdscr, key: str, t) -> None:
                     lines.append(("  " + "─" * 10, dim))
                     _derived = (_profile_override_note(profile, norm, t)
                                 or t("explain.ui.profile_default", profile=profile))
-                    for wrapped in textwrap.wrap(_derived, w - 4) or [""]:
+                    for wrapped in _wrapped(_derived, w - 4):
                         lines.append((f"  {wrapped}", normal))
                     lines.append(("", normal))
                     continue
@@ -1249,14 +1272,14 @@ def _detail_screen(stdscr, key: str, t) -> None:
                 lines.append((f"  [ {profile} ]", prof_attr))
                 lines.append(("  " + "─" * 10, dim))
                 for para in pwhy.split("\n"):
-                    for wrapped in textwrap.wrap(para, w - 4) or [""]:
+                    for wrapped in _wrapped(para, w - 4):
                         lines.append((f"  {wrapped}", normal))
                 lines.append(("", normal))
                 lines.append(("      " + t("explain.ui.how_title"), bold))
                 lines.append(("      " + "─" * 10, dim))
                 for para in phow.split("\n"):
                     _a = cmd_attr if _is_verbatim_line(para) else normal
-                    for wrapped in textwrap.wrap(para, w - 8) or [""]:
+                    for wrapped in _wrapped(para, w - 8, _is_verbatim_line(para)):
                         lines.append((f"      {wrapped}", _a))
                 lines.append(("", normal))
         else:
@@ -1264,27 +1287,27 @@ def _detail_screen(stdscr, key: str, t) -> None:
             lines.append(("  " + t("explain.ui.why_title"), bold))
             lines.append(("  " + "─" * 10, dim))
             for para in why_val.split("\n"):
-                for wrapped in textwrap.wrap(para, w - 4) or [""]:
+                for wrapped in _wrapped(para, w - 4):
                     lines.append((f"  {wrapped}", normal))
             lines.append(("", normal))
             lines.append(("      " + t("explain.ui.how_title"), bold))
             lines.append(("      " + "─" * 10, dim))
             for para in how_val.split("\n"):
                 _a = cmd_attr if _is_verbatim_line(para) else normal
-                for wrapped in textwrap.wrap(para, w - 8) or [""]:
+                for wrapped in _wrapped(para, w - 8, _is_verbatim_line(para)):
                     lines.append((f"      {wrapped}", _a))
             lines.append(("", normal))
             for _line in profile_notes_for_display(norm, t) or [
                 t("explain.ui.uniform_profiles_note")
             ]:
-                for wrapped in textwrap.wrap("\u24d8  " + _line, w - 4) or [""]:
+                for wrapped in _wrapped("\u24d8  " + _line, w - 4, tools=False):
                     lines.append((f"  {wrapped}", yellow_attr))
             lines.append(("", normal))
             for _profile, _pwhy, _phow in _extra_profile_prose(norm, t):
                 lines.append((f"  [ {_profile} ]", prof_attr))
                 lines.append(("  " + "─" * 10, dim))
                 for para in _pwhy.split("\n"):
-                    for wrapped in textwrap.wrap(para, w - 4) or [""]:
+                    for wrapped in _wrapped(para, w - 4):
                         lines.append((f"  {wrapped}", normal))
                 lines.append(("", normal))
                 if _phow:
@@ -1292,7 +1315,7 @@ def _detail_screen(stdscr, key: str, t) -> None:
                     lines.append(("      " + "─" * 10, dim))
                     for para in _phow.split("\n"):
                         _a = cmd_attr if _is_verbatim_line(para) else normal
-                        for wrapped in textwrap.wrap(para, w - 8) or [""]:
+                        for wrapped in _wrapped(para, w - 8, _is_verbatim_line(para)):
                             lines.append((f"      {wrapped}", _a))
                     lines.append(("", normal))
         return lines
@@ -1324,6 +1347,12 @@ def _detail_screen(stdscr, key: str, t) -> None:
             if idx >= len(content):
                 break
             text, attr = content[idx]
+            if any(c in text for c in _names.OPENERS):
+                # v0.50.0 — the tools the prose names in blue, its commands in
+                # violet, marked when the lines were built (_wrapped).
+                from bob.tui import fixlog as _fl
+                _fl.put_marked(stdscr, curses, row + _ch.BODY_TOP, 0, text, attr, has_color, w)
+                continue
             try:
                 stdscr.addstr(row + _ch.BODY_TOP, 0, text[: w - 1], attr)
             except curses.error:

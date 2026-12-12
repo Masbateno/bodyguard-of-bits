@@ -38,8 +38,10 @@ _ADDRESS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "add
 #: all, d removes (the marked ones, else a selection — 2, 1,3, 2-4, all), n
 #: adds an account. Once something is marked: Space, d, u (unmark).
 #: v0.49.0 (B-072) — c: the team's group under another name.
+#: v0.50.0 (B-064) — +: an account that does not exist yet.
 _TEAM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.ALL, _keys.labelled(_keys.DELETE, "member"),
-                                 _keys.labelled(_keys.NEW, "member"), _keys.RENAME_GROUP, _keys.HELP) + _keys.NESTED_EXIT
+                                 _keys.labelled(_keys.NEW, "member"), _keys.NEW_ACCOUNT, _keys.RENAME_GROUP,
+                                 _keys.HELP) + _keys.NESTED_EXIT
 _TEAM_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.labelled(_keys.DELETE, "marked_members"), _keys.UNMARK,
                                         _keys.HELP) + _keys.NESTED_EXIT
 #: Adding accounts: Space marks, a marks all, Enter takes the marked ones (else
@@ -53,7 +55,11 @@ _CHECK_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.SUBMIT, _keys.HELP) + _key
 
 #: v0.46.0 (B-060) — the group's commands before they run: read (scrolled),
 #: then x asks to run them.
-_RUN_KEYS = _keys.NAVIGATION + (_keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.50.0 (asked by the user, 11 December 2026) — one, several or all of
+#: them, as every list: Space marks, a marks all, u unmarks; x runs the
+#: marked ones, else asks which (2, 1,3, 2-4, all).
+_RUN_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.ALL, _keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
+_RUN_MARKED_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.UNMARK, _keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
 #: v0.46.0 (B-060) — off in the test suite (tests/conftest.py): whether sudo
 #: or doas is on the machine running it must not change the screens a test sees.
 OFFER_RUN = True
@@ -211,13 +217,17 @@ def _checks(stdscr, curses, t, has_color, title: str, items: "list[tuple[str, st
 
 
 def _attr_label(t, attr: str) -> str:
+    """*attr* padded to the longest attribute (v0.50.0: a fixed 22), then
+    what it allows."""
+    from bob import team
     from bob.domain_scores import LABELS
+    width = max(len(a) for a in team.ATTRIBUTES)
     if attr.startswith("fix:") and attr != "fix:*":
-        return f"{attr:<22} {t('team_tui.attr.fix', domain=LABELS.get(attr[4:], attr[4:]))}"
+        return f"{attr:<{width}}  {t('team_tui.attr.fix', domain=LABELS.get(attr[4:], attr[4:]))}"
     if attr.startswith("edit:"):
-        return f"{attr:<22} {t('team_tui.attr.edit', tool=t('config_files.tool.' + attr[5:]))}"
+        return f"{attr:<{width}}  {t('team_tui.attr.edit', tool=t('config_files.tool.' + attr[5:]))}"
     key = {"fix:*": "fix_all", "note-autres": "note_autres"}.get(attr, attr)
-    return f"{attr:<22} {t(f'team_tui.attr.{key}')}"
+    return f"{attr:<{width}}  {t(f'team_tui.attr.{key}')}"
 
 
 def _member(stdscr, curses, t, has_color, accounts: "str | list[str]") -> str:
@@ -271,11 +281,14 @@ def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False
     names = (sorted(decl.members) if members_too else []) + team.candidate_accounts(decl)
     lo, hi = team.uid_range()
     head = t("team_tui.pick_head", low=lo, high=hi) if names else with_privilege(t("team_tui.no_candidates", low=lo, high=hi))
+    if not names and not members_too and _can_create():
+        head = t("account_new.no_candidates", low=lo, high=hi)      # v0.50.0 (B-064) — ➕ below makes one
     if members_too:
         head = t("team_tui.pick_master_head", low=lo, high=hi)
-    rows = list(range(2, 2 + len(names) + 1))
+    rows = list(range(2, 2 + len(names) + (1 if members_too else 2)))
     cursor = rows[0]
     marked: "set[str]" = set()
+    said = ""
     title = "  bob --manage-team    " + t("team_tui.pick_master_title" if members_too else "team_tui.pick_title")
     while True:
         h, w = stdscr.getmaxyx()
@@ -285,8 +298,12 @@ def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False
         body += [(f"{' ✔' if n in marked else '  '}{i:>2}  {_names.mark(n)}", "marked" if n in marked else "body")
                  for i, n in enumerate(names, 1)]
         body += [("  " + t("team_tui.other_account"), "ok")]
+        if not members_too:
+            # v0.50.0 (B-064, decided with the user, 11 December 2026).
+            body += [("  ➕ " + t("account_new.pick_row"), "ok")]
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
-        _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, cursor, "")
+        _fl._draw(stdscr, curses, t, title, body, keys, has_color, 0, cursor, said)
+        said = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, keys)
         from bob.tui import _help
@@ -308,8 +325,43 @@ def _pick_accounts(stdscr, curses, t, has_color, decl, members_too: bool = False
                 return [n for n in names if n in marked]
             if i < len(names):
                 return [names[i]]
+            if i > len(names):                   # ➕ an account that does not exist yet
+                status, made = _new_account(stdscr, curses, t, has_color)
+                if made:
+                    return [made]
+                said = status                    # shown on the list, which stays
+                continue
             typed = _input(stdscr, t, t("team_tui.account_prompt"))
-            return [typed.strip()] if typed and typed.strip() else []
+            if not typed or not typed.strip():
+                return []
+            name = typed.strip()
+            # v0.50.0 (B-064) — a name no account has, where one can be made:
+            # offered (declined, nothing is done); elsewhere the refusal of
+            # --team grant says the command that makes it, as before.
+            if not members_too and _can_create() and not _account_exists(name):
+                if not _chrome.ask_confirm(stdscr, curses, t, t("account_new.offer", name=name)):
+                    return []
+                status, made = _new_account(stdscr, curses, t, has_color, name)
+                return [made] if made else []
+            return [name]
+
+
+def _can_create() -> bool:
+    """Whether an account can be made from here: root, or a sudo or doas to
+    ask it through (the screens' own test, OFFER_RUN)."""
+    from bob import team
+    return OFFER_RUN and team.run_prefix() is not None
+
+
+def _account_exists(name: str) -> bool:
+    from bob import account_create as AC
+    return AC._account_exists(name)
+
+
+def _new_account(stdscr, curses, t, has_color, name: "str | None" = None) -> "tuple[str, str | None]":
+    """v0.50.0 (B-064) — the creation's screens (bob/tui/account_new.py)."""
+    from bob.tui import account_new
+    return account_new.create(stdscr, curses, t, has_color, name)
 
 
 def _remove(stdscr, curses, t, chosen: "list[str]") -> str:
@@ -384,13 +436,17 @@ def _team(stdscr, curses, t, has_color) -> None:
             said += _fl._wrap([("  " + ln, kind)], w)
         body = said + [("", "body")] if gap.get("personal") else []
         # v0.49.0 (B-072) — the team's group, above the masters; c renames it.
-        body += [(f"  {_GROUP_ICON} " + t("team_tui.team_group_row", group=team.group_name(decl)), "info"),
+        body += [(f"  {_GROUP_ICON} " + t("team_tui.team_group_row", group=_names.strong(team.group_name(decl))), "info"),
                  ("", "body")]
-        body += [(f"  ★ {_names.cell(m, 16)} {t('team_tui.master_all')}", "ok") for m in masters] + [("", "body")]
+        # v0.50.0 — the names padded to the longest shown, masters and
+        # members alike (16 and 18 before: a longer name pushed the rest).
+        width = max([len(m) for m in list(masters) + list(members)] + [16])
+        body += [(f"  ★ {_names.cell(m, width)}   {t('team_tui.master_all')}", "ok") for m in masters] \
+            + [("", "body")]
         first = len(body)                        # where the members' rows start
         # Numbered, a mark before the number: the convention of every list.
         # v0.49.0 (B-074) — a marked row: ✔ and the marks' colour.
-        body += [(f"{' ✔' if m in marked else '  '}{i:>2}  {_names.cell(m, 18)} "
+        body += [(f"{' ✔' if m in marked else '  '}{i:>2}  {_names.cell(m, width)}  "
                   f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}",
                   "marked" if m in marked else "body")
                  for i, m in enumerate(members, 1)]
@@ -444,6 +500,13 @@ def _team(stdscr, curses, t, has_color) -> None:
             if picked:
                 anchor = picked[0]
                 status = _member(stdscr, curses, t, has_color, picked)
+        elif act == _keys.NEW_ACCOUNT:
+            # v0.50.0 (B-064) — the account made, then (decided with the
+            # user, 10 December 2026) offered to the team.
+            status, made = _new_account(stdscr, curses, t, has_color)
+            if made and _chrome.ask_confirm(stdscr, curses, t, t("account_new.add_to_team", name=made)):
+                anchor = made
+                status = _member(stdscr, curses, t, has_color, [made]) or status
         elif act == _keys.RUN and runnable:
             status = _run_group(stdscr, curses, t, has_color, runnable, prefix)
         elif act == _keys.RENAME_GROUP:
@@ -490,7 +553,11 @@ def _recorded(stdscr, curses, t, has_color) -> str:
             return _chrome.refused(_team_err(t, exc))
         return ctx.status(lines, t("team_wizard.cancelled"))
 
-    items = [(c, f"{c:<10} {t(f'team_tui.category.{c}')} → {J.path(J.CATEGORIES[c])}") for c in J.CATEGORIES]
+    from bob import _columns
+    # v0.50.0 — in columns: the category, what it records, its journal.
+    laid = _columns.table([[c, t(f"team_tui.category.{c}"), "→ " + str(J.path(J.CATEGORIES[c]))]
+                           for c in J.CATEGORIES])
+    items = list(zip(J.CATEGORIES, laid, strict=True))
     title = "  bob --manage-team    " + t("team_wizard.opt.journals")
     _checks(stdscr, curses, t, has_color, title, items, load, apply,
             _chrome.info(t("team_tui.recorded_hint")), all_label=t("team_tui.all_categories"),
@@ -577,6 +644,68 @@ def _runnable(commands) -> "tuple[list, list[str]]":
     return [c for c in commands if c.runnable()], prefix
 
 
+def _pick_commands(stdscr, curses, t, has_color, title: str, commands, prefix: "list[str]") -> "list | None":
+    """The group's commands, numbered, as they will run. v0.50.0 (asked by
+    the user, 11 December 2026) — one, several or all of them, as every list
+    of BOB: Space marks the one under the cursor, a marks them all, u
+    unmarks; x takes the marked ones, else asks which (2, 1,3, 2-4, all —
+    all written in already). Always in the screen's order: a group is
+    created before an account is added to it. None: Esc."""
+    from bob import manage_logs as ml
+    from bob.selection import SelectionError, parse_selection
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    how = t("team_tui.run_how", tool=prefix[0]) if prefix else t("team_tui.run_how_root")
+    marked: "set[int]" = set()
+    cursor, scroll, status = None, 0, ""
+    numbers = range(1, len(commands) + 1)
+    while True:
+        h, w = stdscr.getmaxyx()
+        keys = _RUN_MARKED_KEYS if marked else _RUN_KEYS
+        body = [("", "body")] + _fl._wrap([("  " + how, "info")], w) + [("", "body")]
+        rows: "list[int]" = []
+        for n, c in zip(numbers, commands, strict=True):
+            rows.append(len(body))
+            on = n in marked
+            body.append((f"{' ✔' if on else '  '}{n:>2}  " + " ".join(prefix + c.argv()),
+                         "marked" if on else "verbatim"))
+            if c.cuts_access():
+                body += _fl._wrap([("      " + t("team_tui.run_cuts", account=c.account, group=c.group), "warn")], w)
+        cursor = rows[0] if cursor is None else cursor
+        body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
+        scroll = 0 if cursor == rows[0] else _fl._follow(cursor, scroll, body_h)
+        _fl._draw(stdscr, curses, t, title, body, keys, has_color, scroll, cursor, status)
+        status = ""
+        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
+        act = _keys.resolve(curses, ch, keys)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, 'team_run'):
+            continue
+        here = rows.index(cursor) + 1
+        if act == _keys.BACK:
+            return None
+        if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+            cursor = _fl._move(curses, act, ch, cursor, rows, body_h)
+        elif act == _keys.TOGGLE:
+            marked.symmetric_difference_update({here})
+        elif act == _keys.ALL:
+            marked = set(numbers)
+        elif act == _keys.UNMARK:
+            marked.clear()
+        elif act == _keys.RUN:
+            if marked:
+                return [commands[n - 1] for n in sorted(marked)]
+            raw = ml._context_input(stdscr, t, None, t("team_tui.run_select_prompt"), default="all")
+            if not raw or not raw.strip():
+                continue
+            try:
+                chosen = parse_selection(raw, numbers)
+            except SelectionError as exc:
+                status = _chrome.refused(t("selection." + exc.kind, **exc.vars))
+                continue
+            return [commands[n - 1] for n in sorted(chosen)]
+
+
 def _run_group(stdscr, curses, t, has_color, commands, prefix: "list[str]") -> str:
     """v0.46.0 (B-060, decided with the user, 4 December 2026) — the group's
     commands run from the screen. Their exact words first, on a page of their
@@ -593,14 +722,10 @@ def _run_group(stdscr, curses, t, has_color, commands, prefix: "list[str]") -> s
     from bob.tui import fixlog as _fl
     _h, w = stdscr.getmaxyx()
     title = "  bob --manage-team    " + t("team_tui.run_title")
-    how = t("team_tui.run_how", tool=prefix[0]) if prefix else t("team_tui.run_how_root")
-    body = [("", "body")] + _fl._wrap([("  " + how, "info")], w) + [("", "body")]
-    for c in commands:
-        body.append(("    " + " ".join(prefix + c.argv()), "verbatim"))
-        if c.cuts_access():
-            body += _fl._wrap([("      " + t("team_tui.run_cuts", account=c.account, group=c.group), "warn")], w)
-    if _fl._read(stdscr, curses, t, title, body, _RUN_KEYS, has_color, topic="team") != _keys.RUN:
+    picked = _pick_commands(stdscr, curses, t, has_color, title, commands, prefix)
+    if picked is None:
         return ""
+    commands = picked                          # v0.50.0 — the ones chosen, in the screen's order
     if not _chrome.ask_confirm(stdscr, curses, t, t("team_tui.run_confirm", count=len(commands))):
         return _chrome.info(t("team_wizard.cancelled"))
     chosen = [c for c in commands if not c.cuts_access()
@@ -770,9 +895,11 @@ def _masters(stdscr, curses, t, has_color) -> str:
             return _chrome.info(t("team_tui.home_masters_none"))
         masters = team.masters(decl)
         me = team._actor()
-        body = [(f"  ★ {_names.cell(m, 16)} " + (t("team.mail_of", address=decl.mail[m]) if m in decl.mail
-                 else t("team_tui.no_address")) + (f"  {t('team_tui.you')}" if m == me else ""), "ok")
-                for m in masters]
+        # v0.50.0 — in columns: the name, its address, "you".
+        from bob import _columns
+        body = [("  ★ " + line, "ok") for line in _columns.table(
+            [[_names.mark(m), t("team.mail_of", address=decl.mail[m]) if m in decl.mail else t("team_tui.no_address"),
+              t("team_tui.you") if m == me else ""] for m in masters])]
         # v0.49.0 (B-073, asked by the user, 5 December 2026) — the time
         # row only for a choice that sends a daily summary; the time recorded
         # is kept as it is.

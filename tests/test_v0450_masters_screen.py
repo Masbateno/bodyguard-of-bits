@@ -77,8 +77,21 @@ class _Screen:
     clear = erase
 
     def addstr(self, row, col, text, attr=0):
+        # v0.50.0 — *col* counts the terminal's columns, as curses does: an
+        # emoji takes two (bob/tui/fixlog.put_marked places its pieces so).
+        from bob.output import _visual_width as width
+
+        def cut(s, cols):
+            used = 0
+            for i, ch in enumerate(s):
+                if used >= cols:
+                    return i
+                used += width(ch)
+            return len(s)
         line = self.rows.get(row, "")
-        self.rows[row] = line[:col].ljust(col) + text + line[col + len(text):]
+        head = line[:cut(line, col)]
+        tail = line[len(head):]
+        self.rows[row] = head + " " * max(0, col - width(head)) + text + tail[cut(tail, width(text)):]
 
     def addnstr(self, row, col, text, n, attr=0):
         self.addstr(row, col, text[:n], attr)

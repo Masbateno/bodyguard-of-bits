@@ -106,6 +106,11 @@ _COLOURS_OFF = _Colours(
 # ---------------------------------------------------------------------------
 
 _c: _Colours = _COLOURS_ON
+
+#: v0.50.0 (B-047) — the terminal cleared, its scrollback too (CSI 3J: xterm,
+#: VTE, kitty…). Not a colour: written whatever --no-color says, since it
+#: wipes an entry the secret notepad's pass printed (bob/tui/secret.py).
+CLEAR_TERMINAL = "\x1b[H\x1b[2J\x1b[3J"
 _no_color: bool = False
 _quiet:    bool = False
 
@@ -714,8 +719,9 @@ def print_banner(
         (labels.get("user",     "User"),     user),
         (labels.get("date",     "Date"),     date),
     ]
+    width = max(14, max(_visual_width(label) for label, _v in info_rows))    # v0.50.0 — a fixed 14 before
     for label, value in info_rows:
-        content = f"  {label:<14}: {value}"
+        content = f"  {label}{' ' * (width - _visual_width(label))}: {value}"
         padding = inner - _visual_width(content)
         padding = max(0, padding)
         print(f"{_c.blue_bold}║{_c.reset}{content}{' ' * padding}{_c.blue_bold}║{_c.reset}")

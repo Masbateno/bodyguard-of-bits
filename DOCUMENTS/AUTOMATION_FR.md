@@ -486,14 +486,15 @@ sudo bob --team grant carol audit,note,fix:firewall_network
 sudo bob --team grant dave audit
 sudo bob --team revoke carol fix:firewall_network
 sudo bob --team remove dave
+sudo bob --team key 0123…CDEF                 # votre clé gpg, pour le bloc-notes secret (0.50.0 ; none : retirée)
 bob --team                                    # la déclaration, et votre propre périmètre
 sudo bob --manage-team                        # la même chose, sur un écran plein
 ```
 
 `--manage-team` est un écran plein comme `--manage-logs` : l'équipe (le
 maître, les attributs de chaque membre en cases à cocher — Espace coche,
-Entrée applique ; `n` ajoute un compte, `d` en retire un) et ce qui est
-enregistré ; les journaux se lisent dans `--manage-logs`, troisième choix de
+Entrée applique ; `n` ajoute un compte, `d` en retire un, `+` en crée un
+nouveau) et ce qui est enregistré ; les journaux se lisent dans `--manage-logs`, troisième choix de
 l'accueil. Chaque changement appelle le même code que les
 commandes, avec les mêmes contrôles, les mêmes traces, et la même question
 hors d'un périmètre déclaré — posée sur l'écran. Sans terminal (un tube, un
@@ -523,7 +524,43 @@ de l'équipe là où il agit : la création des blocs-notes, les droits d'un mem
 — demandés une fois, quand `Entrée` les applique (avant : à l'ouverture de
 l'écran) — et une réparation, que la 0.45.1 ne vérifiait pas. Le propriétaire
 d'un bloc-notes et le maître ne sont pas interrogés. Rien ici n'est
-secret : root lit tous les blocs-notes.
+secret : root lit tous les blocs-notes — les secrets vont dans le bloc-notes
+secret, ci-dessous.
+
+**Créer un compte** (v0.50.0) — `+` sur la liste de l'équipe, la dernière
+ligne de la liste que propose `n`, ou un nom tapé qu'aucun compte ne porte. Le
+nom suit la règle de Debian (`^[a-z_][a-z0-9_-]{0,31}$`) ; le compte est créé
+par l'outil de l'hôte (`useradd -m -s /bin/bash`, `/bin/sh` là où bash manque ;
+`adduser -D` de busybox là où useradd manque), et son accès est choisi : un mot
+de passe — `passwd` le demande dans le terminal, BOB ne le voit jamais —, une
+clé SSH (une des vôtres, ou une ligne collée ; le champ du mot de passe devient
+`*`, car sshd sans PAM refuse même une clé à un compte verrouillé par `!`), ou
+aucun pour l'instant. Un dossier personnel que d'autres comptes pourraient lire
+est fermé (`chmod 700`). Chaque commande est montrée, puis lancée dans le
+terminal par votre propre sudo ou doas ; le compte est relu ensuite, son ajout
+à l'équipe est proposé, et root écrit le compte créé au journal d'équipe.
+
+**Le bloc-notes secret** (v0.50.0) — la ligne 🔐 en tête des blocs-notes. Une
+façade sur `pass` : BOB ne chiffre rien et ne capture rien de la sortie de pass ; pass et
+gpg tournent dans votre terminal, sous votre compte et votre clé, jamais en
+root, et seulement par `sudo bob --manage-team` (root écrit chaque action au
+journal d'équipe : l'action, le nom de l'entrée, le code de pass). Un magasin
+par équipe, `/var/lib/bob/secret` (à root, 0770), ouvert par des ACL aux
+détenteurs de l'attribut `secret` — un maître le crée et le tient au pas de
+l'équipe. Chaque détenteur déclare une clé gpg (`m` à l'écran, ou
+`--team key`), sa partie publique ajoutée à un trousseau dans le magasin ; les
+entrées sont chiffrées pour chaque clé déclarée, épinglée par son empreinte, et
+le fichier des destinataires est signé par un maître (pass refuse un fichier
+remplacé ou planté). Touches : `Entrée` affiche une entrée (l'écran effacé
+ensuite, et son historique de défilement là où le terminal le permet — un
+multiplexeur ou un enregistreur peut le garder), `e` modifie, `n` en crée une, `d`
+en supprime une, `c` rechiffre (un maître), `m` déclare votre clé. L'éditeur
+est `vim -i NONE -n` ou `nano -I` — mesurés pour ne rien laisser hors de
+`/dev/shm` — et aucun autre ; sans `/dev/shm` inscriptible, la modification
+est refusée. Chaque entrée dit si elle est chiffrée pour toutes les clés
+déclarées. Limites : root, qui peut lire la mémoire de tout membre, n'est pas
+tenu à l'écart ; un membre retiré garde ce qu'il a lu ; les noms des entrées
+sont en clair ; gpg-agent garde une phrase de passe en cache un moment.
 
 | Attribut | Couvre |
 |---|---|
@@ -535,6 +572,7 @@ secret : root lit tous les blocs-notes.
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
 | `equipe` | `--team grant`, `revoke`, `remove`, ce qui est enregistré (`--journals`) ; la création des blocs-notes, les droits sur le bloc-notes d'un membre et sa réparation (pas demandé à son propriétaire) |
 | `archives` | supprimer les plus anciennes archives des journaux (0.45.0) |
+| `secret` | pas un périmètre : détenir le bloc-notes secret — son magasin ouvert au compte, les entrées chiffrées pour sa clé une fois déclarée (0.50.0) |
 
 Le maître a tous les attributs. Lire (`--help`, `--explain`, `--history`,
 `--fix-journal`, `--team`, les vues de `--manage-logs`) n'en demande aucun.

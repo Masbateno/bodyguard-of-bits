@@ -72,6 +72,15 @@ _BASHRC_SYSTEM = (Path("/etc/bash.bashrc"), Path("/etc/bashrc"), Path("/etc/bash
 _PROFILE = Path("/etc/profile")
 _PROFILE_D = Path("/etc/profile.d")
 _BASH_LOGOUT = (Path("/etc/bash.bash_logout"), Path("/etc/bash/bash_logout"))
+#: v0.50.0 (B-077, decided with the user, 6 December 2026) — the file the
+#: assisted edit of bash writes for every account: BOB's own, never one of the
+#: distribution's; /etc/profile reads it (login shells only on Debian, Ubuntu,
+#: Mint — measured after each write). Always listed: BOB may create it.
+BOB_PROFILE_NAME = "bob.sh"
+
+
+def bob_profile() -> Path:
+    return _PROFILE_D / BOB_PROFILE_NAME
 #: v0.45.0 (the user, 29 November 2026: "every configuration file, server,
 #: client…") — a login shell's files in the order bash reads them, then the
 #: rest; ``.bashrc`` always listed (BOB may create it).
@@ -500,7 +509,9 @@ def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
         if os.path.lexists(_PROFILE):
             add(_PROFILE, "system", "profile")
         for p in sorted(glob.glob(str(_PROFILE_D / "*.sh"))):
-            add(p, "system", "profile")
+            if Path(p) != bob_profile():
+                add(p, "system", "profile")
+        add(bob_profile(), "bob", "profile")
         for p in _BASH_LOGOUT:
             if os.path.lexists(p):
                 add(p, "system", "bash")
@@ -509,18 +520,27 @@ def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
             add(_APT_LIST, "list", "apt_sources")
             for p in sorted(glob.glob(str(_APT_PARTS / "*.list")) + glob.glob(str(_APT_PARTS / "*.sources"))):
                 add(p, "list", "apt_sources")
+            from bob import apt_knowledge as AK
+            # v0.50.0 (B-078) — in the order apt reads them (measured, apt
+            # 2.8.4): /etc/apt/preferences then preferences.d; apt.conf.d
+            # then /etc/apt/apt.conf. BOB's own files listed even absent.
             if os.path.lexists(_APT_PREFS):
                 add(_APT_PREFS, "prefs", "apt_prefs")
-            for p in sorted(glob.glob(str(_APT_PREFS_D / "*"))):
-                name = os.path.basename(p)
+            names = {os.path.basename(p) for p in glob.glob(str(_APT_PREFS_D / "*"))} | {AK.BOB_PREFS_NAME}
+            for name in sorted(names):
                 # apt(5)'s rule: no extension, or .pref; the rest is ignored.
-                if "." not in name or name.endswith(".pref"):
-                    add(p, "prefs", "apt_prefs")
+                if name == AK.BOB_PREFS_NAME:
+                    add(_APT_PREFS_D / name, "bob", "apt_prefs")
+                elif "." not in name or name.endswith(".pref"):
+                    add(_APT_PREFS_D / name, "prefs", "apt_prefs")
+            names = {os.path.basename(p) for p in glob.glob(str(_APT_CONF_D / "*"))} | {AK.BOB_CONF_NAME}
+            for name in sorted(names):
+                if name == AK.BOB_CONF_NAME:
+                    add(_APT_CONF_D / name, "bob", "apt_conf")
+                elif AK.apt_reads(name):
+                    add(_APT_CONF_D / name, "conf", "apt_conf")
             if os.path.lexists(_APT_CONF):
                 add(_APT_CONF, "conf", "apt_conf")
-            for p in sorted(glob.glob(str(_APT_CONF_D / "*"))):
-                if re.fullmatch(r"[A-Za-z0-9_.-]+", os.path.basename(p)) and not p.endswith((".dpkg-old", ".dpkg-dist", ".bak", "~")):
-                    add(p, "conf", "apt_conf")
     elif tool == "samba":
         main = add(main_path("samba", settings), "main", "smb")
         if main.state == "readable":
@@ -599,8 +619,10 @@ GROUPS = (
 
 
 def group_of(f: File) -> str:
-    if f.tool == "bashrc" and f.role in ("own", "system"):
+    if f.tool == "bashrc" and f.role in ("own", "system", "bob"):
         return "bash_own" if f.own else "bash_system"
+    if f.tool == "sources" and f.role == "bob":
+        return f.kind
     if f.tool == "samba" and f.role in ("main", "include"):
         return "samba"
     return next((g for g, roles in GROUPS if f.role in roles), "added")
@@ -674,7 +696,13 @@ def _run_env(argv: "list[str]", extra: "dict[str, str]") -> "tuple[int, str]":
 
 
 #: testparm's words for a line it skipped: exit 0, the parameter ignored.
-_TESTPARM_IGNORED = re.compile(r"^(Unknown parameter encountered|Ignoring unknown parameter|WARNING: Ignoring)", re.M)
+#: v0.50.0 (B-079) — a global parameter in a share too: measured with
+#: testparm 4.19.5 and 4.22.11 (6 December 2026), "Global parameter server
+#: signing found in service section!", exit 0, the value not applied. Found
+#: by the live run: e appended one at the end of smb.conf (the last share),
+#: the copy passed, the file was written.
+_TESTPARM_IGNORED = re.compile(r"^(Unknown parameter encountered|Ignoring unknown parameter|WARNING: Ignoring"
+                               r"|Global parameter .+ found in service section)", re.M)
 
 
 def _main_of(f: File) -> "tuple[Path, Path]":
@@ -1095,17 +1123,45 @@ def edit(f: File, t, *, start: "bytes | None" = None, run_editor=None, ask=None,
         raise ConfigError("unsafe_path", path=str(f.path))
     if not team.gate(ATTRIBUTES[f.tool], "config_edit", t, ask=ask, say=say):
         return Outcome("refused_team")
-    try:
-        before_stat = os.stat(f.path)
-        original = _read(f.path)
-    except OSError as exc:
-        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+    before_stat, original = _begin_read(f)
     text = original if start is None else start
     code, new = _caller_child(lambda: _edit_privately(f.path.name, text, command, run_editor))
     if code != 0 or new in (b"\0editor", b"\0too_big"):
         return Outcome("editor", [new.decode("utf-8", "replace").strip("\0") if code == 0 else
                                   new.decode("utf-8", "replace")])
     return _apply(f, original, before_stat, new, "edit", t, say)
+
+
+def _begin_read(f: File) -> "tuple[os.stat_result | None, bytes]":
+    """The file's state and text before an edit; BOB's own bash file not yet
+    made: (None, b"") — the write creates it (v0.50.0, B-077)."""
+    try:
+        return os.stat(f.path), _read(f.path)
+    except FileNotFoundError:
+        if f.role == "bob":
+            return None, b""
+        raise ConfigError("unreadable", path=str(f.path), reason=os.strerror(2)) from None
+    except OSError as exc:
+        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+
+
+def _create(path: Path, text: bytes) -> None:
+    """BOB's own file made, root's, 0644 (read by every account's shell);
+    never over an object that appeared at its path meanwhile."""
+    real = Path(os.path.realpath(path))
+    dfd = os.open(real.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        fd = os.open(real.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644,
+                     dir_fd=dfd)
+        try:
+            os.write(fd, text)
+            os.fchmod(fd, 0o644)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
 
 
 def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, copy_name: str = "") -> Outcome:
@@ -1116,7 +1172,10 @@ def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, c
     if not ok:
         return Outcome("refused", said, out.before, out.after, text=new)
     try:
-        if _read(f.path) != original:
+        if before_stat is None:
+            if os.path.lexists(f.path):
+                return Outcome("changed", [], out.before, out.after, text=new)
+        elif _read(f.path) != original:
             return Outcome("changed", [], out.before, out.after, text=new)
     except OSError as exc:
         return Outcome("failed", [exc.strerror or str(exc)], out.before, out.after, text=new)
@@ -1124,16 +1183,24 @@ def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, c
     by = team._actor() or "root"
     keep = load_settings().copies
     removed: "list[str]" = []
-    if keep:
+    if keep and before_stat is not None:
         out.copy, removed = _keep_copy(f, original, op, by, keep)
     try:
-        _install(f.path, new, before_stat)
+        if before_stat is None:
+            _create(f.path, new)
+        else:
+            _install(f.path, new, before_stat)
     except OSError as exc:
         return Outcome("failed", [exc.strerror or str(exc)], out.before, out.after, out.copy, text=new)
     out.kind = "written"
     # v0.48.0 (B-071) — what the timed rollback gives back, kept by root for
-    # this session's reload (reload_guarded).
+    # this session's reload (reload_guarded); v0.50.0 — and what a bash file
+    # gives back when a new shell no longer starts (give_back_written).
     _LAST_WRITE[str(f.path)] = (f.tool, original, out.after)
+    if before_stat is None:
+        _CREATED.add(str(f.path))
+    else:
+        _CREATED.discard(str(f.path))
     _record(op, f, out, say, **({"restored": copy_name} if copy_name else {}))
     for name in removed:
         from bob import journals
@@ -1367,6 +1434,43 @@ def findings(tool: str, t) -> "list":
     return []
 
 
+#: v0.50.0 — the findings by which a check says it did not read what it
+#: judges: with one of them, no verdict on any value (DOCTRINE.md — an
+#: unread source is said, never taken for a clean one).
+UNREAD_KEYS = frozenset({
+    "ssh.config_unreadable", "ssh.not_installed",
+    "samba.conf_unreadable", "samba.conf_refused", "samba.include_per_client",
+    "package_authenticity.not_assessed", "package_authenticity.unreadable",
+    "updates.no_apt",
+})
+
+
+def verdict(found, keys, match=None) -> "str | None":
+    """The tone of a value from the audit's findings now (v0.50.0, asked by
+    the user, 10 December 2026): ``bad`` (red) when a finding about it is an
+    ALERT, ``neutral`` (yellow) a WARN, ``good`` (green) when the check ran,
+    read, and raised none; None — no colour — when it did not run (*found*
+    empty or None), did not read (``UNREAD_KEYS``), or only informs (INFO).
+    A finding is about the value when its key is one of *keys* or starts
+    with one (``ssh.permit_root_login_restricted`` is about PermitRootLogin)
+    and, given *match*, ``match(finding)`` holds (a Samba share's finding
+    names its share)."""
+    from bob.scoring import FindingLevel
+    if not found or not keys or any(getattr(f, "key", "") in UNREAD_KEYS for f in found):
+        return None
+    mine = [f for f in found
+            if any(f.key == k or f.key.startswith((k + "_", k + ".")) for k in keys)
+            and (match is None or match(f))]
+    levels = {f.level for f in mine}
+    if FindingLevel.ALERT in levels:
+        return "bad"
+    if FindingLevel.WARN in levels:
+        return "neutral"
+    if FindingLevel.INFO in levels:
+        return None
+    return "good"
+
+
 def _directive(tool: str, line: str) -> str:
     s = line.strip()
     if not s or s.startswith(("#", ";", "[")):
@@ -1414,6 +1518,8 @@ _WRITTEN: "set[str]" = set()
 #: v0.48.0 (B-071) — per path written by root in this session: (tool, the
 #: former bytes, the digest written). Read by :func:`reload_guarded`.
 _LAST_WRITE: "dict[str, tuple[str, bytes, str]]" = {}
+#: v0.50.0 — files the last write made (BOB's bash file): given back, removed.
+_CREATED: "set[str]" = set()
 #: A copy's name as :func:`_keep_copy` makes it.
 _COPY_NAME = re.compile(r"\d{8}T\d{12}-(?:edit|restore)-[^/\x00-\x1f\x7f]{1,240}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -1475,11 +1581,7 @@ def edit_begin(tool: str, path: str, t, *, ask=None, say=None) -> "dict | None":
         raise ConfigError("unsafe_path", path=path)
     if not team.gate(ATTRIBUTES[tool], "config_edit", t, ask=ask, say=say):
         return None
-    try:
-        before_stat = os.stat(f.path)
-        original = _read(f.path)
-    except OSError as exc:
-        raise ConfigError("unreadable", path=path, reason=exc.strerror or str(exc)) from None
+    before_stat, original = _begin_read(f)
     while len(_PENDING) >= _PENDING_MAX:
         _PENDING.pop(next(iter(_PENDING)))
     token = secrets.token_hex(16)
@@ -1597,6 +1699,37 @@ def reload_guarded(tool: str, path: str, command: "list[str]", *, say=None) -> d
                     outcome=str(code), say=say)
     last = said.strip().splitlines()[-1] if said.strip() else ""
     return {"token": token, "how": how, "seconds": seconds, "code": code, "last": last}
+
+
+def give_back_written(tool: str, path: str, *, say=None) -> str:
+    """Served (a dialog), v0.50.0 (B-077, decided with the user, 6 December
+    2026): a bash file written in this session given its former text back at
+    once — a new shell no longer started after the write; B-078 — an apt
+    file after which apt no longer reads its files; B-079 — a Samba file
+    after which testparm no longer loads them. The file BOB made (its
+    own bash or apt file) is removed. Only into the file root wrote, never over
+    a later change: "done", "skipped" or "failed", each journaled."""
+    from bob import config_rollback as R
+    from bob import journals
+    if not _root():
+        raise ConfigError("needs_root")
+    if tool not in ("bashrc", "sources", "samba") or path not in _LAST_WRITE or _LAST_WRITE[path][0] != tool:
+        raise ValueError(f"{path}: not written for bash, apt or Samba in this session")
+    _tool, before, after = _LAST_WRITE.pop(path)
+    if path in _CREATED:
+        _CREATED.discard(path)
+        try:
+            if digest(_read(Path(path))) != after:
+                journals.record("fichiers", "config_file", op="rollback_skipped", tool=tool, path=path, say=say)
+                return "skipped"
+            os.unlink(path)
+        except OSError as exc:
+            journals.record("fichiers", "config_file", op="rollback_failed", tool=tool, path=path,
+                            value=exc.strerror or str(exc), say=say)
+            return "failed"
+        journals.record("fichiers", "config_file", op="rollback_given", tool=tool, path=path, say=say)
+        return "done"
+    return R.give_back(tool, path, before, after)
 
 
 def rollback_keep(token: str, *, say=None) -> bool:

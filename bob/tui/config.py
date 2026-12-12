@@ -13,6 +13,7 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
+from bob import _names
 from bob.tui import _keys
 
 _HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.COPIES, _keys.ROLLBACK_DELAY, _keys.HELP) \
@@ -27,6 +28,18 @@ _FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.COPIES, _keys.HELP) + 
 #: v0.48.0 (B-070) — an sshd or ssh file read: i, the panel of a line.
 _SSH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.KNOWLEDGE, _keys.HELP) \
     + _keys.NESTED_EXIT
+#: v0.50.0 (B-077) — a bash file read: i the panel of a line's setting, a
+#: the assisted edit (~/.bashrc and BOB's file).
+_BASH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+                                      _keys.labelled(_keys.KNOWLEDGE, "setting"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.50.0 (B-078) — an apt file read: i the panel of a line (a setting, an
+#: entry, a pin), a its assisted edit.
+_APT_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+                                     _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.50.0 (B-079) — a Samba file read: i the panel of a line's parameter, a
+#: the assisted edit of a line's section.
+_SAMBA_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.labelled(_keys.ASSIST, "section"), _keys.COPIES,
+                                       _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
 _COPIES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.COMPARE, _keys.RESTORE, _keys.HELP) + _keys.NESTED_EXIT
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _ICON = {"ssh": "🔑", "bashrc": "🐚", "sources": "📦", "samba": "🗂"}
@@ -98,6 +111,23 @@ def _run(stdscr, config, t, status: str = "") -> int:
                 from bob.tui import ssh_keys as _ssh
                 status = _ssh.menu(stdscr, curses, t, has_color,
                                    lambda: _tool(stdscr, curses, t, has_color, "ssh"))
+            elif C.TOOLS[cursor] == "bashrc":
+                # v0.50.0 (B-077) — bash opens a menu: its files, its settings.
+                from bob.tui import bash_knowledge as _bk
+                status = _bk.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "bashrc"))
+            elif C.TOOLS[cursor] == "sources":
+                # v0.50.0 (B-078) — apt opens a menu: its files, its settings,
+                # its sources, its pins.
+                from bob.tui import apt_knowledge as _ak
+                status = _ak.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "sources"))
+            elif C.TOOLS[cursor] == "samba":
+                # v0.50.0 (B-079) — Samba opens a menu: its files, [global],
+                # its shares.
+                from bob.tui import samba_knowledge as _sk
+                status = _sk.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "samba"))
             else:
                 status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
@@ -176,13 +206,19 @@ def _asker(stdscr, t):
     return lambda q: ml._context_confirm(stdscr, t, None, q)
 
 
-def _file_row(t, f, width: int) -> str:
+def _file_fields(t, f) -> "list[str]":
     from bob import _names
-    role = t("config_files.role." + f.role)
-    state = t("config_files.state." + f.state)
-    rights = f"  {f.owner} {f.mode:o}" if f.owner else ""
-    via = "  " + t("config_ui.via", path=f.via) if f.via else ""
-    return f"  {_names.cell(str(f.path), width)}  {role} · {state}{rights}{via}"
+    role = t("config_files.role." + ("bob_" + f.kind if f.role == "bob" and f.tool == "sources" else f.role))
+    return [_names.mark(str(f.path)), role, t("config_files.state." + f.state),
+            f"{f.owner} {f.mode:o}" if f.owner else "", t("config_ui.via", path=f.via) if f.via else ""]
+
+
+def _file_rows(t, fs) -> "list[str]":
+    """One row per file, its role, state, owner and rights each in a column
+    of its own (v0.50.0, CONVENTIONS.md "Columns line up": the state
+    followed the role's length)."""
+    from bob import _columns
+    return ["  " + line for line in _columns.table([_file_fields(t, f) for f in fs])]
 
 
 def _tool(stdscr, curses, t, has_color, tool: str) -> str:
@@ -196,7 +232,7 @@ def _tool(stdscr, curses, t, has_color, tool: str) -> str:
         why = C.available(tool)
         groups = C.grouped(C.files(tool))
         found = [f for _g, fs in groups for f in fs]
-        width = max([len(str(f.path)) for f in found] + [20])
+        laid = iter(_file_rows(t, found))
         # Under their groups, the keys apart from the configuration files (the
         # user, 29 November 2026); a group's title is not a row to select.
         body, rows = [], []
@@ -206,7 +242,7 @@ def _tool(stdscr, curses, t, has_color, tool: str) -> str:
             body.append(("  " + t(f"config_ui.group.{group}"), "title"))
             for f in fs:
                 rows.append(len(body))
-                body.append((_file_row(t, f, width), _STATE_KIND.get(f.state, "body")))
+                body.append((next(laid), _STATE_KIND.get(f.state, "body")))
         h, w = stdscr.getmaxyx()
         tail = [("", "body")]
         if why:
@@ -298,6 +334,15 @@ def _add(stdscr, t, tool: str) -> str:
     return _do(lambda say: C.add_file(tool, typed.strip(), t, ask=_asker(stdscr, t), say=say), t)
 
 
+def compare_lines(t, diff: "list[str]") -> "list[tuple[str, str]]":
+    """A copy compared with the file: each line of the diff in the colour of
+    what it does, the file's text shown as it is (v0.50.0: never a colour
+    inside it)."""
+    kinds = {"+": "ok", "-": "alert", "@": "info"}
+    return [("  " + _names.as_is(ln), kinds.get(ln[:1], "body")) for ln in diff] or [
+        ("  " + t("config_ui.same_as_file"), "info")]
+
+
 def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
     """The file's lines, numbered, each marked when a finding of BOB concerns
     the directive it sets; then those findings, with their explanation."""
@@ -311,9 +356,10 @@ def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
         hits = marks.get(n, [])
         if hits:
             worst = "alert" if any(h.level == FindingLevel.ALERT for h in hits) else "warn"
-            body.append((f"  {n:>{pad}} {'✖' if worst == 'alert' else '⚠'} {line}", worst))
+            body.append((f"  {n:>{pad}} {'✖' if worst == 'alert' else '⚠'} {_names.as_is(line)}", worst))
         else:
-            body.append((f"  {n:>{pad}}   {line}", "body"))
+            # v0.50.0 — the file's own text: never a colour inside it.
+            body.append((f"  {n:>{pad}}   {_names.as_is(line)}", "body"))
     shown = []
     for n in sorted(marks):
         for h in marks[n]:
@@ -340,9 +386,15 @@ def _file(stdscr, curses, t, has_color, f) -> str:
     found = C.findings(f.tool, t)
     status = ""
     while True:
-        head = [("  " + _file_row(t, f, len(str(f.path))).strip(), "info"), ("", "body")]
+        head = [(_file_rows(t, [f])[0], "info"), ("", "body")]
         text = None
-        if f.state != "readable":
+        if f.role == "bob" and f.state == "absent":
+            # v0.50.0 (B-077, B-078) — BOB's bash or apt file, not made yet:
+            # a (or e) writes it.
+            text = ""
+            note = "apt_assist_ui.bob_absent" if f.tool == "sources" else "bash_assist_ui.bob_absent"
+            body = head + [("  " + t(note, path=str(f.path)), "info")]
+        elif f.state != "readable":
             body = head + [("  " + t("config_files.state." + f.state), "warn")]
         else:
             try:
@@ -350,7 +402,10 @@ def _file(stdscr, curses, t, has_color, f) -> str:
                 body = head + file_lines(t, f, text, found)
             except C.ConfigError as exc:
                 body = head + [("  " + t(f"config_files.err.{exc.key}", **exc.vars), "warn")]
-        keys = _SSH_FILE_KEYS if text is not None and f.kind in ("sshd", "ssh") else _FILE_KEYS
+        keys = _SSH_FILE_KEYS if text is not None and f.kind in ("sshd", "ssh") else \
+            _BASH_FILE_KEYS if text is not None and f.tool == "bashrc" else \
+            _APT_FILE_KEYS if text is not None and f.tool == "sources" and f.kind.startswith("apt_") else \
+            _SAMBA_FILE_KEYS if text is not None and f.tool == "samba" else _FILE_KEYS
         act = _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, keys, has_color,
                         status, topic="config_file")
         status = ""
@@ -361,8 +416,32 @@ def _file(stdscr, curses, t, has_color, f) -> str:
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.COPIES:
             status = _copies(stdscr, curses, t, has_color, f)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "bashrc":
+            from bob.tui import bash_knowledge as BK
+            status = BK.for_line(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "sources":
+            from bob.tui import apt_knowledge as AK
+            status = AK.for_line(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "samba":
+            from bob.tui import samba_knowledge as SBK
+            status = SBK.for_line(stdscr, curses, t, has_color, f, text)
         elif act == _keys.KNOWLEDGE and text is not None:
             status = _knowledge(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.ASSIST and text is not None and f.tool == "bashrc":
+            # v0.50.0 (B-077) — bash's assisted edit (bob/tui/bash_assist.py).
+            from bob.tui import bash_assist as BA
+            status = BA.assist(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "sources":
+            # v0.50.0 (B-078) — apt's assisted edits (bob/tui/apt_assist.py).
+            status = _apt_assist(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "samba":
+            # v0.50.0 (B-079) — Samba's assisted edit, the section of a line
+            # (bob/tui/samba_assist.py).
+            from bob.tui import samba_assist as SBA
+            status = SBA.for_line(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.ASSIST and text is not None:
             # v0.48.0 (B-071) — the assisted edit (bob/tui/ssh_assist.py).
             from bob.tui import ssh_assist as SA
@@ -375,26 +454,58 @@ def _file(stdscr, curses, t, has_color, f) -> str:
             found = C.findings(f.tool, t)
 
 
+def _apt_assist(stdscr, curses, t, has_color, f, text: str) -> str:
+    """a in an apt file's view: apt.conf — the form of BOB's file; a sources
+    file — the entry of a line; preferences — the pins."""
+    from bob import apt_knowledge as K
+    from bob.tui import _chrome
+    from bob.tui import apt_assist as AA
+    from bob.tui import apt_knowledge as AK
+    if f.kind == "apt_conf":
+        return AA.settings_form(stdscr, curses, t, has_color)
+    if f.kind == "apt_prefs":
+        return AK.pins_list(stdscr, curses, t, has_color)
+    path = str(f.path)
+    ents = K.parse_deb822(path, text) if path.endswith(".sources") else K.parse_list(path, text)
+    if not ents:
+        return _chrome.info(t("apt_kb_ui.no_entry"))
+    # v0.50.0 (asked by the user, 11 December 2026) — the line chosen among
+    # those that say something, never its number typed (bob/tui/pick.py);
+    # Esc on the entry's form comes back to the list, read again (pick.browse).
+    from bob import config_files as C
+    from bob.tui import pick
+
+    def opened(number: int, text: str) -> str:
+        ents = K.parse_deb822(path, text) if path.endswith(".sources") else K.parse_list(path, text)
+        e = next((e for e in ents if e.number <= number <= max(e.end, e.number)), None)
+        if e is None:
+            return _chrome.refused(t("apt_kb_ui.line_no_entry", number=number))
+        return AA.entry_form(stdscr, curses, t, has_color, e)
+    return pick.browse(stdscr, curses, t, has_color, _title(t, t(f"config_files.tool.{f.tool}"), path),
+                       lambda: C.read_text(next((g for g in C.files(f.tool) if g.path == f.path), f)), opened)
+
+
 def _knowledge(stdscr, curses, t, has_color, f, text: str) -> str:
     """v0.48.0 (B-070) — the number of a line, then the panel of the
     directive it sets (bob/tui/ssh_knowledge.py)."""
-    from bob import manage_logs as ml
     from bob import ssh_knowledge as K
     from bob.tui import _chrome
     from bob.tui import ssh_knowledge as SK
     lines = text.splitlines()
-    typed = ml._context_input(stdscr, t, None, t("ssh_kb_ui.line_prompt", last=len(lines)))
-    if not typed or not typed.strip():
-        return ""
-    if not typed.strip().isdigit() or not 1 <= int(typed) <= len(lines):
-        return _chrome.refused(t("ssh_kb_ui.line_bad", typed=typed.strip(), last=len(lines)))
-    number = int(typed)
-    parsed = K.parse_line(lines[number - 1])
-    if parsed is None:
-        return _chrome.refused(t("ssh_kb_ui.line_empty", number=number))
-    side = "sshd" if f.kind == "sshd" else "ssh"
-    line = K.Line(str(f.path), number, lines[number - 1], parsed[0], parsed[1])
-    return SK.show(stdscr, curses, t, has_color, side, parsed[0], line)
+    # v0.50.0 (asked by the user, 11 December 2026) — the line chosen among
+    # those that say something, never its number typed (bob/tui/pick.py).
+    from bob.tui import pick
+    from bob.tui.config import _title as config_title
+    # v0.50.0 — Esc on the panel comes back to the list (pick.browse).
+    def opened(number: int, text: str) -> str:
+        parsed = K.parse_line(lines[number - 1])
+        if parsed is None:
+            return _chrome.refused(t("ssh_kb_ui.line_empty", number=number))
+        side = "sshd" if f.kind == "sshd" else "ssh"
+        line = K.Line(str(f.path), number, lines[number - 1], parsed[0], parsed[1])
+        return SK.show(stdscr, curses, t, has_color, side, parsed[0], line)
+    return pick.browse(stdscr, curses, t, has_color, config_title(t, t(f"config_files.tool.{f.tool}"), str(f.path)), text, opened,
+                       comments="#")
 
 
 def _suspended(stdscr, curses, call):
@@ -414,8 +525,9 @@ def _edit(stdscr, curses, t, f, start: "bytes | None" = None) -> str:
     never written."""
     from bob import config_files as C
     from bob.tui import _chrome
-    if f.state in ("unreadable", "not_regular") or (f.state == "absent" and not f.own):
+    if f.state in ("unreadable", "not_regular") or (f.state == "absent" and not f.own and f.role != "bob"):
         return _chrome.refused(t("config_ui.cannot_edit", path=str(f.path), state=t("config_files.state." + f.state)))
+    shells = _shells_before(f)
     while True:
         said: "list[str]" = []
         try:
@@ -429,7 +541,32 @@ def _edit(stdscr, curses, t, f, start: "bytes | None" = None) -> str:
                 start = out.text
                 continue
             return _chrome.refused(t("config_ui.not_written", path=str(f.path)))
-        return _after(stdscr, curses, t, f, out, said)
+        return _after(stdscr, curses, t, f, out, said, shells)
+
+
+def _shells_before(f) -> "tuple[str, dict] | None":
+    """v0.50.0 (B-077) — before a bash file is written from here: its text,
+    and whether a new login shell and a new terminal shell start (the same
+    test runs after the write)."""
+    if f.tool not in ("bashrc", "sources", "samba"):
+        return None
+    from bob import config_files as C
+    try:
+        base = C.read_text(f) if f.state != "absent" else ""
+    except C.ConfigError:
+        base = None
+    if base is None:
+        return None
+    if f.tool == "samba":
+        # v0.50.0 (B-079) — and whether testparm loads the files.
+        from bob.tui import samba_assist as SBA
+        return base, SBA.check_now()
+    if f.tool == "sources":
+        # v0.50.0 (B-078) — and whether apt reads its files.
+        from bob import apt_knowledge as AK
+        return base, AK.check_all()
+    from bob import bash_knowledge as K
+    return base, K.start_all()
 
 
 def _refusal_body(t, f, lines: "list[str]") -> "list[tuple[str, str]]":
@@ -457,8 +594,9 @@ def _refused(stdscr, curses, t, f, lines: "list[str]") -> bool:
     return _chrome.ask_confirm(stdscr, curses, t, t("config_ui.edit_again"))
 
 
-def _after(stdscr, curses, t, f, out, said: "list[str]") -> str:
-    """The outcome of a write; the reload proposed, run only when confirmed."""
+def _after(stdscr, curses, t, f, out, said: "list[str]", shells: "tuple[str, dict] | None" = None) -> str:
+    """The outcome of a write; the reload proposed, run only when confirmed.
+    v0.50.0 — a bash file: new shells started (bob/tui/bash_assist.py)."""
     from bob import config_files as C
     from bob.tui import _chrome
     if out.kind == "unchanged":
@@ -472,12 +610,45 @@ def _after(stdscr, curses, t, f, out, said: "list[str]") -> str:
     # v0.47.0 — what the write said (a journal not written) was dropped once
     # the file was written: it ends the status now.
     done = " ".join([done] + [x.strip() for x in said])
+    if f.tool == "sources" and shells is not None:
+        # v0.50.0 (B-078) — every apt file written here: apt asked to read
+        # its files again, the former text back at once if it no longer does.
+        import curses as _c
+        from bob.tui import apt_assist as AA
+        return AA.after_write(stdscr, curses, t, _c.has_colors(), f, shells[0], "", shells[1], done)
+    if f.tool == "bashrc" and shells is not None:
+        # v0.50.0 (B-077, decided with the user, 6 December 2026) — every
+        # bash file written here: a new shell started, the former text back
+        # at once if it no longer starts.
+        import curses as _c
+        from bob import config_files as C
+        from bob.tui import bash_assist as BA
+        try:
+            new = C.read_text(next((g for g in C.files(f.tool) if g.path == f.path), f))
+        except C.ConfigError:
+            new = ""
+        return BA.after_write(stdscr, curses, t, _c.has_colors(), f, shells[0], new, shells[1], done)
     if f.kind == "sshd":
         # v0.48.0 (B-071, the user, 5 December 2026) — every sshd file
         # written here reloads with the timed rollback armed first.
         import curses as _c
         from bob.tui import ssh_assist as SA
         return SA.guarded_reload(stdscr, curses, t, _c.has_colors(), f, done)
+    if f.tool == "samba" and shells is not None:
+        # v0.50.0 (B-079, decided with the user, 6 December 2026) — every
+        # Samba file written here: testparm reads the files again, the former
+        # text back at once if it no longer loads them; then the reload.
+        import curses as _c
+        from bob.tui import samba_assist as SBA
+        return SBA.after_write(stdscr, curses, t, _c.has_colors(), f, shells[1], done)
+    return propose_reload(stdscr, curses, t, f, done)
+
+
+def propose_reload(stdscr, curses, t, f, done: str) -> str:
+    """The reload of *f*'s daemon proposed, run only when confirmed; *done*
+    the status so far."""
+    from bob import config_files as C
+    from bob.tui import _chrome
     command, note = C.reload_command(f.tool)
     if command and _chrome.ask_confirm(stdscr, curses, t, t("config_ui.reload_ask", command=" ".join(command))):
         reload_said: "list[str]" = []
@@ -500,8 +671,13 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
         kept = C.copies(f)
         h, w = stdscr.getmaxyx()
         if kept:
-            body = [(f"  {c.at[:16].replace('T', ' ')}  {c.by:<12} {t('config_files.copy_op.' + c.op)}  "
-                     f"{t('config_ui.bytes', count=c.size)}", "body") for c in kept]
+            # v0.50.0 — in columns (the account was cut to 12 and the rest
+            # followed it), the account in the accounts' colour.
+            from bob import _names
+            from bob import _columns
+            body = [("  " + line, "body") for line in _columns.table(
+                [[c.at[:16].replace("T", " "), _names.mark(c.by), t("config_files.copy_op." + c.op),
+                  t("config_ui.bytes", count=c.size)] for c in kept])]
         else:
             body = [("  " + t("config_ui.no_copies"), "info")]
         tail = [("", "body"), ("  " + _copies_line(t), "info")]
@@ -529,7 +705,7 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
             except C.ConfigError as exc:
                 status = _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
                 continue
-            lines = [("  " + ln, "body") for ln in text.splitlines()]
+            lines = [("  " + ln, "raw") for ln in text.splitlines()]      # v0.50.0 — a file: never coloured
             _fl._read(stdscr, curses, t, _title(t, c.name), lines, _READ_KEYS, has_color, topic="config_copy")
         elif act == _keys.COMPARE:
             try:
@@ -537,9 +713,7 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
             except C.ConfigError as exc:
                 status = _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
                 continue
-            kinds = {"+": "ok", "-": "alert", "@": "info"}
-            lines = [("  " + ln, kinds.get(ln[:1], "body")) for ln in diff] or [
-                ("  " + t("config_ui.same_as_file"), "info")]
+            lines = compare_lines(t, diff)
             _fl._read(stdscr, curses, t, _title(t, c.name, t("config_ui.compare_title")), lines, _READ_KEYS,
                       has_color, topic="config_copy")
         elif act == _keys.RESTORE:
@@ -548,6 +722,7 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
                 status = _chrome.info(t("tui.cancelled"))
                 continue
             said: "list[str]" = []
+            shells = _shells_before(f)
             try:
                 out = C.restore(f, c, t, ask=_asker(stdscr, t), say=said.append)
             except C.ConfigError as exc:
@@ -557,7 +732,7 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
                 _refused_read(stdscr, curses, t, has_color, f, out.lines)
                 status = _chrome.refused(t("config_ui.not_written", path=str(f.path)))
             else:
-                status = _after(stdscr, curses, t, f, out, said)
+                status = _after(stdscr, curses, t, f, out, said, shells)
 
 
 def _refused_read(stdscr, curses, t, has_color, f, lines):
@@ -569,6 +744,7 @@ def _refused_read(stdscr, curses, t, has_color, f, lines):
 def text_report(t) -> "list[str]":
     """``bob --manage-config`` without a terminal: what the screen would list;
     editing needs one."""
+    from bob import _names
     from bob import config_files as C
     out = [t("config_ui.title"), ""]
     for tool in C.TOOLS:
@@ -576,9 +752,11 @@ def text_report(t) -> "list[str]":
         why = C.available(tool)
         if why:
             out.append("  " + t(f"config_files.unavailable.{why}"))
-        for group, fs in C.grouped(C.files(tool)):
+        groups = C.grouped(C.files(tool))
+        laid = iter(_file_rows(t, [f for _g, fs in groups for f in fs]))
+        for group, fs in groups:
             out.append("  " + t(f"config_ui.group.{group}"))
-            out += ["  " + _file_row(t, f, max(20, len(str(f.path)))) for f in fs]
+            out += ["  " + _names.plain(next(laid)) for _f in fs]
         out.append("")
     out += [_copies_line(t), "", t("config_ui.needs_terminal")]
     return out

@@ -288,7 +288,7 @@ def test_the_sheet_of_a_key_bob_made(en, home):
     shown = _sheet(en, home, "id_ed25519_git")
     assert ("BOB's register says (a file of this account's, not a proof): made 2026-12-04 at 10:15, "
             "by alice on box.") in shown and "Purpose: git forge" in shown
-    assert "Passphrase     yes" in shown and "One of ssh's default names" not in shown
+    assert "Passphrase  yes" in shown and "One of ssh's default names" not in shown
     assert "Named by no IdentityFile" in shown and "not read: it is in the .pub file, absent" in shown
 
 

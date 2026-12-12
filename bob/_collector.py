@@ -363,6 +363,27 @@ def _exit_code(v) -> bool:
     return type(v) is int and -255 <= v <= 255
 
 
+def _new_account(v) -> bool:
+    """v0.50.0 (B-064) — a name as BOB makes accounts (Debian's rule)."""
+    from bob.account_create import NAME_RE
+    return type(v) is str and bool(NAME_RE.match(v))
+
+
+def _secret_action(v) -> bool:
+    from bob.secret import ACTIONS
+    return v in ACTIONS
+
+
+def _secret_entry(v) -> bool:
+    from bob.secret import valid_entry
+    return v == "" or valid_entry(v)
+
+
+def _access(v) -> bool:
+    from bob.account_create import ACCESS
+    return v in ACCESS
+
+
 #: v0.46.0 (B-055 step 4, bloc A — designed with the user, 3 December 2026) —
 #: the team's screens. The child sends an intention (the words of ``--team``,
 #: a notepad's name and an account's rights); root loads the declaration
@@ -376,6 +397,18 @@ _SCREENS: "dict[str, Op]" = {
     # root itself. Root runs nothing here.
     "team.group_ran": Op("bob.team", "group_ran", {"command": _group_argv, "code": _exit_code},
                          sites=(("bob.team", "group_ran"),), dialog=True),
+    # v0.50.0 (B-064) — an account the screen made through the person's own
+    # sudo or doas: root writes it to the team journal, whether it exists
+    # read by root itself. Root runs nothing here.
+    "team.account_created": Op("bob.team", "account_created",
+                               {"name": _new_account, "access": _access, "code": _exit_code},
+                               sites=(("bob.team", "account_created"),), dialog=True),
+    # v0.50.0 (B-047) — the secret notepad: root makes the store and opens it
+    # to the holders of "secret" it reads itself from the declaration (no
+    # argument), and writes what a screen ran through pass. Root runs no pass.
+    "secret.sync": Op("bob.secret", "sync_served", {}, sites=(("bob.secret", "sync_served"),), dialog=True),
+    "secret.ran": Op("bob.secret", "ran", {"action": _secret_action, "entry": _secret_entry, "code": _exit_code},
+                     sites=(("bob.secret", "ran"),), dialog=True),
     "journals.set_categories": Op("bob.journals", "set_categories",
                                   {"cats": lambda v: isinstance(v, list) and len(v) <= 16
                                    and all(isinstance(x, str) and len(x) <= 32 for x in v), "on": _bool},
@@ -573,6 +606,10 @@ _SCREENS.update({
     "config_files.rollback_keep": _cf("rollback_keep", {"token": _token}, dialog=True),
     "config_files.rollback_now": _cf("rollback_now", {"token": _token}, dialog=True),
     "config_files.set_rollback": _cf("set_rollback", {"seconds": _rollback_seconds}, dialog=True),
+    # v0.50.0 (B-077) — a bash file written in this session, its former text
+    # back at once: a new shell no longer started after the write.
+    "config_files.give_back_written": _cf("give_back_written", {"tool": _tool, "path": _text(4096)},
+                                          dialog=True),
     # v0.48.0 (B-071) — before "keys only": how many keys each account that
     # may log in has, never which (root reads the others' authorized_keys).
     "ssh_keys.allowed_counts": Op("bob.ssh_keys", "allowed_counts", sites=(("bob.ssh_keys", "allowed_counts"),)),

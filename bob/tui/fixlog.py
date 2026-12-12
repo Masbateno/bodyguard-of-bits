@@ -42,6 +42,49 @@ def _is_root() -> bool:
     return os.geteuid() == FJ._JOURNAL_UID or _collector._IN_CHILD
 
 
+#: v0.50.0 (decided with the user, 11 December 2026: "la coloration bleu doit
+#: apparaître dans les textes informatifs", "pas dans les menus", then "en
+#: gros la coloration bleu doit apparaître avec les textes jaunes") — a
+#: package's or a tool's name is drawn in blue in a yellow line ("warn"), on a
+#: page with no menu. On a menu a colour says an entry's state (the journals'
+#: chains, found by the user on --manage-logs) and an entry carries no blue; a
+#: menu's own yellow lines mark their tools themselves (bob/_names.tools_marked).
+#: Never a command ("verbatim", violet whole), nor what a file holds ("raw").
+TOOL_KINDS = frozenset({"warn"})
+#: v0.50.0 (the user, 11 December 2026: "une commande doit être entièrement
+#: violette", then "sshd -V violet" in the SSH knowledge base) — a command a
+#: sentence writes is violet in every line but what a file holds ("raw", no
+#: colour at all) and a command line already violet whole ("verbatim").
+NO_COMMAND_KINDS = frozenset({"raw", "verbatim"})
+
+
+def tools_in(kind: str, menu: bool) -> bool:
+    """Whether a line of *kind* names its tools in blue, on a screen with a
+    menu (a cursor) or without."""
+    return kind in TOOL_KINDS and not menu
+
+
+def commands_in(kind: str) -> bool:
+    """Whether a line of *kind* draws the commands it writes in violet."""
+    return kind not in NO_COMMAND_KINDS
+
+
+#: v0.50.0 (the user, 11 December 2026: "Bleu aussi dans la prose", for
+#: --explain and the knowledge bases) — the lines of a knowledge base's panel
+#: that are its prose: their tools blue. Not a heading ("title"), a command
+#: ("verbatim"), a file's text ("raw"), nor an information line ("info", cyan
+#: on grey) or a green one ("ok"): only their commands in violet — the user,
+#: the same evening, on "CIS (ssh.login_grace_time): …" and "Not measured: …
+#: sshd -T -C … asks sshd", then "pareil pour les lignes vertes".
+PROSE_KINDS = frozenset({"body", "warn", "alert"})
+
+
+def prose(body: "list[tuple[str, str]]") -> "list[tuple[str, str]]":
+    """A panel's lines, its prose marked (bob/_names.prose_marked)."""
+    from bob import _names
+    return [(_names.prose_marked(text) if kind in PROSE_KINDS else text, kind) for text, kind in body]
+
+
 def _attrs(curses, has_color: bool) -> dict:
     from bob.tui._palette import (ACCENT, CONTEXT_ERROR, CONTEXT_INFO, CONTEXT_OK, POSITIVE, PROFILE, VERBATIM,
                                   marked_attr)
@@ -52,7 +95,8 @@ def _attrs(curses, has_color: bool) -> dict:
     if not has_color:
         return {"alert": curses.A_BOLD, "warn": curses.A_BOLD, "ok": curses.A_NORMAL,
                 "info": curses.A_NORMAL, "logo": curses.A_BOLD,
-                "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "title": curses.A_BOLD,
+                "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "raw": curses.A_NORMAL,
+                "title": curses.A_BOLD,
                 "marked": marked_attr(curses, False), "on": curses.A_BOLD}
     return {"alert": curses.color_pair(CONTEXT_ERROR) | curses.A_BOLD,
             "marked": marked_attr(curses, True), "on": curses.color_pair(POSITIVE) | curses.A_BOLD,
@@ -63,6 +107,10 @@ def _attrs(curses, has_color: bool) -> dict:
             "info": curses.color_pair(CONTEXT_INFO),
             "verbatim": curses.color_pair(VERBATIM),
             "body": curses.A_NORMAL,
+            # v0.50.0 (the user, 11 December 2026: "les logs d'audit doivent être
+            # entièrement sans couleurs") — what a file holds, shown as it is
+            # (a notepad's text, a copy of a configuration file): never coloured.
+            "raw": curses.A_NORMAL,
             # v0.45.0 (asked by the user, 29 November 2026) — BOB's ASCII art on
             # the menu of every wizard, in the audit banner's orange.
             "logo": curses.color_pair(PROFILE) | curses.A_BOLD,
@@ -88,7 +136,9 @@ def carry_marks(lines: "list[str]") -> "list[str]":
     opens = set(_names._KINDS)
     out, carry = [], ""
     for line in lines:
-        line = carry + line
+        # v0.50.0 — opened again after the next line's indent, not before it.
+        body = line.lstrip(" ")
+        line = line[:len(line) - len(body)] + carry + body
         state = ""
         for ch in line:
             if ch in opens:
@@ -101,29 +151,48 @@ def carry_marks(lines: "list[str]") -> "list[str]":
 
 
 def put_marked(stdscr, curses, row: int, col: int, text: str, attr: int, has_color: bool,
-               width: int) -> None:
+               width: int, tools: bool = False) -> None:
     """Draw *text* at (*row*, *col*), its account names (bob/_names.py) in the
     accounts' colour, the rest in *attr*, never past *width*. v0.43.0 — every
     screen that draws a line goes through here, so no mark ever reaches the
     terminal (one screen that did not, the report preview, showed ^N…^O)."""
     from bob import _names
-    from bob.tui._palette import ACCENT, ACCOUNT, NEGATIVE, POSITIVE, VERBATIM
-    pair = {"name": ACCOUNT, "good": POSITIVE, "bad": NEGATIVE, "neutral": ACCENT, "verbatim": VERBATIM}
+    from bob.output import _visual_width
+    from bob.tui._palette import ACCENT, ACCOUNT, NEGATIVE, POSITIVE, TOOL, VERBATIM
+    # v0.50.0 (the user, 11 December 2026: "passe tous les écrans") — with
+    # *tools*, every package or tool a message names in the tools' blue
+    # (bob/_names.py). Not by default: a menu's entries carry none (the user,
+    # the same day: "le cron en bleu au milieu des entrées est étrange").
+    if tools:
+        text = _names.tools_marked(text)
+    pair = {"name": ACCOUNT, "good": POSITIVE, "bad": NEGATIVE, "neutral": ACCENT, "verbatim": VERBATIM,
+            "tool": TOOL}
     for piece, kind in _names.segments(text):
         piece = piece[:max(0, width - 1 - col)]
         if not piece:
             break
-        if kind is None:
+        if kind is None or kind == "as_is":
             piece_attr = attr
+        elif kind == "strong":
+            # v0.50.0 — bold, in the line's own colour; underlined too where the
+            # line is bold already (a warning), or it would not stand out (the
+            # user, 11 December 2026, on the secret notepad's "pass").
+            piece_attr = attr | curses.A_BOLD | (curses.A_UNDERLINE if attr & curses.A_BOLD else 0)
         elif has_color:
             piece_attr = curses.color_pair(pair[kind]) | curses.A_BOLD
+        elif kind == "tool":
+            # Without colours, a tool's name on a bold line is underlined too.
+            piece_attr = curses.A_BOLD | (curses.A_UNDERLINE if attr & curses.A_BOLD else 0)
         else:
             piece_attr = curses.A_BOLD
         try:
             stdscr.addstr(row, col, piece, piece_attr)
         except curses.error:
             pass
-        col += len(piece)
+        # v0.50.0 — the columns the piece takes on the terminal: an emoji takes
+        # two, and the next piece, placed one column short, hid the space after
+        # it (the notepads' 📓, seen on the user's screen, 11 December 2026).
+        col += _visual_width(piece)
 
 
 def _draw(stdscr, curses, t, title: str, body: "list[tuple[str, str]]", keys, has_color: bool,
@@ -148,10 +217,13 @@ def _draw(stdscr, curses, t, title: str, body: "list[tuple[str, str]]", keys, ha
             text = _names.plain(text)[:w - 1].ljust(w - 1)
         else:
             attr = attrs.get(kind, curses.A_NORMAL)
-        if i != cursor and any(c in text for c in (_names.OPEN, _names.GOOD, _names.BAD, _names.NEUTRAL,
-                                                   _names.VERBATIM)):
+            if commands_in(kind):  # v0.50.0 — a command a sentence writes, violet
+                text = _names.commands_marked(text)
+            if tools_in(kind, cursor is not None):  # v0.50.0 — the tools' blue: informative text only
+                text = _names.tools_marked(text)
+        if i != cursor and any(c in text for c in _names.OPENERS):
             # v0.43.0 — account names in their colour (bob/_names.py).
-            put_marked(stdscr, curses, row + _chrome.BODY_TOP, 0, text, attr, has_color, w)
+            put_marked(stdscr, curses, row + _chrome.BODY_TOP, 0, text, attr, has_color, w, tools=False)
             continue
         try:
             stdscr.addstr(row + _chrome.BODY_TOP, 0, _names.plain(text)[:w - 1], attr)
@@ -170,7 +242,13 @@ def _wrap(lines: "list[tuple[str, str]]", width: int) -> "list[tuple[str, str]]"
     from bob import _names
     out = []
     room = max(20, width - 2)
+    # v0.50.0 — a row laid out in columns (bob/_columns.py) holds a "\n"
+    # where a value longer than its column sends the rest below: each piece is
+    # a line of its own (curses would otherwise draw the "\n" and erase the row).
+    lines = [(piece, kind) for text, kind in lines for piece in text.split("\n")]
     for text, kind in lines:
+        if commands_in(kind):  # v0.50.0 — marked before the cut, carried after it
+            text = _names.commands_marked(text)
         # v0.43.0 (user, 23 November 2026) — a line laid out in columns goes
         # on under its last column (after its last run of two spaces or more)
         # rather than six spaces in, which broke the alignment; plain prose
@@ -178,14 +256,18 @@ def _wrap(lines: "list[tuple[str, str]]", width: int) -> "list[tuple[str, str]]"
         visible = _names.plain(text)
         cols = [m.end() for m in re.finditer(r"\S {2,}", visible[:room])]
         hang = cols[-1] if cols and cols[-1] <= room - 20 else 6
-        pieces = textwrap.wrap(text, room, subsequent_indent=" " * hang,
+        # v0.50.0 — never broken at a hyphen: a path (20auto-upgrades) or a
+        # command (--manage-config) cut there reads as two words.
+        pieces = textwrap.wrap(text, room, subsequent_indent=" " * hang, break_on_hyphens=False,
                                replace_whitespace=False, drop_whitespace=False) or [""]
         # v0.45.0 (CI, 29 November 2026) — the space a line was broken at went
         # on at the head of the next one, a column too far: seen only where the
         # break fell after a comma, which the operator's name moves (`runner`
         # on the CI, a shorter login here). The indent alone starts a line.
         pieces = pieces[:1] + [" " * hang + p[hang:].lstrip(" ") for p in pieces[1:]]
-        out.extend((p, kind) for p in pieces)
+        # v0.50.0 — a mark the wrapping cut (a command, a name) closes at the
+        # end of its line and opens again on the next: never half violet.
+        out.extend((p, kind) for p in carry_marks(pieces))
     return out
 
 
@@ -207,6 +289,12 @@ def _move(curses, act: str, ch: int, cursor: int, rows: "list[int]", body_h: int
     elif act == _keys.EDGE:
         pos = 0 if _keys.is_top(ch) else len(rows) - 1
     return rows[max(0, min(len(rows) - 1, pos))]
+
+
+def read_panel(stdscr, curses, t, title, body, keys, has_color, topic: str):
+    """A knowledge base's panel (SSH, Bash, APT, Samba): its prose marked —
+    tools blue, commands violet (:func:`prose`) —, wrapped, then read."""
+    return _read(stdscr, curses, t, title, _wrap(prose(body), stdscr.getmaxyx()[1]), keys, has_color, topic=topic)
 
 
 def _read(stdscr, curses, t, title, body, keys, has_color, status: str = "", topic: "str | None" = None):

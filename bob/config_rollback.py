@@ -128,6 +128,13 @@ def arm(tool: str, path: str, before: bytes, after_digest: str, seconds: int) ->
     token = secrets.token_hex(16)
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(STATE_DIR, 0o700)
+    # Reported by a static scanner (PkgRadar, on 0.49.0) as "base64 decode
+    # combined with exec/subprocess". A false positive, read on 6 December
+    # 2026: the former text of the file is kept as base64 in this
+    # 0600 JSON state and given back as a file, never executed; the
+    # subprocesses here are systemctl, systemd-run and the timer's launcher
+    # (BOB's own fire, python -I), fixed arguments or a hexadecimal token.
+    # Kept as it is (SECURITY.md, "What static package scanners report").
     state = {"tool": tool, "path": path, "before": base64.b64encode(before).decode("ascii"),
              "after": after_digest, "seconds": seconds, "armed": time.time(), "file": _identity(path)}
     p = _state_path(token)

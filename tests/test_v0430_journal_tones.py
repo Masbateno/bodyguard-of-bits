@@ -90,6 +90,17 @@ def test_the_team_journal_lines_up(capsys):
     assert len({x.index("audit") if "audit" in x else x.index("note") for x in attrs}) == 1
 
 
+def test_the_team_s_actions_line_up_in_the_text_of_each_event():
+    """v0.50.0 — --journals show lines its columns up itself; the masters'
+    daily summary (bob/team_mail.py) prints each event's own text: there the
+    action word's padding is what keeps the accounts in one column."""
+    texts = [_names.plain(J.event_text(J.Event(number=i, at="2026-12-12 08:00:00", who=None, kind="team",
+                                               data={"op": op, "account": "test", "attributes": []}),
+                                       i18n.t))
+             for i, op in enumerate(("init", "grant", "revoke", "handover"), 1)]
+    assert len({x.index(" — ") for x in texts}) == 1, texts
+
+
 def test_the_cron_journal_lines_up(capsys):
     """Found by the user (23 November 2026) in --manage-logs › Journals ›
     cron: the details followed the length of the action before them."""
@@ -192,7 +203,55 @@ def test_a_wrapped_journal_line_goes_on_under_its_last_column(monkeypatch, login
                          "fix:system_hardening", "fix:health_resilience", "fix:detection", "fix:*"])
     lines, _code = J.journal_lines("team", i18n.t)
     event = [(x, "body") for x in lines if "declaration:" in x]
-    wrapped = [_names.plain(x) for x, _k in _fl._wrap(event, 110)]
-    assert len(wrapped) >= 2
-    column = wrapped[0].index("purge")
-    assert all(len(x) - len(x.lstrip(" ")) == column for x in wrapped[1:]), wrapped
+    # v0.50.0 — every width, not one: the " — " the line gained moved its
+    # breaks off the one width this test tried (110), and the guard went inert.
+    # Where the last column sits past the width less 20, the line goes on six
+    # in (plain prose's indent): that is _wrap's own rule, left out here.
+    checked = 0
+    for width in range(80, 200):
+        wrapped = [_names.plain(x) for x, _k in _fl._wrap(event, width)]
+        if len(wrapped) < 2 or "purge" not in wrapped[0] or wrapped[0].index("purge") > width - 22:
+            continue
+        column = wrapped[0].index("purge")
+        assert all(len(x) - len(x.lstrip(" ")) == column for x in wrapped[1:]), (width, wrapped)
+        checked += 1
+    assert checked >= 50
+
+
+def test_every_event_of_the_team_journal_lines_up_its_detail(capsys):
+    """Found by the user (11 December 2026) in --manage-logs › Journals › team:
+    the declarations laid out their own columns, the other events theirs —
+    every event with a detail now writes it after " — ", one column."""
+    J.append("team", "team", op="grant", account="test", attributes=["audit", "note"], digest="x")
+    J.append("team", "attempt", outcome="unconfirmed", action="audit", attribute="audit")
+    J.append("team", "notepad", op="create", notepad="equipe")
+    J.append("team", "notepad", op="rights", notepad="test", account="test2", read=True)
+    J.append("team", "secret", action="sync", accounts=["alice", "carol"], objects=3)
+    assert J.run(["show", "team"], i18n.t) == 0
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.lstrip()[:1].isdigit()]
+    assert len(lines) == 5 and len({x.index(" — ") for x in lines}) == 1
+
+
+def test_every_event_of_the_admin_journal_lines_up_its_detail(capsys):
+    J.append("admin", "config_file", op="edit", path="/etc/ssh/sshd_config", before="a" * 12, after="b" * 12,
+             copy="c1")
+    J.append("admin", "config_file", op="rollback_armed", path="/etc/ssh/sshd_config", value="60")
+    J.append("admin", "config", category="config", op="ignore", value="ssh.root_login")
+    J.append("admin", "report_deleted", category="reports", path="/var/log/bob/r.txt")
+    assert J.run(["show", "admin"], i18n.t) == 0
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.lstrip()[:1].isdigit()]
+    assert len(lines) == 4 and len({x.index(" — ") for x in lines}) == 1
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_every_journal_event_with_a_detail_writes_it_after_the_dash(lang):
+    """The column journal_lines lines up is the one after " — ": an event
+    text with a value in it and no dash lays out a column of its own."""
+    import json
+    from pathlib import Path
+    data = json.loads((Path(J.__file__).parent / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
+    texts = {f"team.journal.{k}": v for k, v in data["team"]["journal"].items() if isinstance(v, str)}
+    texts.update({f"journals.ev.{k}": v for k, v in data["journals"]["ev"].items() if isinstance(v, str)})
+    # team.journal.key is not an event: the value a declaration line carries
+    # after its own dash ("declaration: key — alice  key 0123…").
+    assert not [k for k, v in texts.items() if "{" in v and " — " not in v and k != "team.journal.key"]

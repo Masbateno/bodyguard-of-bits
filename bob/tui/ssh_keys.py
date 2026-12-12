@@ -79,16 +79,44 @@ def _passphrase(t, key) -> "tuple[str, str]":
     return (t("ssh_keys_ui.pass_yes"), "body") if key.passphrase else (t("ssh_keys_ui.pass_no"), "warn")
 
 
+_LABELS = ("type", "fingerprint", "comment", "passphrase")
+
+
+def _files_laid(t, files, home) -> "list[str]":
+    """A key's files, one line each, in columns (bob/_columns.py); *home*
+    shortens the account's own paths."""
+    from bob import _columns
+    rows = []
+    for facts in files:
+        path = _short(facts.path, home) if home is not None else str(facts.path)
+        if not facts.readable:
+            rows.append([path, t("ssh_keys_ui.file_unreadable")])
+            continue
+        rows.append([path, f"{facts.owner} {facts.mode:o}", _when(t, facts.born),
+                     t("ssh_keys_ui.link", target=facts.link) if facts.link else ""])
+    return ["  " + line for line in _columns.table(rows)]
+
+
+def _label(t, label: str) -> str:
+    """*label* padded to the longest label of the sheets in the language
+    shown (v0.50.0: a fixed 14 columns, which the French "Phrase de passe :"
+    overran)."""
+    width = max(len(t("ssh_keys_ui.label." + x)) for x in _LABELS)
+    return t("ssh_keys_ui.label." + label).ljust(width)
+
+
 def list_rows(t, panel, home=None) -> "list[tuple[str, str]]":
     """One row per key: name, type, passphrase, comment."""
     from bob import _names
-    width = max([len(k.name) for k in panel.keys] + [12])
+    from bob import _columns
+    # v0.50.0 — in columns: the type was padded to a fixed 16.
+    laid = _columns.table([[_names.mark(k.name), type_text(t, k), k.comment or t("ssh_keys_ui.no_comment")]
+                           for k in panel.keys])
     rows = []
-    for key in panel.keys:
+    for key, line in zip(panel.keys, laid, strict=True):
         mark = "🔒" if key.passphrase else ("⚠" if key.private and key.passphrase is False else " ")
-        comment = key.comment or t("ssh_keys_ui.no_comment")
         kind = "warn" if (key.mismatch or (key.private and key.passphrase is False)) else "body"
-        rows.append((f"  {mark} {_names.cell(key.name, width)}  {type_text(t, key):<16}  {comment}", kind))
+        rows.append((f"  {mark} {line}", kind))
     return rows
 
 
@@ -97,7 +125,7 @@ def sheet_lines(t, key, agent_state: str, registry_state: str, home=None) -> "li
     lines: "list[tuple[str, str]]" = []
 
     def row(label: str, text: str, kind: str = "body") -> None:
-        lines.append((f"  {t('ssh_keys_ui.label.' + label):<14} {text}", kind))
+        lines.append((f"  {_label(t, label)} {text}", kind))
 
     row("type", type_text(t, key))
     row("fingerprint", key.fingerprint or t("ssh_keys_ui.fingerprint_unread"),
@@ -106,7 +134,7 @@ def sheet_lines(t, key, agent_state: str, registry_state: str, home=None) -> "li
         row("comment", t("ssh_keys_ui.comment_no_pub"), "info")
     else:
         row("comment", key.comment or t("ssh_keys_ui.no_comment"))
-        lines.append(("  " + " " * 15 + t("ssh_keys_ui.comment_public"), "info"))
+        lines.append(("  " + " " * (len(_label(t, "comment")) + 1) + t("ssh_keys_ui.comment_public"), "info"))
     row("passphrase", *_passphrase(t, key))
     if key.mismatch:
         lines.append(("  " + t("ssh_keys_ui.mismatch", name=key.name), "warn"))
@@ -116,16 +144,13 @@ def sheet_lines(t, key, agent_state: str, registry_state: str, home=None) -> "li
         lines.append(("  " + t("ssh_keys_ui.public_only"), "info"))
     lines.append(("", "body"))
     lines.append(("  " + t("ssh_keys_ui.head_files"), "title"))
-    for facts, private in ((key.private, True), (key.public, False), (key.certificate, False)):
-        if facts is None:
-            continue
-        if not facts.readable:
-            lines.append((f"  {_short(facts.path, home)}  {t('ssh_keys_ui.file_unreadable')}", "warn"))
-            continue
-        link = "  " + t("ssh_keys_ui.link", target=facts.link) if facts.link else ""
-        lines.append((f"  {_short(facts.path, home)}  {facts.owner} {facts.mode:o}  {_when(t, facts.born)}{link}",
-                      "body"))
-        if private and facts.mode & 0o077:
+    # v0.50.0 — in columns: the file, its owner and mode, its date, its link.
+    files = [(facts, private) for facts, private in ((key.private, True), (key.public, False),
+                                                    (key.certificate, False)) if facts is not None]
+    laid = iter(_files_laid(t, [facts for facts, _p in files], home))
+    for facts, private in files:
+        lines.append((next(laid), "body" if facts.readable else "warn"))
+        if facts.readable and private and facts.mode & 0o077:
             lines.append(("    " + t("ssh_keys_ui.private_open", mode=f"{facts.mode:o}"), "warn"))
     lines.append(("  " + t("ssh_keys_ui.born_is_file"), "info"))
     lines.append(("", "body"))
@@ -529,11 +554,13 @@ def allowed_rows(t, entries, own: "dict[bytes, str]") -> "list[tuple[str, str]]"
             rows.append((f"  {e.line:>3}  " + t("ssh_keys_ui.allowed_unread"), "warn"))
             continue
         mark = "🔒" if e.options else " "
-        mine = "  " + t("ssh_keys_ui.allowed_own", name=own[e.blob]) if e.blob in own else ""
+        mine = t("ssh_keys_ui.allowed_own", name=own[e.blob]) if e.blob in own else ""
         kind = _KIND_NAME.get(K.kind_of(e.algo), e.algo)
-        rows.append((f"  {e.line:>3}  {mark} {kind:<10} {e.comment or t('ssh_keys_ui.no_comment')}{mine}",
-                     "body"))
-    return rows
+        rows.append([f"{e.line:>3}", f"{mark} {kind}", e.comment or t("ssh_keys_ui.no_comment"), mine])
+    # v0.50.0 — in columns: the type (a fixed 10 before), the comment, whose.
+    from bob import _columns
+    laid = iter(_columns.table([r for r in rows if isinstance(r, list)]))
+    return [("  " + next(laid), "body") if isinstance(r, list) else r for r in rows]
 
 
 def allowed_sheet(t, e, own: "dict[bytes, str]", record: "dict | None") -> "list[tuple[str, str]]":
@@ -544,10 +571,10 @@ def allowed_sheet(t, e, own: "dict[bytes, str]", record: "dict | None") -> "list
         lines.append(("  " + e.raw.strip()[:200], "verbatim"))
         return lines
     from bob import ssh_keys as K
-    lines.append((f"  {t('ssh_keys_ui.label.type'):<14} {_KIND_NAME.get(K.kind_of(e.algo), e.algo)}"
+    lines.append((f"  {_label(t, 'type')} {_KIND_NAME.get(K.kind_of(e.algo), e.algo)}"
                   + (f", {K.bits_of(e.algo, e.blob)} bits" if K.bits_of(e.algo, e.blob) else ""), "body"))
-    lines.append((f"  {t('ssh_keys_ui.label.fingerprint'):<14} {e.fingerprint}", "body"))
-    lines.append((f"  {t('ssh_keys_ui.label.comment'):<14} {e.comment or t('ssh_keys_ui.no_comment')}", "body"))
+    lines.append((f"  {_label(t, 'fingerprint')} {e.fingerprint}", "body"))
+    lines.append((f"  {_label(t, 'comment')} {e.comment or t('ssh_keys_ui.no_comment')}", "body"))
     lines.append(("", "body"))
     lines.append(("  " + t("ssh_keys_ui.head_options"), "title"))
     for opt in e.options:
@@ -628,7 +655,7 @@ def allowed_list(stdscr, curses, t, has_color) -> str:
         elif act == _keys.DELETE and entry:
             status = _allowed_remove(stdscr, curses, t, entry)
         elif act == _keys.NEW:
-            status = _allowed_add(stdscr, curses, t)
+            status = _allowed_add(stdscr, curses, t, has_color)
 
 
 def _write_allowed(t, change, done_key: str, **done_vars) -> str:
@@ -666,10 +693,62 @@ def _write_allowed(t, change, done_key: str, **done_vars) -> str:
     return _chrome.refused(t("ssh_keys_ui.not_written", why=" ".join(out.lines) or out.kind))
 
 
-def _allowed_add(stdscr, curses, t) -> str:
+def offer_rows(t, offers) -> "list[str]":
+    """The keys offered, in columns: type, comment, where it is, fingerprint."""
+    from bob import _columns
+    from bob import ssh_keys as K
+    table = []
+    for o in offers:
+        where = [t("ssh_keys_ui.offer_in_ssh", name=o.name)] if o.name else []
+        if o.in_agent:
+            where.append(t("ssh_keys_ui.offer_in_agent"))
+        if o.allowed:
+            where.append(t("ssh_keys_ui.offer_allowed"))
+        table.append([_KIND_NAME.get(K.kind_of(o.algo), o.algo), o.comment or t("ssh_keys_ui.no_comment"),
+                      ", ".join(where), o.fingerprint])
+    return _columns.table(table) if table else []
+
+
+def choose_keys(stdscr, curses, t, has_color, title: str, head: str, *, many: bool,
+                allowed_blobs: "set[bytes]", topic: str) -> "list[str] | str | None":
+    """v0.50.0 (asked by the user, 11 December 2026) — the keys this account
+    can allow, chosen in a list (~/.ssh, then the agent's); the lines to write,
+    ``pick.OTHER`` for "Paste a line…", None on Esc."""
+    from bob import ssh_keys as K
+    from bob.tui import pick
+    offers, agent_state = K.offers(K._home(), allowed_blobs)
+    tail = []
+    if agent_state not in ("listed", "empty"):
+        tail.append(("  " + t(f"ssh_keys_ui.offer_agent_{agent_state}"), "info"))
+    if not offers:
+        tail.append(("  " + t("ssh_keys_ui.offer_none"), "info"))
+    got = pick.choose(stdscr, curses, t, has_color, title, head, offer_rows(t, offers), many=many,
+                      other=t("ssh_keys_ui.offer_paste"),
+                      unavailable={i for i, o in enumerate(offers) if o.allowed}, tail=tail, topic=topic)
+    if got is None or got == pick.OTHER:
+        return got
+    return [offers[i].line for i in got]
+
+
+def _allowed_add(stdscr, curses, t, has_color) -> str:
+    """n: the keys BOB can offer (v0.50.0), several at once; the last row
+    pastes a line, as before."""
     from bob import manage_logs as ml
     from bob import ssh_keys as K
-    from bob.tui import _chrome
+    from bob.tui import _chrome, pick
+    entries, _state = K.allowed(K._home())
+    got = choose_keys(stdscr, curses, t, has_color, _title(t, t("ssh_keys_ui.menu.allowed"), t("ssh_keys_ui.offer_title")),
+                      t("ssh_keys_ui.offer_head"), many=True,
+                      allowed_blobs={e.blob for e in entries if e.blob}, topic="ssh_allow_pick")
+    if got is None:
+        return ""
+    if got != pick.OTHER:
+        chosen = [K.parse_allowed(line) for line in got]
+        named = ", ".join(f"{e.fingerprint} ({e.comment or t('ssh_keys_ui.no_comment')})" for e in chosen)
+        if not _chrome.ask_confirm(stdscr, curses, t, t("ssh_keys_ui.offer_confirm", count=len(chosen), keys=named)):
+            return _chrome.info(t("ssh_keys_ui.nothing_written"))
+        return _write_allowed(t, lambda current: K.added_lines(current, got), "ssh_keys_ui.offer_added",
+                              count=len(chosen), keys=", ".join(e.fingerprint for e in chosen))
     typed = ml._context_input(stdscr, t, None, t("ssh_keys_ui.allowed_add_prompt"))
     if not typed or not typed.strip():
         return ""
@@ -705,21 +784,17 @@ def _allowed_remove(stdscr, curses, t, entry) -> str:
 
 def host_sheet(t, key) -> "list[tuple[str, str]]":
     """A host key: what clients compare the first time they connect."""
-    lines = [(f"  {t('ssh_keys_ui.label.type'):<14} {type_text(t, key)}", "body"),
-             (f"  {t('ssh_keys_ui.label.fingerprint'):<14} {key.fingerprint or t('ssh_keys_ui.fingerprint_unread')}",
+    lines = [(f"  {_label(t, 'type')} {type_text(t, key)}", "body"),
+             (f"  {_label(t, 'fingerprint')} {key.fingerprint or t('ssh_keys_ui.fingerprint_unread')}",
               "body" if key.fingerprint else "warn"),
-             (f"  {t('ssh_keys_ui.label.comment'):<14} {key.comment or t('ssh_keys_ui.no_comment')}", "body")]
+             (f"  {_label(t, 'comment')} {key.comment or t('ssh_keys_ui.no_comment')}", "body")]
     if key.mismatch:
         lines.append(("  " + t("ssh_keys_ui.mismatch", name=key.name), "warn"))
     lines.append(("", "body"))
     lines.append(("  " + t("ssh_keys_ui.head_files"), "title"))
-    for facts in (key.private, key.public, key.certificate):
-        if facts is None:
-            continue
-        if not facts.readable:
-            lines.append((f"  {facts.path}  {t('ssh_keys_ui.file_unreadable')}", "warn"))
-            continue
-        lines.append((f"  {facts.path}  {facts.owner} {facts.mode:o}  {_when(t, facts.born)}", "body"))
+    files = [facts for facts in (key.private, key.public, key.certificate) if facts is not None]
+    for facts, line in zip(files, _files_laid(t, files, None), strict=True):
+        lines.append((line, "body" if facts.readable else "warn"))
     if key.private is None:
         lines.append(("  " + t("ssh_keys_ui.host_no_private"), "warn"))
     elif key.passphrase is None:
@@ -740,8 +815,10 @@ def host_list(stdscr, curses, t, has_color) -> str:
     while True:
         body = [("  " + t("ssh_keys_ui.host_head", path=str(K.HOST_DIR)), "info"), ("", "body")]
         first = len(body)
-        rows = [(f"  {k.name:<24} {type_text(t, k):<18} {k.fingerprint}", "warn" if k.mismatch else "body")
-                for k in keys]
+        # v0.50.0 — in columns (fixed 24 and 18 before).
+        from bob import _columns
+        rows = [("  " + line, "warn" if k.mismatch else "body") for k, line in zip(
+            keys, _columns.table([[k.name, type_text(t, k), k.fingerprint or ""] for k in keys]), strict=True)]
         if state != "read":
             body.append(("  " + t("ssh_keys_ui.host_" + state), "warn" if state == "unreadable" else "info"))
         elif not rows:

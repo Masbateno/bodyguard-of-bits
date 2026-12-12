@@ -58,6 +58,9 @@ ACCOUNT        = 15
 #: the rest in the prompts' yellow (ACCENT).
 POSITIVE       = 16
 NEGATIVE       = 17
+#: v0.50.0 (decided with the user, 11 December 2026) — the name of a package or
+#: a tool, in every wizard: blue, bold (bob/_names.py TOOL).
+TOOL           = 18
 
 #: xterm-256 index for orange. Used only when the terminal advertises 256
 #: colours; see the module docstring for the fallback.
@@ -76,6 +79,21 @@ def selection_background(curses) -> int:
 
 #: xterm-256 index for violet, the same one bob.output uses for a command.
 VIOLET_256 = 135
+
+
+#: xterm-256 index for the tools' blue: DodgerBlue1, read on a dark background
+#: where the 8-colour blue is dim.
+BLUE_256 = 33
+
+
+def _blue(curses) -> int:
+    """Blue, the 256-colour one where the terminal has it."""
+    try:
+        if getattr(curses, "COLORS", 0) >= 256:
+            return BLUE_256
+    except Exception:          # a terminal that lies about its capabilities
+        pass
+    return curses.COLOR_BLUE
 
 
 def _violet(curses) -> int:
@@ -131,6 +149,7 @@ def init_palette(curses, *, notice: "int | None" = None) -> bool:
         # inside a wizard until v0.16.4: the convention stopped at the
         # curses boundary for no reason anyone had stated.
         curses.init_pair(VERBATIM,  _violet(curses), -1)
+        curses.init_pair(TOOL,      _blue(curses), -1)
     except curses.error:
         return False
     return True

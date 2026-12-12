@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-12-06" "BOB 0.49.0" "User Commands"
+.TH BOB 1 "2026-12-12" "BOB 0.50.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -328,7 +328,17 @@ links never followed, the journals at their next write) and
 .B Persistent=true
 that BOB writes and starts \(em cron where there is no systemd \(em; a day
 missed is sent late, saying so, and every mail not sent is written to the team
-journal with its reason).
+journal with its reason), and (0.50.0)
+.BI "key " FINGERPRINT
+or
+.B key none
+(your own gpg key, by its full fingerprint, for the secret notepad of
+.BR \-\-manage\-team ,
+a front to
+.BR pass (1);
+written as
+.B key
+lines in the declaration).
 The attributes:
 .BR audit ,
 .B note
@@ -339,7 +349,12 @@ The attributes:
 .BR purge ,
 .BR config ,
 .BR equipe ,
-.BR archives .
+.BR archives ;
+and, not a perimeter,
+.B secret
+(0.50.0: holding the secret notepad \(em its store,
+.IR /var/lib/bob/secret ,
+opened to the account by ACLs, entries encrypted for its declared key).
 An action outside the declared perimeter of the account behind it is
 announced and asked again (a question
 .B \-y
@@ -507,7 +522,7 @@ version, said recorded), the lines that set it in the order they are read,
 each said winning, without effect, adding up or in its block, and BOB's
 findings.
 .B i
-and a line number, in a file of sshd or ssh, open the panel of that line, with
+and a line (chosen in a list since 0.50.0), in a file of sshd or ssh, open the panel of that line, with
 what
 .B "sshd \-t"
 .RB ( "ssh \-G" )
@@ -528,6 +543,29 @@ For ssh, one form per Host block, a new one before the first Host * or Match.
 Under
 .BR "sudo bob" ,
 what sshd applies is measured by root on the main file of its own list.
+Since 0.50.0 Bash, APT and Samba open a menu too: their files, then their
+settings (21 of bash, 30 of apt.conf, 28 of Samba), each beside what the tool
+applies, measured as the calling account (a login shell and a terminal shell
+traced with
+.BR "bash \-x" ,
+.BR "apt\-config dump" ,
+.BR "testparm \-s \-v" ),
+APT's sources and pins, Samba's shares; and an assisted edit, which writes
+your ~/.bashrc or BOB's own
+.IR /etc/profile.d/bob.sh ,
+BOB's own
+.I /etc/apt/apt.conf.d/99bob
+and
+.IR /etc/apt/preferences.d/00bob ,
+a source entry where it is, smb.conf in place. Right after the write the tool
+reads its files again (new shells started; apt's configuration, sources and
+preferences; testparm), and what it no longer reads gives the former text
+back at once. A value of a closed set, the line
+.B i
+or
+.B a
+opens and the keys to allow are chosen in a list; Esc on what a list opened
+comes back to it.
 .TP
 .B \-\-manage\-team
 The team on a full screen, like
@@ -558,6 +596,26 @@ Each step calls the
 same code as the command: the same checks, the same questions outside a
 declared perimeter (asked on the screen), the same traces. Without a
 terminal, a numbered menu does the same.
+Since 0.50.0,
+.B +
+makes an account
+.RB ( "useradd \-m" ,
+or busybox's
+.BR "adduser \-D" ),
+its access chosen: a password
+.BR passwd (1)
+asks on the terminal (BOB never sees it), an SSH key (the password field set
+to *), or none; each command is shown, then run through your own sudo or
+doas, and the account read again. The first row of the notepads opens the
+secret notepad: a front to
+.BR pass (1),
+one store in
+.I /var/lib/bob/secret
+opened by ACLs to the holders of the attribute
+.BR secret ,
+entries encrypted for each holder's declared gpg key, the recipients signed
+by a master; pass runs on the terminal as the calling account, never as root,
+with vim -i NONE -n or nano -I only.
 .TP
 .BI \-\-log\-max\-size= SIZE
 A ceiling on the size of the audit reports' folder (0.43.0):

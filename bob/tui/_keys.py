@@ -148,6 +148,14 @@ RENAME_GROUP = "rename_group"
 #: v0.49.0 (asked by the user, 5 December 2026) — t on the menu of --bob-tui:
 #: the table of every key, screen by screen (bob/tui/key_table.py).
 KEY_TABLE = "key_table"
+#: v0.50.0 (B-064, decided with the user, 11 December 2026) — + on
+#: --manage-team's team screen: an account that does not exist yet, made
+#: through the person's own sudo or doas (bob/tui/account_new.py).
+NEW_ACCOUNT = "new_account"
+#: v0.50.0 (B-047) — the secret notepad: c re-encrypts it for the declared
+#: keys (a master; not r, which relaunches with root), m declares your key.
+REENCRYPT = "reencrypt"
+MY_KEY = "my_key"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -345,6 +353,9 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     ROLLBACK_DELAY: (ord("t"), ord("T")),
     RENAME_GROUP: (ord("c"), ord("C")),
     KEY_TABLE: (ord("t"), ord("T")),
+    NEW_ACCOUNT: (ord("+"),),
+    REENCRYPT: (ord("c"), ord("C")),
+    MY_KEY: (ord("m"), ord("M")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -384,6 +395,9 @@ _GLYPH = {
     ROLLBACK_DELAY: "t",
     RENAME_GROUP: "c",
     KEY_TABLE: "t",
+    NEW_ACCOUNT: "+",
+    REENCRYPT: "c",
+    MY_KEY: "m",
 }
 
 

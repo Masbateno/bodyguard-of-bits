@@ -480,13 +480,14 @@ sudo bob --team grant carol audit,note,fix:firewall_network
 sudo bob --team grant dave audit
 sudo bob --team revoke carol fix:firewall_network
 sudo bob --team remove dave
+sudo bob --team key 0123…CDEF                 # your gpg key, for the secret notepad (0.50.0; none: withdrawn)
 bob --team                                    # the declaration, and your own perimeter
 sudo bob --manage-team                        # the same, on a full screen
 ```
 
 `--manage-team` is a full screen like `--manage-logs`: the team (the master,
 each member's attributes as boxes to tick — Space ticks, Enter applies; `n`
-adds an account, `d` removes one) and what is recorded; the journals are
+adds an account, `d` removes one, `+` makes a new one) and what is recorded; the journals are
 read in `--manage-logs`, the landing screen's third choice. Each
 change calls the same code as the commands, with the same checks, the same
 traces, and the same question outside a declared perimeter — asked on the
@@ -515,7 +516,40 @@ screen itself runs as you, and root checks the team's perimeter where it acts:
 creating the notepads, a member's rights — asked once, when `Enter` applies
 them (before, when the screen opened) — and a repair, which 0.45.1 did not
 check. A notepad's owner and the master are not asked. Nothing here is
-secret: root reads every notepad.
+secret: root reads every notepad — secrets go in the secret notepad, below.
+
+**Making an account** (v0.50.0) — `+` on the team's list, the last row of the
+list `n` offers, or a name typed that no account has. The name follows
+Debian's rule (`^[a-z_][a-z0-9_-]{0,31}$`); the account is made with the
+host's tool (`useradd -m -s /bin/bash`, `/bin/sh` where bash is missing;
+busybox's `adduser -D` where useradd is), and its access is chosen: a password
+— `passwd` asks it on the terminal, BOB never sees it —, an SSH key (one of
+yours, or a line pasted; the password field becomes `*`, since sshd without
+PAM refuses even a key to an account locked by `!`), or none for now. A home
+other accounts could read is closed (`chmod 700`). Every command is shown,
+then run on the terminal through your own sudo or doas; the account is read
+again afterwards, adding it to the team is proposed, and root writes the
+account made to the team journal.
+
+**The secret notepad** (v0.50.0) — the 🔐 row at the top of the notepads. A
+front to `pass`: BOB encrypts nothing and captures none of pass's output; pass and gpg
+run on your terminal, under your account and key, never as root, and only
+through `sudo bob --manage-team` (root writes each action to the team journal:
+the action, the entry's name, pass's code). One store per team,
+`/var/lib/bob/secret` (root's, 0770), opened by ACLs to the holders of the
+attribute `secret` — a master makes it and keeps it in step with the team.
+Each holder declares a gpg key (`m` on the screen, or `--team key`), its
+public part added to a keyring in the store; entries are encrypted for every
+declared key, pinned by fingerprint, and the recipients file is signed by a
+master (pass refuses one replaced or planted). Keys: `Enter` shows an entry
+(the screen cleared after, and its scrollback where the terminal honours that — a multiplexer or a recorder may keep it), `e` edits, `n` makes one, `d`
+removes one, `c` re-encrypts (a master), `m` declares your key. The editor is
+`vim -i NONE -n` or `nano -I` — measured to leave nothing outside `/dev/shm` —
+and no other; without a writable `/dev/shm`, editing is refused. Each entry
+says whether it is encrypted for every declared key. Limits: root, who can
+read any member's memory, is not kept out; a member taken out keeps what they
+read; entry names are in clear; gpg-agent keeps a passphrase in its cache for
+a while.
 
 | Attribute | Covers |
 |---|---|
@@ -527,6 +561,7 @@ secret: root reads every notepad.
 | `config` | `--ignore`, `--unignore`, `--reconfigure`, `--install-cron`, `--manage-cron`, `--test-email`, `--test-webhook`, `--install-completion` |
 | `equipe` | `--team grant`, `revoke`, `remove`, what is recorded (`--journals`); creating the notepads, a member's notepad rights and its repair (not asked of the notepad's owner) |
 | `archives` | deleting the journals' oldest archives (0.45.0) |
+| `secret` | not a perimeter: holding the secret notepad — its store opened to the account, entries encrypted for its key once declared (0.50.0) |
 
 The master holds every attribute. Reading (`--help`, `--explain`,
 `--history`, `--fix-journal`, `--team`, the views of `--manage-logs`) needs

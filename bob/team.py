@@ -52,6 +52,11 @@ _CONF_UID = 0
 #: The attributes (decided with the user): ``fix:<domain>`` per score domain,
 #: ``fix:*`` for all of them.
 BASE_ATTRIBUTES = ("audit", "note", "note-autres", "purge", "config", "equipe", "archives")
+#: v0.50.0 (B-047, decided with the user, 6 December 2026) — the secret
+#: notepad (pass): its entries are encrypted for the accounts holding it that
+#: declared a key (``--team key``); without a key, nothing it can decrypt.
+SECRET = "secret"
+BASE_ATTRIBUTES += (SECRET,)
 FIX_ALL = "fix:*"
 #: v0.45.0 (B-048, decided with the user, 23 November 2026) — editing and
 #: restoring the configuration files of one tool in bob --manage-config.
@@ -109,6 +114,9 @@ class Declaration:
     #: v0.46.0 (B-066) — the team's group, "" for GROUP (``team-group:``).
     group: str = ""
     digest: str = ""
+    #: v0.50.0 (B-047) — each account's OpenPGP key, its full fingerprint
+    #: (``key <account>: <fingerprint>``), declared by the account itself.
+    keys: "dict[str, str]" = field(default_factory=dict)
     #: Lines not understood (a declaration changed by hand), kept to be said.
     unread_lines: "list[str]" = field(default_factory=list)
     #: Owner of a declaration root does not own ("" when root's).
@@ -129,6 +137,14 @@ def parse(text: str, mail_text: str = "") -> Declaration:
             continue
         name, sep, rest = line.partition(":")
         name = name.strip()
+        words = name.split()
+        if sep and len(words) == 2 and words[0] == "key":
+            # v0.50.0 (B-047) — "key <account>: <fingerprint>", one per account.
+            if valid_fingerprint(rest.strip()) and words[1] not in decl.keys:
+                decl.keys[words[1]] = rest.strip().upper()
+            else:
+                decl.unread_lines.append(raw)
+            continue
         if not sep or not name or " " in name:
             decl.unread_lines.append(raw)
             continue
@@ -223,6 +239,14 @@ def valid_group_name(text: str) -> bool:
     return re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", text) is not None
 
 
+def valid_fingerprint(text: str) -> bool:
+    """v0.50.0 (B-047) — a full OpenPGP fingerprint: 40 hexadecimal digits
+    (version 4) or 64 (version 5 and 6); never a short key ID, which another
+    key can share."""
+    import re
+    return re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", text) is not None
+
+
 def valid_time(text: str) -> bool:
     """HH:MM, 00:00 to 23:59."""
     hh, sep, mm = text.partition(":")
@@ -242,6 +266,7 @@ def render(decl: Declaration) -> str:
     for account in sorted(decl.members):
         attrs = ", ".join(a for a in ATTRIBUTES if a in decl.members[account])
         lines.append(f"{account + ':':<{width + 1}} {attrs}\n".rstrip() + "\n")
+    lines += [f"key {account}: {decl.keys[account]}\n" for account in sorted(decl.keys)]
     return "".join(lines)
 
 
@@ -824,6 +849,22 @@ def group_ran(command: "list[str]", code: int, *, t, say=None) -> bool:
     return done
 
 
+def account_created(name: str, access: str, code: int, *, t, say=None) -> bool:
+    """Served (a dialog), v0.50.0 (B-064) — an account a screen made through
+    the person's own sudo or doas, written to the team journal: its name and
+    the access chosen (password, key, none — never a password: BOB reads
+    none), the last command's code as the screen sent them; whether the
+    account exists now, read by root itself. Root runs nothing here.
+    Returns that measure."""
+    from bob import account_create as AC
+    if type(name) is not str or not AC.NAME_RE.match(name) or access not in AC.ACCESS or type(code) is not int:
+        raise ValueError("not an account BOB makes")
+    done = AC.made(name).exists
+    _record(t, "team", say=say, op="account", account=name, attributes=[], value=access, rc=code,
+            effect="done" if done else "not_done")
+    return done
+
+
 def group_lines(decl: Declaration, t, gap: "dict | None" = None) -> "list[str]":
     """What is said of the gap, each command on its own line. v0.46.0
     (B-060, decided with the user, 4 December 2026): the command line says
@@ -912,7 +953,7 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
     Returns what to print; raises TeamError when nothing was done."""
     op, rest = (args[0], args[1:]) if args else ("", [])
     if op not in ("init", "grant", "revoke", "remove", "handover", "master",
-                  "mail", "mail-when", "mail-at", "mail-summary", "group"):
+                  "mail", "mail-when", "mail-at", "mail-summary", "group", "key"):
         raise TeamError("usage")
     if os.geteuid() != _CONF_UID:
         raise TeamError("needs_root")
@@ -942,6 +983,8 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
         return _mail_command(decl, op, rest, t, say=say)
     if op == "group":
         return _group_command(decl, rest, t, say=say)
+    if op == "key":
+        return _key_command(decl, rest, t, say=say)
     if not rest:
         raise TeamError("usage")
     account = rest[0]
@@ -976,9 +1019,38 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
     # v0.45.0 (B-052) — the team's notepad follows the team (decided with the
     # user): its ACL is brought back to the declared accounts.
     synced = _sync_notepad(decl, t, say)
+    _sync_secret(decl, t, say)
     after = ", ".join(perimeter(decl, account)) if account in decl.members else ""
     return [t(f"team.done.{op}", account=account, attributes=after or t("team.no_attributes"))] \
         + ([synced] if synced else [])
+
+
+def _key_command(decl: Declaration, rest: "list[str]", t, *, say=None) -> "list[str]":
+    """``--team key FINGERPRINT`` (``none`` withdraws it) — v0.50.0 (B-047,
+    decided with the user, 6 December 2026): each account declares its own
+    key, never another's; a master's or a member's. The secret notepad's
+    entries are encrypted for these keys once a master re-encrypts it."""
+    if len(rest) != 1:
+        raise TeamError("usage")
+    account = _actor()
+    if account is None:                  # whose key: never guessed
+        raise TeamError("no_login")
+    if account not in masters(decl) and account not in decl.members:
+        raise TeamError("not_member", account=account)
+    value = rest[0]
+    if value == "none":
+        if account not in decl.keys:
+            raise TeamError("no_key", account=account)
+        del decl.keys[account]
+    elif valid_fingerprint(value):
+        decl.keys[account] = value.upper()
+    else:
+        raise TeamError("bad_fingerprint", value=value)
+    new_digest = write(decl)
+    _record(t, "team", say=say, op="key", account=account, attributes=[],
+            value=decl.keys.get(account, "none"), digest=new_digest, mail_digest=decl.mail_digest)
+    return [t("team.done.key_none" if value == "none" else "team.done.key", account=account,
+              fingerprint=decl.keys.get(account, ""))]
 
 
 def _as_master(decl: Declaration, action: str, t, say=None) -> str:
@@ -1153,6 +1225,24 @@ def _sync_notepad(decl: Declaration, t, say=None) -> "str | None":
             else (exc.strerror or type(exc).__name__)
         (say or _say)("  " + t("notepads.sync_failed", reason=reason))
         return None
+
+
+def _sync_secret(decl: Declaration, t, say=None) -> None:
+    """v0.50.0 (B-047) — the secret notepad, where it exists, opened to the
+    holders of ``secret`` as they now are (re-encrypting is a master's, said
+    on its screen). A failure is said, never raised."""
+    from bob import secret
+    try:
+        if not secret.DIR.is_dir():
+            return
+        done = secret.sync(decl, t, lambda kind, **data: _record(t, kind, say=say, **data))
+    except (secret.SecretError, OSError) as exc:
+        reason = t(f"secret.err.{exc.key}", **exc.vars) if isinstance(exc, secret.SecretError) \
+            else (exc.strerror or type(exc).__name__)
+        (say or _say)("  " + t("secret.sync_failed", reason=reason))
+        return
+    if done:
+        (say or _say)("  " + done)
 
 
 def run(args: "list[str]", t) -> int:

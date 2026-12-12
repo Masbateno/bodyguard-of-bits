@@ -6,6 +6,410 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.50.0] — 12-12-2026
+
+**Mineure — Bash, APT, Samba dans `--manage-config` ; des comptes créés depuis BOB ; un bloc-notes secret sur pass ; valeurs aux couleurs de l'audit.**
+
+Ce qui change, pour quel hôte :
+
+- **Vous ouvrez `bob --manage-config`** : les entrées Bash, APT et Samba
+  ouvrent un menu, comme celle de SSH depuis la 0.48.0 — leurs fichiers, comme
+  avant, puis leurs réglages à côté de ce que l'outil applique, et une
+  modification assistée (sections 1 à 3).
+- **Vous utilisez `--manage-team`** : `+` crée un compte (section 4) ; une
+  ligne 🔐 en tête des blocs-notes ouvre le bloc-notes secret (section 5) ;
+  `x` sur les commandes du groupe en prend une, plusieurs ou toutes.
+- **Vous lancez `--team`** : une nouvelle action, `--team key EMPREINTE|none`,
+  et un nouvel attribut, `secret` (section 5).
+- **Tous les écrans et le rapport texte** : des valeurs en colonnes, colorées
+  par le verdict de l'audit (section 6) ; des listes au lieu de la saisie ;
+  Échap ramène à la liste ; du bleu et du violet (section 7).
+- **La base de connaissances SSH** (0.48.0) : 11 fiches corrigées après une
+  revue externe, chaque correction mesurée ou lue dans le manuel d'OpenSSH
+  (section 8).
+- **Tout le reste** : rien ne change. Aucun changement de score, de clé de
+  constat, de schéma JSON, de colonne CSV ni de code de sortie.
+
+### 1. Bash (B-077)
+
+Demandé par l'utilisateur (6 décembre 2026 : « l'équivalent de ce qui a été
+fait pour ssh mais pour bash, en priorité »). `--manage-config` › Bash : 1 ses
+fichiers, 2 ses réglages.
+
+- **Les réglages** : 21 (taille, fichier et filtres de l'historique, `umask`,
+  limite des fichiers core, `TMOUT`, `PATH`, `PROMPT_COMMAND`, `noclobber`,
+  options `shopt`, `EDITOR`, `PAGER`…), chacun avec ce que dit le manuel de
+  bash et ce que bash applique pour votre compte, mesuré à l'ouverture de la
+  liste : un shell de connexion et un shell de terminal sont lancés sous votre
+  compte avec un environnement vidé, et la trace de bash lui-même (`-x`, avec
+  un `PS4` qui nomme fichier et ligne) dit quelle ligne de quel fichier a posé
+  une valeur quand elle montre une commande que BOB lit comme la posant (une
+  affectation, `export` ou `declare`, `unset`, `shopt`, `set -o`, `umask`,
+  `ulimit`). Quand aucune ligne de ce genre n'a tourné, le panneau le dit, et
+  d'où vient sinon la valeur (`umask` : la session, `pam_umask` de PAM ou
+  `login.defs`), sauf si une commande que BOB ne lit pas l'a posée. Une ligne qui
+  ne s'est pas exécutée (une condition, une fonction) est dite ; une valeur
+  qui diffère de la dernière ligne qui la pose l'est aussi, la mesure faisant
+  foi. Lancé en root, bash ignore le `PS4` dont la trace a besoin : les valeurs
+  sont mesurées, la ligne qui les pose n'est pas connue, et l'écran le dit.
+- **La modification assistée** n'écrit que deux fichiers : votre
+  `~/.bashrc`, ou, pour tous les comptes, le fichier de BOB
+  `/etc/profile.d/bob.sh` (créé par root, 0644, à la première écriture ; jamais
+  un fichier de la distribution, qu'une mise à jour peut remplacer). Une
+  valeur est changée sur la dernière ligne qui la pose quand cette ligne est
+  seule, hors de tout bloc, et que rien après ne la repose ; sinon une ligne
+  est ajoutée à la fin, sous la marque de BOB. `PATH` et `PROMPT_COMMAND` sont
+  montrés, jamais écrits. `bob.sh` est lu par `sh` aussi : une ligne `shopt` y
+  va dans un test de `$BASH_VERSION`.
+- **Le filet** : juste après l'écriture, un nouveau shell de connexion et un
+  nouveau shell de terminal sont lancés. Si l'un ne démarre plus — une erreur,
+  ou pas de réponse en dix secondes —, l'ancien texte revient aussitôt (un
+  `bob.sh` créé par cette écriture est retiré). Des mots nouveaux sur la sortie
+  d'erreur de bash sont montrés et le changement est redemandé. Puis les
+  valeurs sont remesurées, et une qui n'est toujours pas la valeur demandée est
+  dite avec la ligne qui la repose après, ou « le fichier de BOB n'y est pas
+  lu » (un shell de terminal sur Debian, Ubuntu ou Mint ne lit
+  `/etc/profile.d` qu'à la connexion).
+
+### 2. APT (B-078)
+
+`--manage-config` › APT : 1 ses fichiers, 2 ses réglages, 3 ses sources,
+4 ses épinglages.
+
+- **Les réglages** : 30 d'`apt.conf` (les interrupteurs d'authentification,
+  `Check-Valid-Until`, `APT::Periodic::*`, les mises à jour automatiques et
+  leur redémarrage, recommandés et suggérés, mandataires,
+  `APT::Sandbox::User` ; les commandes qu'apt lance autour de dpkg et d'`apt
+  update` montrées, jamais écrites), chacun à côté de la valeur que donne
+  `apt-config dump` et des lignes qui la posent, dans l'ordre d'apt
+  (`APT_CONFIG`, puis les fichiers d'`apt.conf.d` par ordre de nom, puis
+  `apt.conf` ; la dernière lue l'emporte).
+- **Les sources** : chaque entrée, sur une ligne ou deb822, désactivées
+  comprises, dite lue ou non par apt (`apt-get indextargets`), avec les
+  priorités qu'`apt-cache policy` lui donne. `a` sur une entrée l'active ou la
+  désactive, retire une option qui coupe sa vérification de signature
+  (`trusted=yes`, `allow-insecure`…), ou nomme son trousseau (`signed-by`) ;
+  l'entrée est changée là où elle est, toute autre ligne gardée. BOB n'ajoute
+  jamais `trusted=yes`.
+- **Les épinglages** : chacun dans l'ordre d'apt, avec l'échelle des
+  priorités d'apt et la priorité que donne `apt-cache policy`. Mesuré (apt
+  2.8.4, et 3.0.4 en conteneur Debian 13), et lu dans le source d'apt
+  (`apt-pkg/policy.cc`) : un épinglage qui nomme des paquets l'emporte sur
+  tout épinglage `Package: *`, où que l'un et l'autre soient lus, et entre
+  eux le premier qui correspond à une version l'emporte ; entre épinglages
+  `Package: *`, le premier qui correspond à un index donne sa priorité à cet
+  index, et une version prend la plus haute priorité des index qui la
+  portent — le « maximum » d'apt_preferences(5). Les écrans le disent en ces
+  termes. `n` ajoute un épinglage au fichier de BOB
+  `/etc/apt/preferences.d/00bob`, lu le premier de son dossier ; avant
+  l'écriture, un épinglage lu avant lui qui tient les mêmes paquets est dit,
+  et, pour un épinglage `Package: *`, tout épinglage qui nomme des paquets.
+- **La modification assistée** d'un réglage écrit le fichier de BOB
+  `/etc/apt/apt.conf.d/99bob` (à root, 0644) ; une valeur reposée par un
+  fichier lu après lui est dite avant l'écriture. Le texte est d'abord vérifié
+  par apt sur une copie ; juste après l'écriture, apt relit sa configuration,
+  ses sources et ses préférences (`apt-config dump`, `apt-get indextargets`,
+  `apt-cache policy`) : ce qui se lisait avant et ne se lit plus rend aussitôt
+  l'ancien texte.
+
+### 3. Samba (B-079)
+
+`--manage-config` › Samba : 1 ses fichiers, 2 les paramètres de `[global]`,
+3 les partages.
+
+- **Les paramètres** : 28 (protocoles, signature, chiffrement, NTLM et accès
+  anonyme, invités, interfaces, chemin d'un partage, ses hôtes et comptes
+  admis, ses droits d'écriture et ses masques…), chacun à côté de la valeur
+  que donne `testparm -s -v` — lancé sous votre compte, si bien qu'un fichier
+  que ce compte ne peut pas lire fait refuser testparm, c'est dit, rien n'est
+  mesuré (testparm 4.19.5 : code 1) — et de la ligne qui la pose. Un partage montre la valeur qu'il tient de `[global]`, et le paramètre
+  posé dans `[global]` avant que le partage soit déclaré (mesuré : un paramètre
+  de partage dans `[global]` n'atteint que les partages déclarés après lui).
+  Un paramètre global écrit dans un partage est dit ignoré (testparm l'ignore
+  et sort quand même avec le code 0) ; un include qui nomme un fichier par
+  client (`%m`, `%U`…) est dit non suivi.
+- **La modification assistée** écrit `smb.conf` sur place (Samba ne lit
+  aucun dossier de fragments de lui-même : un `include` nomme chaque
+  fichier) : une valeur est changée sur la ligne qui la donne
+  quand cette ligne est dans `smb.conf`, seule, et que rien de lu après ne la
+  repose ; sinon elle est ajoutée en fin de section. Un partage est créé en fin
+  de fichier, ou retiré avec tous ses blocs de `smb.conf` (un partage qui a des
+  lignes dans un fichier inclus n'est pas retiré ici). Avant l'écriture,
+  testparm sur une copie montre ce que Samba appliquera autrement ; après,
+  testparm recharge les fichiers (l'ancien texte revient aussitôt s'il ne les
+  charge plus), puis le rechargement de smbd est proposé et lancé seulement
+  sur confirmation. Jamais écrits : un paramètre global dans un partage, une
+  valeur finie par une barre oblique inverse, un saut de ligne.
+
+Les trois panneaux suivent les conventions de SSH : le texte du manuel à part
+de ce qui est mesuré, les constats de BOB sur le réglage à côté, `i` sur la vue
+d'un fichier ouvre le panneau d'une ligne, `a` son formulaire.
+
+### 4. Créer un compte (B-064)
+
+Conçu avec l'utilisateur (6, 10 et 11 décembre 2026). Dans `--manage-team` :
+`+` sur la liste de l'équipe ; une dernière ligne « ➕ Un compte qui n'existe
+pas encore… » dans la liste que propose `n` ; un nom tapé sans compte est
+proposé à la création.
+
+- **Le nom** suit la règle de Debian (`^[a-z_][a-z0-9_-]{0,31}$` ; useradd
+  accepte lui-même `Bob`, `1abc`, `a.b` — mesuré) ; un compte ou un groupe
+  existant est refusé, la règle dite.
+- **Les commandes** : `useradd -m -s /bin/bash NOM` (`/bin/sh` là où bash
+  manque — l'`adduser` de busybox accepte un shell qui n'existe pas, mesuré),
+  ou `adduser -D` de busybox là où useradd manque (Alpine). Un dossier
+  personnel lisible par les autres (busybox le crée en 2755, mesuré) reçoit
+  `chmod 700`, montré avec le reste.
+- **L'accès**, au choix : un mot de passe — `passwd NOM` se lance dans le
+  terminal et le demande ; BOB ne voit, ne transmet ni n'écrit jamais un mot
+  de passe, et un `passwd` laissé sans réponse est dit (le compte reste
+  verrouillé) ; une clé SSH — une des vôtres, choisie dans une liste
+  (section 7), ou une ligne collée —, écrite dans le
+  `~/.ssh/authorized_keys` du compte (dossier 700, fichier 600), le champ du
+  mot de passe mis à `*` ; ou aucun pour l'instant.
+- **Pourquoi `*`** : useradd et l'`adduser` de busybox laissent tous deux
+  `!`, que sshd sans PAM (Alpine) lit comme un compte verrouillé — une clé y
+  était refusée (« account is locked ») ; avec `*`, la clé a ouvert une session
+  sur Debian 13, Fedora 44 et Alpine 3.24. Le `passwd -u` de busybox sur `!`
+  laisse un mot de passe vide : BOB ne le lance jamais.
+- Chaque commande est montrée entière, puis lancée dans le terminal par votre
+  propre sudo ou doas, le code de chaque étape dit ; le compte est relu ensuite
+  (son shell, le mode de son dossier, le champ de son mot de passe — un code 0
+  ne prouve rien). L'ajout à l'équipe est alors proposé, ses rôles choisis.
+  Root écrit « compte créé » au journal d'équipe, avec l'accès choisi et ce
+  qu'il a relu lui-même.
+
+### 5. Le bloc-notes secret (B-047)
+
+Demandé par l'utilisateur (23 novembre 2026), décidé le 11 décembre 2026
+après une mesure. BOB ne chiffre rien lui-même et ne capture rien de la
+sortie de pass : `pass` (le gestionnaire de mots de passe standard) et gpg
+tournent dans votre terminal, sous votre compte et votre clé.
+
+- **Le magasin** : un par équipe, `/var/lib/bob/secret` (à root, 0770), ouvert
+  par des ACL POSIX aux comptes qui ont le nouvel attribut `secret` (un maître
+  a tous les attributs), posées par root après une confirmation, comme les
+  droits des blocs-notes.
+- **Les clés** : chaque compte déclare la sienne (`--team key EMPREINTE`, ou
+  `m` à l'écran, qui liste vos clés secrètes gpg), sa partie publique ajoutée à
+  un trousseau dans le magasin. Les entrées sont chiffrées pour chaque
+  détenteur qui a déclaré une clé, chacune épinglée par son empreinte
+  complète ; un détenteur sans clé ne peut pas les déchiffrer, c'est dit —
+  l'ACL du magasin lui laisse voir les noms des entrées et leurs fichiers
+  chiffrés.
+- **Le fichier des destinataires** (`.gpg-id`) est signé par un maître : BOB
+  donne à pass `PASSWORD_STORE_SIGNING_KEY` à chaque appel. Mesuré : un membre
+  peut remplacer ce fichier (le dossier lui est ouvert en écriture) et chaque
+  modification suivante serait chiffrée pour lui seul ; signé, un `.gpg-id`
+  remplacé, re-signé ou planté est refusé par pass. Seul un maître rechiffre
+  (`c`).
+- **L'écran** : une ligne « 🔐 Le bloc-notes secret (pass) » en tête des
+  blocs-notes. Entrée affiche une entrée, `e` la modifie, `n` en crée une, `d`
+  en supprime une, `c` rechiffre, `m` déclare votre clé ; pass tourne dans le
+  terminal, jamais capturé ; après l'affichage d'une entrée, l'écran est
+  effacé et il est demandé au terminal d'effacer son historique de défilement
+  (un terminal qui l'ignore, un multiplexeur ou un enregistreur de session peut
+  le garder — non mesuré). Chaque entrée dit, lue sans la
+  déchiffrer (les paquets gpg), si elle est chiffrée pour toutes les clés
+  déclarées, en manque une, ou nomme aussi une clé que personne n'a déclarée.
+  Le journal d'équipe reçoit l'action, le nom de l'entrée et le code de pass —
+  jamais un secret.
+- **L'éditeur**, réglé d'après une mesure (11 décembre 2026) : vim gardait le
+  texte modifié dans `~/.viminfo`, nano (avec le `/etc/nanorc` de Mint) ce
+  qui était cherché dans son historique de recherche ; `vim -i NONE -n` et
+  `nano -I` n'ont rien laissé hors de `/dev/shm`. BOB ne lance que ces deux-là ;
+  un autre éditeur est refusé, la raison dite. Sans `/dev/shm` inscriptible,
+  pass mettrait le texte en clair dans `/tmp`, sur disque, sans demander : BOB
+  refuse alors de modifier.
+- pass ne se lance que par `sudo bob --manage-team` (root écrit le journal),
+  et jamais en root.
+
+Limites, dites à l'écran : root, qui peut lire la mémoire de tout membre,
+n'est pas tenu à l'écart ; un membre retiré garde ce qu'il a lu, et toute copie
+faite avant ; les noms des entrées ne sont pas chiffrés. Aussi : gpg-agent
+garde une phrase de passe en cache (10 minutes par défaut) ; un membre qui
+lance pass hors de BOB, sans la clé de signature, peut encore chiffrer une
+entrée pour lui seul — mesuré, et montré sur cette entrée (« non chiffrée pour
+… »).
+
+### 6. Des valeurs en colonnes, colorées par l'audit (B-080)
+
+Demandé par l'utilisateur (10 décembre 2026 : sur la modification assistée de
+`sshd_config`, puis « il faut que la logique s'applique partout »).
+
+- **Colonnes** : sur chaque écran, les valeurs d'une ligne s'alignent sur
+  celles des autres lignes (formulaires, listes de fichiers, copies, sources,
+  épinglages, partages, clés, l'équipe, le carnet d'adresses, les journaux) ;
+  dans le rapport texte, les informations système, les déductions, le
+  contexte de risque, et les adresses et ports de la section des journaux
+  suivent leur plus longue valeur au lieu d'une largeur fixe (une adresse IPv6
+  ou une longue raison de déduction poussait la colonne suivante), comme les
+  libellés du bandeau d'audit et `bob --explain list` (une clé de 42
+  caractères débordait de ses 40). Une raison plus longue que la colonne
+  envoie ses points à la ligne suivante.
+- **Couleurs** : une valeur mesurée prend la couleur du verdict de l'audit
+  sur elle — vert quand sa vérification a tourné sans constat, jaune pour un
+  avertissement, rouge pour une alerte ; aucune quand la vérification n'a pas
+  tourné, n'a pas été lue, n'a donné qu'une information, ou que la valeur est
+  un défaut ou la valeur d'un fichier non appliquée. Les valeurs de Bash et les
+  blocs `Host` du client SSH s'alignent sans couleur : l'audit ne juge pas la
+  valeur montrée là.
+
+### 7. Tous les écrans
+
+- **Ce que BOB peut lister se choisit dans une liste, jamais ne se tape**
+  (demandé par l'utilisateur le 11 décembre 2026) : les clés à autoriser sur
+  un compte (votre `~/.ssh`, puis celles de votre agent, `ssh-add -L` ;
+  plusieurs à la fois, une confirmation qui les nomme), la clé d'un nouveau
+  compte, une valeur d'un ensemble fermé dans les formulaires assistés (SSH,
+  Bash, APT, Samba), la ligne qu'ouvre `i` ou `a`, le trousseau `signed-by`
+  d'APT (les dossiers que sources.list(5) recommande). Là où une valeur hors de
+  la liste reste possible, la dernière ligne le dit (« Coller une ligne de clé
+  publique… », « Un autre chemin… »).
+- **Échap sur ce qu'une liste a ouvert revient à cette liste**, son curseur
+  sur la ligne ouverte : les panneaux qu'ouvre `i` (SSH, Bash, Samba, APT) et
+  les formulaires qu'ouvre `a` (sources APT, Samba), le fichier relu après
+  qu'un formulaire a écrit.
+- **Bleu et violet** (demandés par l'utilisateur le 11 décembre 2026) : sur
+  les lignes d'avertissement des écrans et dans la prose de `--explain` et des
+  bases de connaissances, les outils, paquets, distributions et termes réseau
+  que BOB nomme sont en bleu (listes fermées), une commande est violette d'un
+  bout à l'autre. Les menus, les intertitres, les lignes d'un fichier, les
+  lignes brutes de l'audit et les rapports ne prennent pas ces couleurs.
+- **Journaux** : tout événement qui porte une valeur l'écrit après « — », si
+  bien que les colonnes des journaux s'alignent (les déclarations d'équipe et
+  les événements de fichier du journal admin étaient décalés).
+- `--manage-team` : le groupe de l'équipe en gras ; `x` sur les commandes du
+  groupe en lance une, plusieurs (Espace, ou une sélection comme `1,3` ou
+  `2-4`) ou toutes ; le bloc-notes privé d'un membre que vous ne pouvez pas
+  lire dit à qui il est et qui l'ouvre (`p`), au lieu de « Permission
+  denied ».
+
+### 8. La base de connaissances SSH, corrigée
+
+Une revue externe des 62 fiches (0.48.0) a été jugée point par point ; ce qui
+a été mesuré — sshd lancé sous un compte ordinaire sur 127.0.0.1, clés
+jetables, OpenSSH 9.6p1 — ou lu dans le manuel d'OpenSSH est corrigé, en
+anglais et en français (14 textes de 11 fiches) :
+
+- le `PasswordAuthentication no` du client, seul, laisse encore PAM demander
+  « Password: » par keyboard-interactive ; le refus n'est immédiat qu'avec
+  `KbdInteractiveAuthentication no` en plus ;
+- un `Host *` en tête ne fixe que les valeurs qu'il pose (`ssh -G` garde le
+  `Port` d'une section suivante) ;
+- `StrictHostKeyChecking no` face à une clé d'hôte changée avertit et coupe
+  mot de passe, keyboard-interactive, agent, X11 et redirections de ports —
+  mais une clé ouvre encore la session ;
+- le `HostKeyAlgorithms` du serveur qui écarte le type de clé sous lequel un
+  client le connaît — mesuré avec OpenSSH 9.6p1 des deux côtés, autres
+  versions non mesurées : un client qui ne connaissait l'hôte que par une clé
+  ECDSA, un serveur qui ne proposait qu'ed25519, `ask` (le défaut) et un
+  terminal pour répondre — « REMOTE HOST IDENTIFICATION HAS CHANGED »,
+  « Host key verification failed », aucune question posée ; un client qui ne
+  propose aucun des algorithmes du serveur — « no matching host key type
+  found ». La fiche commence désormais par « Mesuré avec OpenSSH 9.6 » ;
+- `UserKnownHostsFile /dev/null` : `ask` redemande à chaque fois ; le fichier
+  global reste vérifié ;
+- lu dans le manuel : `MaxStartups` (une probabilité linéaire), `PermitTunnel`
+  (`yes` = les deux sortes), `ControlPersist` (`no` ferme), `PermitRootLogin`
+  et `PermitEmptyPasswords` (sous réserve des autres règles), `ForwardAgent`
+  (utilisable par tout processus du compte distant, mesuré, et par son root).
+
+La même erreur est corrigée dans `--explain ssh.client_strict_host_no` et
+`ssh.client_known_hosts_devnull`, et dans le texte du constat
+`ssh.client_strict_host_no` (sa clé, son niveau et ses points inchangés).
+
+### Corrigé
+
+Présent dans des versions publiées, trouvé en construisant celle-ci :
+
+- `e` sur `smb.conf` (0.45.0) : la vérification sur une copie laissait passer
+  un paramètre global écrit dans un partage — testparm l'ignore et sort avec
+  le code 0 —, alors que l'écran promettait aussi les avertissements de
+  testparm ;
+- les écrans : le libellé « phrase de passe » débordait de ses 14 colonnes ;
+  une longue ligne était coupée à un trait d'union (`keyboard-interactive`
+  coupé en deux) ; le compte d'une copie était coupé à 12 caractères, sans sa
+  couleur ;
+- les journaux : les déclarations d'équipe et les événements de fichier du
+  journal admin n'avaient pas de « — », si bien que leurs colonnes ne
+  s'alignaient pas sur les autres.
+
+Jamais publié : un nom fini par un saut de ligne passait la règle des noms de
+compte de BOB (`$` là où `\Z` était voulu) — trouvé par les tests ; tant que
+`00bob` n'existait pas, le formulaire d'épinglage disait lu avant le fichier de
+BOB tout épinglage des mêmes paquets, même lu après lui — trouvé en répondant
+à la revue externe.
+
+### Mesuré
+
+- **Bash** : bash 5.2.21 sur le poste du développeur (6 décembre 2026) ; un
+  passage des écrans en conteneur.
+- **APT** : apt 2.8.4 (poste) et apt 3.0.3 (conteneur Debian 13) : `99bob`
+  créé et appliqué, une entrée deb822 désactivée, un épinglage écrit, une
+  modification cassée refusée avant l'écriture. Quel épinglage l'emporte
+  (apt 2.8.4 sur le poste, 3.0.4 en conteneur Debian 13, le 12 décembre 2026 ;
+  deux dépôts locaux, sans root ni réseau) : deux épinglages `Package: *` qui
+  correspondent à un même index — le premier l'emporte, dans les deux
+  ordres ; une version portée par deux index épinglés à 400 et 600 — 600,
+  dans les trois ordres essayés ; un épinglage qui nomme le paquet à 300 et un
+  épinglage `Package: *` à 900 — 300, dans les deux ordres ; deux épinglages
+  qui nomment le paquet — le premier l'emporte, dans les deux ordres.
+- **Samba** : testparm 4.19.5 (poste) et 4.22.11 (conteneur Debian 13) : un
+  paramètre écrit, un partage créé puis retiré, le rechargement proposé.
+- **Comptes** : conteneurs Debian 13, Fedora 44 et Alpine 3.24 (11 décembre
+  2026) : un compte à clé (`*`, `.ssh` 700, `authorized_keys` 600) a ouvert une
+  session SSH sur les trois ; le dossier 2755 d'Alpine passé à 700 ; un mot de
+  passe demandé par `passwd` dans le terminal (Debian).
+- **Bloc-notes secret** : conteneurs Debian 13 (pass 1.7.4, gpg 2.4.7) et
+  Linux Mint 22.3 (vim 9.1, nano 7.2), trois comptes : le magasin partagé et
+  ses ACL, le chiffrement pour un autre membre, le `.gpg-id` signé (remplacé,
+  re-signé, planté : refusé), un membre retiré, les traces des éditeurs,
+  `/tmp` sans `/dev/shm`.
+- **Les clés de l'agent** (`ssh-add -L`, OpenSSH 9.6) : un agent vide sort avec
+  le code 1, un agent qui ne répond pas avec le code 2 ; les deux sont dits.
+
+Non mesuré : Bash, APT et Samba sur un hôte réel (hors conteneur) ; le
+bloc-notes secret sur un hôte réel, et avec vi ou neovim (refusés, à mesurer) ;
+le contexte SELinux, sur une Fedora en mode enforcing, du `~/.ssh` que BOB
+crée ; les couleurs des écrans sur un vrai terminal autre que celui du
+développeur.
+
+### Ce qui ne change pas
+
+- Aucun changement de score, de clé de constat, de niveau, de points, de sens
+  d'option, de sens de code de sortie, de schéma JSON ni de colonne CSV ;
+  `EXPLAIN_KEYS` inchangé.
+- Nouveau : `--team key EMPREINTE|none` ; l'attribut `secret` ; les lignes
+  `key COMPTE: EMPREINTE` de la déclaration ; quatre opérations que root sert
+  (un fichier écrit par BOB rendu quand un nouveau shell ne démarre plus, un
+  compte créé, le magasin secret tenu au pas de l'équipe, ce que pass a
+  lancé) ; la commande d'installation de pass, dite quand pass manque.
+- Sorties qui changent : la largeur des colonnes du rapport texte (ci-dessus) ;
+  le texte du constat `ssh.client_strict_host_no` ; les textes des événements
+  des journaux (« — ») ; les couleurs des écrans.
+
+### Le banc
+
+Un test des blocs-notes lisait le vrai `/var/lib/bob` du poste, et les tests
+des écrans Samba lançaient la vérification Samba de l'hôte : les deux sont
+désormais tenus aux dossiers du test. Deux gardes des colonnes des journaux
+étaient devenues inertes une fois que les événements écrivaient « — » (le
+run complet des mutations l'a dit) : celle du retour à la ligne n'essayait
+qu'une largeur, dont la coupure ne tombait plus sur une espace — elle essaie
+désormais chaque largeur de 80 à 199 ; le remplissage du mot d'action est
+désormais testé dans le texte de chaque événement, tel que l'imprime le
+résumé quotidien des maîtres, puisque `--journals show` aligne lui-même les
+colonnes.
+
+**Tests** 29385 → **31218** (nouveaux : `test_v0500_bash_*`,
+`test_v0500_apt_*`, `test_v0500_samba_*`, `test_v0500_account_create.py`,
+`test_v0500_secret.py`, `test_v0500_columns.py`, `test_v0500_pick.py`,
+`test_v0500_tool_colour.py`, `test_v0500_ssh_kb_measured.py`), mutations
+3214 → **3486**, toutes tuées.
+
+---
+
 ## [0.49.0] — 06-12-2026
 
 **Mineure — des audits lancés depuis `--bob-tui`, leurs correctifs choisis là ; les commandes que BOB propose se lancent sur demande, ou disent pourquoi pas.**

@@ -412,27 +412,27 @@ def display_log_results(logs_result, snapshot, log_report, config, t, report) ->
             report.write_raw(_skipped_line(log_report, t))
         report.write_raw("")
         report.write_raw(f"--- {t('logs.top_ips')} ---")
-        for ip, count in log_report.top_ips:
-            geo = get_ip_geo(ip, lang=config.lang)
-            geo_str = f" ({geo})" if geo else ""
-            report.write_raw(f"  {ip:<20}{geo_str:<30} {count} {t('logs.attempts')}")
+        # v0.50.0 — in columns padded to the longest shown (an IPv6 address
+        # overran the fixed 20, and the counts followed it).
+        from bob._columns import table
+        for line in table([[ip, f"({geo})" if (geo := get_ip_geo(ip, lang=config.lang)) else "",
+                            f"{count} {t('logs.attempts')}"] for ip, count in log_report.top_ips]):
+            report.write_raw("  " + line)
         report.write_raw("")
         report.write_raw(f"--- {t('logs.top_ports')} ---")
-        for port, count in log_report.top_ports:
-            report.write_raw(f"  {port:<12} {count} {t('logs.attempts')}")
+        for line in table([[str(port), f"{count} {t('logs.attempts')}"] for port, count in log_report.top_ports]):
+            report.write_raw("  " + line)
         report.write_raw("")
         # v0.38.0 — the criterion said (a real audit read "no repeated
         # attempts" beside 9390 blocks from one LAN address on 2705 ports).
         from bob.checks.logs import BRUTEFORCE_THRESHOLD, BRUTEFORCE_WINDOW_S
         report.write_raw(f"--- {t('logs.brute_title', threshold=BRUTEFORCE_THRESHOLD, window=BRUTEFORCE_WINDOW_S)} ---")
         if log_report.brute_hits:
-            for hit in log_report.brute_hits:
-                geo = get_ip_geo(hit.src_ip, lang=config.lang)
-                geo_str = f" ({geo})" if geo else ""
-                report.write_raw(
-                    f"  {hit.src_ip:<20}{geo_str:<30}"
-                    f" {hit.port_proto:<12} {hit.count} {t('logs.attempts')}"
-                )
+            from bob._columns import table
+            for line in table([[hit.src_ip, f"({geo})" if (geo := get_ip_geo(hit.src_ip, lang=config.lang)) else "",
+                                hit.port_proto, f"{hit.count} {t('logs.attempts')}"]
+                               for hit in log_report.brute_hits]):
+                report.write_raw("  " + line)
         else:
             report.write_raw(f"  {t('logs.brute_none', threshold=BRUTEFORCE_THRESHOLD, window=BRUTEFORCE_WINDOW_S)}")
         report.write_raw("")

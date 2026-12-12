@@ -1062,6 +1062,9 @@ _PACKAGE_NAMES: "dict[str, dict[str, str | None]]" = {
     "firewalld":     {"apt": "firewalld",     "dnf": "firewalld", "pacman": "firewalld", "apk": "firewalld", "zypper": "firewalld"},
     "borgmatic":     {"apt": "borgmatic",     "dnf": "borgmatic", "pacman": "borgmatic", "apk": "borgmatic", "zypper": None},
 
+    # v0.50.0 (B-047) — measured on Debian 13, Fedora 44, Alpine 3.24 (11 December 2026).
+    "pass":          {"apt": "pass",          "dnf": "pass",      "pacman": None,        "apk": "pass",      "zypper": None},
+
     # Measured differences.
     "auditd":        {"apt": "auditd",        "dnf": "audit",     "pacman": "audit",     "apk": "audit",     "zypper": None},
     "pwquality":     {"apt": "libpam-pwquality", "dnf": "libpwquality", "pacman": "libpwquality", "apk": "libpwquality", "zypper": None},

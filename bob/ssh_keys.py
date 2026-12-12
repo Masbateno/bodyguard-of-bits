@@ -172,6 +172,12 @@ def parse_pub(line: str) -> "tuple[str, bytes, str] | None":
     m = _PUB_LINE.match(line.strip())
     if not m or not _KEY_ALGO.match(m.group(1)):
         return None
+    # Reported by a static scanner (PkgRadar, on 0.49.0) as "base64 decode
+    # combined with exec/subprocess". A false positive, read on 6 December
+    # 2026: base64 is the very form of an SSH key; decoded here
+    # to check its type and fingerprint it, never executed (this module's
+    # only subprocesses are ssh-add -l and, v0.50.0, ssh-add -L).
+    # Kept as it is (SECURITY.md, "What static package scanners report").
     try:
         blob = base64.b64decode(m.group(2), validate=True)
     except (binascii.Error, ValueError):
@@ -883,6 +889,88 @@ def removed_text(current: bytes, number: int, blob: bytes) -> bytes:
     if there is None or there.blob != blob:
         raise SshKeyError("line_moved")
     return "".join(lines[:number - 1] + lines[number:]).encode("utf-8")
+
+
+# --------------------------------------------------------------------------
+# v0.50.0 — the keys BOB can offer to allow (asked by the user, 11 December 2026)
+# --------------------------------------------------------------------------
+
+@dataclass
+class Offer:
+    """A public key BOB can write into an authorized_keys: one of the
+    account's ~/.ssh (*name*), one the agent holds, or both."""
+    algo: str
+    blob: bytes
+    comment: str
+    name: str = ""                 # its name in ~/.ssh; "" when only the agent holds it
+    in_agent: bool = False
+    allowed: bool = False          # already in the file the offer is for
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self.blob)
+
+    @property
+    def line(self) -> str:
+        """The line written: the key as ssh-keygen and ssh-add -L print it."""
+        text = f"{self.algo} {base64.b64encode(self.blob).decode()}"
+        return f"{text} {self.comment}" if self.comment else text
+
+
+def agent_public_keys() -> "tuple[str, list[tuple[str, bytes, str]]]":
+    """(state, keys) of the agent this process can reach, read with
+    ``ssh-add -L``: the states of :func:`agent_fingerprints`. Measured on
+    OpenSSH 9.6 (11 December 2026): an empty agent prints "The agent has no
+    identities." and exits 1; a socket that answers nothing exits 2; each key
+    is one line, ``type base64 comment``, the comment the file's or its path."""
+    import shutil
+    if not os.environ.get("SSH_AUTH_SOCK"):
+        return "no_socket", []
+    tool = shutil.which("ssh-add")
+    if not tool:
+        return "no_tool", []
+    try:
+        done = subprocess.run([tool, "-L"], capture_output=True, text=True,
+                              timeout=_AGENT_TIMEOUT, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return "unreachable", []
+    if done.returncode == 1:
+        return "empty", []
+    if done.returncode != 0:
+        return "unreachable", []
+    return "listed", [p for p in (parse_pub(ln) for ln in done.stdout.splitlines() if ln.strip()) if p]
+
+
+def offers(home: "Path | None" = None, allowed_blobs: "set[bytes] | None" = None) -> "tuple[list[Offer], str]":
+    """The keys this account can allow — its ~/.ssh keys with a public part
+    read, then the agent's not among them — and the agent's state. A key
+    whose .pub is not its private key's is left out (which one would be
+    allowed is not known)."""
+    home = home or _home()
+    allowed_blobs = allowed_blobs or set()
+    out: "list[Offer]" = []
+    seen: "dict[bytes, Offer]" = {}
+    for k in keys(home, agent=False).keys:
+        if not k.blob or k.mismatch or k.blob in seen:
+            continue
+        seen[k.blob] = Offer(k.algo, k.blob, k.comment, name=k.name, allowed=k.blob in allowed_blobs)
+        out.append(seen[k.blob])
+    state, held = agent_public_keys()
+    for algo, blob, comment in held:
+        if blob in seen:
+            seen[blob].in_agent = True
+            continue
+        seen[blob] = Offer(algo, blob, comment, in_agent=True, allowed=blob in allowed_blobs)
+        out.append(seen[blob])
+    return out, state
+
+
+def added_lines(current: bytes, lines: "list[str]") -> bytes:
+    """*current* with each of *lines* added (:func:`added_text`, one after
+    the other: a key twice in the choice is refused as already allowed)."""
+    for line in lines:
+        current = added_text(current, line)
+    return current
 
 
 # --------------------------------------------------------------------------

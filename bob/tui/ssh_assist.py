@@ -16,6 +16,7 @@ import difflib
 import os
 import time
 
+from bob import _columns, _names
 from bob.tui import _keys
 
 _FORM_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.FIELD_REMOVE, _keys.KNOWLEDGE, _keys.FORM_WRITE,
@@ -78,20 +79,32 @@ def _field_pick(text: str, kind: str) -> bool:
 # The form's rows
 # --------------------------------------------------------------------------
 
-def _field_row(t, n: int, d, here: "list[str]", applied, default, pending, blocks: int) -> str:
-    text = f"  {n:>2}  {d.name:<28} {t('ssh_assist_ui.here')} {_shown(here)}"
+def _field_row(t, n: int, d, here: "list[str]", applied, default, pending, blocks: int, found=None):
+    """One field's row (bob/_columns.py), laid out with the others by
+    the caller. v0.50.0 — the applied value in the colour of the audit's
+    verdict on it (*found*: the audit's findings now), the file's value too
+    when it is the one applied; the default never (nothing measured there)."""
+    from bob import config_files as C
+    from bob._columns import Cell, Row
+    measured = applied is not _UNMEASURED and bool(applied)
+    tone = C.verdict(found, d.findings) if measured else None
+    same = measured and [v.lower() for v in here] == [v.lower() for v in applied]
+    cells: "list[Cell | None]" = [Cell(t("ssh_assist_ui.here"), _shown(here), tone if same else None)]
     if applied is _UNMEASURED:
-        text += f" · {t('ssh_assist_ui.applied')} —"
+        cells.append(Cell(t("ssh_assist_ui.applied"), "—"))
     elif applied is not None:
-        text += f" · {t('ssh_assist_ui.applied')} {_shown(applied)}"
+        cells.append(Cell(t("ssh_assist_ui.applied"), _shown(applied), tone))
+    else:
+        cells.append(None)
     if default is not None:
-        shown = default if isinstance(default, str) else _shown(default)
-        text += f" · {t('ssh_assist_ui.default')} {shown}"
+        cells.append(Cell(t("ssh_assist_ui.default"), default if isinstance(default, str) else _shown(default)))
+    tail = []
     if blocks:
-        text += " · " + t("ssh_assist_ui.in_blocks", count=blocks)
+        tail.append(t("ssh_assist_ui.in_blocks", count=blocks))
     if pending is not _UNSET:
-        text += "  → " + (t("ssh_assist_ui.removed") if pending is None else " ".join(pending))
-    return text
+        tail.append("→ " + (t("ssh_assist_ui.removed") if pending is None else " ".join(pending)))
+    return Row(f"  {n:>2}  {d.name}", tuple(cells), "  ".join(tail))
+
 
 
 _UNSET = object()
@@ -100,11 +113,12 @@ _UNSET = object()
 _UNMEASURED = object()
 
 
-def server_rows(t, text: str, answers: dict, applied: "dict | None", defaults: "dict | None"):
-    """(rows, the directive behind each selectable row)."""
+def server_rows(t, text: str, answers: dict, applied: "dict | None", defaults: "dict | None", found=None):
+    """(rows, the directive behind each selectable row); *found*: the
+    audit's findings now, for the colour of the applied values."""
     from bob import ssh_assist as A
     from bob import ssh_knowledge as K
-    rows: "list[tuple[str, str]]" = []
+    rows: list = []
     picks = []
     n = 0
     for group, names in A.SERVER_GROUPS:
@@ -113,15 +127,14 @@ def server_rows(t, text: str, answers: dict, applied: "dict | None", defaults: "
             d = K.lookup("sshd", name)
             cur = A.current(text, d)
             n += 1
-            rows.append((_field_row(t, n, d, cur.values,
-                                    applied.get(d.key, []) if applied is not None else _UNMEASURED,
-                                    defaults.get(d.key, []) if defaults is not None else None,
-                                    answers.get(d.key, _UNSET), len(cur.in_blocks)),
-                         "body"))
+            rows.append(_field_row(t, n, d, cur.values,
+                                   applied.get(d.key, []) if applied is not None else _UNMEASURED,
+                                   defaults.get(d.key, []) if defaults is not None else None,
+                                   answers.get(d.key, _UNSET), len(cur.in_blocks), found))
             picks.append(d)
         rows.append(("", "body"))
     rows.append(("  " + t("ssh_assist_ui.read_only", names=", ".join(A.SERVER_READ_ONLY)), "info"))
-    return rows, picks
+    return _columns.laid(rows), picks
 
 
 def _unmeasured_head(t, notes: "list[str]") -> "list[tuple[str, str]]":
@@ -154,11 +167,15 @@ def _measured(side: str, main: "str | None"):
 # A value typed
 # --------------------------------------------------------------------------
 
-def _ask_value(stdscr, t, d, current: "list[str]") -> "list[str] | None":
+def _ask_value(stdscr, curses, t, has_color, title: str, d, current: "list[str]") -> "list[str] | None":
     """The value typed for *d*, split as its kind wants; None: cancelled.
-    Raises ValueError with the refusal's text."""
+    Raises ValueError with the refusal's text. v0.50.0 — a closed set
+    (yes/no, a choice) is chosen in a list (bob/tui/pick.py)."""
     from bob import manage_logs as ml
     from bob import ssh_assist as A
+    if d.kind in ("yesno", "choice") and d.values and d.many != "append":
+        from bob.tui import pick
+        return pick.value(stdscr, curses, t, has_color, title, d.name, d.values, current, topic="pick_value")
     hint = ", ".join(d.values) if d.values else t(f"ssh_assist_ui.kind.{d.kind}")
     typed = ml._context_input(stdscr, t, None, t("ssh_assist_ui.value_prompt", name=d.name, hint=hint),
                               " ".join(current))
@@ -181,7 +198,7 @@ def diff_lines(old: str, new: str, path: str) -> "list[tuple[str, str]]":
         if ln.startswith(("---", "+++")):
             continue
         kind = "alert" if ln.startswith("-") else "ok" if ln.startswith("+") else "verbatim"
-        out.append(("    " + ln, kind))
+        out.append(("    " + _names.as_is(ln), kind))      # v0.50.0 — the file's text, as it is
     return out
 
 
@@ -386,11 +403,14 @@ def server_form(stdscr, curses, t, has_color, f, text: str) -> str:
     from bob.tui import ssh_knowledge as SK
     main = C.main_path("ssh")
     applied, defaults, notes = _measured("sshd", str(main) if main else None)
+    # v0.50.0 — the audit's findings now, measured once with the rest: the
+    # applied values in the colour of its verdict on them.
+    found = C.findings("ssh", t)
     answers: dict = {}
     cursor_i, scroll, status = 0, 0, ""
     head = [("  " + t("ssh_assist_ui.server_intro"), "info"), ("", "body")] + _unmeasured_head(t, notes)
     while True:
-        rows, picks = server_rows(t, text, answers, applied, defaults)
+        rows, picks = server_rows(t, text, answers, applied, defaults, found)
         h, w = stdscr.getmaxyx()
         body, selectable = _laid(head + rows, w, lambda x, k: k == "body" and bool(x.strip()))
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _FORM_KEYS, w))
@@ -417,7 +437,7 @@ def server_form(stdscr, curses, t, has_color, f, text: str) -> str:
         elif act == _keys.SELECT:
             cur = answers.get(d.key, A.current(text, d).values) or []
             try:
-                got = _ask_value(stdscr, t, d, cur)
+                got = _ask_value(stdscr, curses, t, has_color, _title(t, str(f.path), d.name), d, cur)
             except ValueError as exc:
                 status = _chrome.refused(str(exc))
                 continue
@@ -555,8 +575,8 @@ def block_form(stdscr, curses, t, has_color, f, text: str, block) -> str:
             # name, measured): never shown as a default.
             default = (t("ssh_assist_ui.default_destination") if d.key == "hostname"
                        else (defaults.get(d.key, []) if defaults is not None else None))
-            rows.append((_field_row(t, n, d, here, None, default, answers.get(d.key, _UNSET), 0), "body"))
-        body, selectable = _laid(rows, stdscr.getmaxyx()[1], lambda x, k: k == "body")
+            rows.append(_field_row(t, n, d, here, None, default, answers.get(d.key, _UNSET), 0))
+        body, selectable = _laid(_columns.laid(rows), stdscr.getmaxyx()[1], lambda x, k: k == "body")
         _fl._draw(stdscr, curses, t, _title(t, str(f.path), f"Host {patterns}"), body, _FORM_KEYS, has_color,
                   0, selectable[cursor_i], status)
         status = ""
@@ -581,7 +601,7 @@ def block_form(stdscr, curses, t, has_color, f, text: str, block) -> str:
         elif act == _keys.SELECT:
             cur = answers.get(d.key, block.values(d) if block is not None else []) or []
             try:
-                got = _ask_value(stdscr, t, d, cur)
+                got = _ask_value(stdscr, curses, t, has_color, _title(t, str(f.path), d.name), d, cur)
             except ValueError as exc:
                 status = _chrome.refused(str(exc))
                 continue

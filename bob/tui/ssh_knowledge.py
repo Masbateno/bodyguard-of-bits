@@ -8,6 +8,7 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
+from bob import _names
 from bob.tui import _keys
 
 _PANEL_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
@@ -79,8 +80,12 @@ def panel_lines(t, f, findings: "list" = ()) -> "list[tuple[str, str]]":
     out.append(("", "body"))
     out.append(("  " + t("ssh_kb_ui.head_measured"), "title"))
     binary = "sshd" if f.side == "sshd" else "ssh"
+    # v0.50.0 (the user, 11 December 2026: "OpenSSH_9.6p1 … devrait être bleu
+    # et sshd -V violet") — the version measured names the package: blue; the
+    # command that measured it is violet when drawn (bob/_names.COMMANDS).
     out.append((f"  {t('ssh_kb_ui.label.version')} "
-                + (f"{f.version} ({binary} -V)" if f.version else t("ssh_kb_ui.version_unknown", binary=binary)),
+                + (f"{_names.tool(f.version)} ({binary} -V)" if f.version
+                   else t("ssh_kb_ui.version_unknown", binary=binary)),
                 "body" if f.version else "warn"))
     key = d.key if d else f.name.lower()
     dump = "sshd -T -f /dev/null" if f.side == "sshd" else "ssh -G -F /dev/null"
@@ -188,8 +193,7 @@ def show(stdscr, curses, t, has_color, side: str, name: str, line=None) -> str:
     f = K.facts(side, name, read, line)
     findings = C.findings("ssh", t) if f.directive is not None and f.directive.findings else []
     body = panel_lines(t, f, findings)
-    _fl._read(stdscr, curses, t, _title(t, f.name), _fl._wrap(body, stdscr.getmaxyx()[1]),
-              _PANEL_KEYS, has_color, topic="ssh_knowledge")
+    _fl.read_panel(stdscr, curses, t, _title(t, f.name), body, _PANEL_KEYS, has_color, topic="ssh_knowledge")
     return ""
 
 
