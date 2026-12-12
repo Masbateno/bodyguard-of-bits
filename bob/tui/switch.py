@@ -9,7 +9,8 @@ with shortcut keys". Decided with the user (27 November 2026):
   F4 ``--manage-logs``, F5 ``--manage-config``, F6 ``--explain``. Measured by the
   user: all five reach curses in a local terminal, over ``ssh -t``, in tmux,
   and in tmux over ssh. v0.49.0 (B-063): F7, an audit run from BOB
-  (bob/tui/audit.py); F7 measured in tmux.
+  (bob/tui/audit.py); F7 measured in tmux. v0.51.0 (B-076): F8, the services
+  (bob/tui/services.py).
 - Switching *replaces* the current wizard: Esc then climbs back to the new
   wizard's landing screen, as it always does; to go back, switch again.
 - (27 November 2026) ``bob --bob-tui`` is the menu of every wizard: arrows and
@@ -32,7 +33,7 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
-import os  # noqa: F401 — kept: tests patch switch.os.geteuid (os is one module)
+import os  # tests patch switch.os.geteuid (os is one module); _quietly reads it
 import sys
 
 from bob.tui import _keys
@@ -45,11 +46,14 @@ from bob.tui import _keys
 #: F2 was the reports, F4 the team).
 #: v0.49.0 (B-063, decided with the user, 30 November 2026) — a sixth: an
 #: audit run, read and its fixes applied, on F7 (F2 to F6 do not move).
-TARGETS = ("team", "cron", "logs", "config", "explain", "audit")
-_FKEY = {"team": "F2", "cron": "F3", "logs": "F4", "config": "F5", "explain": "F6", "audit": "F7"}
+#: v0.51.0 (B-076, decided with the user, 12 December 2026) — a seventh: the
+#: services, on F8 (F2 to F7 do not move).
+TARGETS = ("team", "cron", "logs", "config", "explain", "audit", "services")
+_FKEY = {"team": "F2", "cron": "F3", "logs": "F4", "config": "F5", "explain": "F6", "audit": "F7",
+         "services": "F8"}
 _COMMAND = {"logs": "bob --manage-logs", "cron": "bob --manage-cron",
             "team": "bob --manage-team", "explain": "bob --explain", "config": "bob --manage-config",
-            "audit": "bob --bob-tui=audit"}
+            "audit": "bob --bob-tui=audit", "services": "bob --manage-services"}
 #: As their own commands: these two pass the audit's root gate (bob/__main__.py).
 NEEDS_ROOT = frozenset({"logs", "cron"})
 _HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)), _keys.KEY_TABLE,
@@ -191,6 +195,72 @@ def _as_root(stdscr, command: "list[str]", runner=None, paused: "str | None" = N
     return code, sanitize(lines[-1]) if lines else ""
 
 
+def run_command(stdscr, command: "list[str]", stdin: "bytes | None" = None) -> "tuple[int, str]":
+    """A command that reads no terminal of its own (systemctl, gpasswd,
+    useradd…): on BOB's screen when nothing will be asked (:func:`_quietly`),
+    on the terminal otherwise (:func:`_as_root`) — sudo or doas then asks its
+    password there. Never for a command that asks something itself (passwd,
+    ssh-keygen), an editor, or BOB relaunched: those keep the terminal."""
+    quiet = _quietly(stdscr, command, stdin)
+    if quiet is not None:
+        return quiet
+    return _as_root(stdscr, command, **({"stdin": stdin} if stdin is not None else {}))
+
+
+def _quietly(stdscr, command: "list[str]", stdin: "bytes | None" = None) -> "tuple[int, str] | None":
+    """*command* run without leaving the screen, when nothing will be asked:
+    as root, or through a sudo or doas that needs no password now — its exit
+    code and the last line it wrote; None when it may ask (the terminal then).
+
+    Asked by the user (12 December 2026): "a short black screen when a
+    service starts — can it be avoided?", then "everywhere". The screen was
+    left for every command, in case sudo asked. Measured the same day (Debian
+    13, sudo 1.9.16): ``sudo -n -v`` ends 0 under a NOPASSWD rule for every
+    command or with a password still remembered, 1 ("a password is
+    required") otherwise, and asks nothing. Then ``sudo -n`` runs the
+    command: should it ask after all, it refuses instead of waiting on a
+    terminal it cannot see."""
+    tool = command[0] if command else ""
+    if tool in ("sudo", "doas"):
+        probe = ["sudo", "-n", "-v"] if tool == "sudo" else ["doas", "-n", "true"]
+        if _quiet_run(probe)[0] != 0:
+            return None
+        command = [tool, "-n"] + command[1:]
+    elif os.geteuid() != 0:
+        return None
+    try:
+        h, w = stdscr.getmaxyx()
+        stdscr.move(h - 1, 0)
+        stdscr.clrtoeol()
+        stdscr.addnstr(h - 1, 0, "… " + " ".join(command), max(1, w - 1))
+        stdscr.refresh()
+    except Exception:                       # a screen too small to say it: run all the same
+        pass
+    return _quiet_run(command, stdin)
+
+
+def _quiet_run(command: "list[str]", stdin: "bytes | None" = None) -> "tuple[int, str]":
+    """*command* run with nothing written on the screen and nothing read from
+    the terminal (*stdin*, or /dev/null): its exit code and the last line it
+    wrote. A seam for the tests."""
+    import signal
+    import subprocess
+    from bob.output import sanitize
+    fed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+    # Ctrl+C reaches the command, not BOB (as in _as_root).
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, **fed,
+                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        code, out = done.returncode, (done.stderr or b"") or (done.stdout or b"")
+    except OSError as exc:
+        code, out = 127, str(exc).encode()
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    said = out.decode("utf-8", "replace").strip().splitlines()
+    return code, (sanitize(said[-1]) if said else "")
+
+
 def refusal(target: str, user_config, t) -> "str | None":
     """Why *target* cannot open in this session, or None."""
     from bob._privilege import with_privilege
@@ -263,6 +333,9 @@ def _launch(target: str, stdscr, user_config, config, t) -> int:
     if target == "audit":
         from bob.tui import audit as audit_tui
         return audit_tui.run(stdscr, config, t)
+    if target == "services":
+        from bob.tui import services as services_tui
+        return services_tui.run(stdscr, config, t)
     from bob import explain
     explain._explain_wizard(stdscr, explain._host_texts(t))
     return 0

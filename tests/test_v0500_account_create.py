@@ -635,3 +635,21 @@ def test_a_private_notepad_is_said_private_not_permission_denied(monkeypatch):
     pad = SimpleNamespace(name="zeub", is_team=False, mine=0)
     said = screen_np._read(None, _Curses, t, False, pad)
     assert said.startswith("✖") and "private to zeub" in said and "with p" in said
+
+
+def test_with_nothing_to_ask_the_steps_run_on_bob_s_screen_stdin_and_all(terminal, monkeypatch):
+    """v0.51.0 (asked by the user, 12 December 2026: no black screen,
+    "everywhere") — useradd, chpasswd -e…: on BOB's screen when sudo will ask
+    nothing, what a step reads given to it there too."""
+    recorder = switch._as_root
+    monkeypatch.setattr(switch, "_quietly",
+                        lambda stdscr, command, stdin=None: recorder(stdscr, command, stdin=stdin))
+
+    def no_terminal(*a, **kw):
+        raise AssertionError("the terminal was handed over")
+    monkeypatch.setattr(switch, "_as_root", no_terminal)
+    _declare()
+    terminal.facts = _facts(tool="adduser", usermod=False, shell="/bin/sh", home_mode=0o2755, mode_from="busybox")
+    _team_screen("1", "+", "dana", ENTER, "2", "G", ENTER, KEY, ENTER, "x", "y", ESC, "n", ESC, "q")
+    assert (["sudo", "chpasswd", "-e"], b"dana:*\n") in terminal.ran
+

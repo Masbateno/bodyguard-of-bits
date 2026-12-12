@@ -886,8 +886,8 @@ wizard: `--manage-logs`, `--manage-cron` (where `--install-cron` opens since v0.
 | `PgUp` / `PgDn` | Page |
 | `g` / `G` | Jump to top / bottom |
 | `Enter` | Select (on `--manage-cron`'s list: edit the job, announced "edit", v0.44.0) |
-| `F2` … `F7` | Open `--manage-team` / `--manage-cron` / `--manage-logs` / `--manage-config` / `--explain` / the audit run from BOB, from a wizard's first page only (v0.44.0; this order since v0.45.0, F7 since v0.49.0) |
-| `Ctrl+G` | `bob --bob-tui`, the menu of those six (v0.44.0) |
+| `F2` … `F8` | Open `--manage-team` / `--manage-cron` / `--manage-logs` / `--manage-config` / `--explain` / the audit run from BOB / `--manage-services`, from a wizard's first page only (v0.44.0; this order since v0.45.0, F7 since v0.49.0, F8 since v0.51.0) |
+| `Ctrl+G` | `bob --bob-tui`, the menu of those seven (v0.44.0) |
 | `t` | On that menu: every key of every screen, in one table (v0.49.0) |
 
 **Text fields.** Where a screen asks you to type something — a job name, an

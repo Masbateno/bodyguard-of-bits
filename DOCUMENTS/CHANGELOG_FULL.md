@@ -6,6 +6,263 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.51.0] — 2026-12-13
+
+**Minor — services on F8; CUPS, the kernel and GRUB in `--manage-config`; team rights for everyone at once.**
+
+What changes for which host:
+
+- **You run `bob --manage-services`** (new), or F8 from any wizard's first
+  page: systemd's services, seen and acted on (section 1).
+- **You open `bob --manage-config`**: three more tools — CUPS, the kernel,
+  GRUB — each a menu, as SSH, Bash, APT and Samba (sections 2 to 4); `i`
+  marks the lines a finding names (section 6).
+- **You use `--manage-team`**: an "All users" row on the team and on the
+  notepads' rights, which become one grid (section 5).
+- **You declare a team**: four new attributes — `services`, `edit:cups`,
+  `edit:kernel`, `edit:grub` — and two new journal categories, `services`
+  and `noyaux`, both in the admin journal.
+- **Anything else**: nothing changes. No score, finding key, JSON-schema,
+  CSV-column or exit-code change.
+
+### 1. The services (B-076)
+
+Asked by the user (5 December 2026: "where one could see the services
+installed, whether they run, and very easily start them, stop them, restart
+them; systemd first"), decided with the user on 12 December 2026.
+
+- **Where**: `bob --manage-services`, and the seventh entry of `--bob-tui`
+  on F8 (`--bob-tui=services`); F2 to F7 do not move. Read without root.
+  Without a terminal, the installed services are listed only.
+- **Which**: by default the installed ones — a unit file owned by a package
+  other than systemd's own (`dpkg-query -S`, `rpm -qf` or `pacman -Qo`), or
+  by none (laid by hand). `v` goes to the next view, named on its label: the
+  services one enables, disables or masks and whatever runs or failed, then
+  every unit (static ones, templates, aliases). `*` adds the service under
+  the cursor to your own selection (★ in every view; kept in
+  `~/.config/bob/services.conf`), which, when not empty, is the first view
+  and the one the screen opens on.
+- **A service's sheet** heads with what systemd says of it, as
+  `systemctl status` does, then its package and what the audit knows of it,
+  then one button per verb: start, stop, restart, reload (when the unit
+  allows it), enable or disable at boot. A button that cannot act is greyed,
+  with why. Masking is said, never proposed. The same keys act on the
+  service under the cursor in every view of the list.
+- **Each command** is shown in full, asked, and runs through your own sudo
+  or doas; root runs none of them. Root reads the effect from systemd itself
+  — a code 0 proves nothing: `systemctl enable` on a static unit says why it
+  does nothing and ends 0 — and writes it to the admin journal (category
+  `services`).
+- **Before a cut**: before ssh or the network (NetworkManager,
+  systemd-networkd, networking, wicked, dhcpcd, connman, iwd,
+  wpa_supplicant) is stopped, a timer (`systemd-run`, outside the session)
+  is armed that starts it again after `--manage-config`'s rollback delay
+  (120 s by default): `y` keeps the stop, `n` starts it again now, Esc
+  leaves it to the timer. Only those units, and only a stop, have it: a
+  restart, a disable, or another network service (systemd-resolved, a VPN…)
+  has none. That timer was measured in a container only, never on a real
+  host's ssh or network. A firewall, a display manager, journald, D-Bus or
+  logind: what may follow is said on a page of its own, then a confirmation
+  apart, no timer.
+- systemd only: OpenRC is said "not read yet".
+
+### 2. CUPS in `--manage-config`
+
+Asked by the user (12 December 2026: "cups, grub and the kernels in
+--manage-config, the same model as ssh, samba, bash and APT").
+
+- **11 directives** (Listen, Port, Browsing, BrowseLocalProtocols,
+  DefaultShared, WebInterface, DefaultAuthType, DefaultEncryption, LogLevel,
+  MaxLogSize in `cupsd.conf`; SystemGroup in `cups-files.conf`), each with
+  what the manual says and the line of the file that gives it, read as cupsd
+  reads it: the top level only (a directive inside a `<Location>` or
+  `<Policy>` block is the block's), the last line winning — `Listen` and
+  `Port` excepted, each line of which cupsd listens on. cupsd prints nothing
+  of what it applies: a directive absent from the file is said absent, and
+  BOB does not claim to know cupsd's default.
+- **The assisted edit** changes the last top-level line, or adds one at the
+  end; the text is checked by `cupsd -t` on a copy before the write; then
+  cups.service's restart is proposed (it cannot reload).
+
+### 3. The kernel in `--manage-config`
+
+Asked by the user (12 December 2026: "the management of the kernels, with
+the configuration files too"). A menu: 1 the files, 2 the settings, 3 the
+modules, 4 the kernels installed.
+
+- **22 settings (sysctl)**, each beside the value in `/proc/sys` now and the
+  files applied at boot in systemd-sysctl's order, the last line winning; a
+  value set since the boot (`sysctl -w`) is said apart. The assisted edit
+  writes BOB's own `/etc/sysctl.d/99-hardening.conf` (the file its fixes
+  already write), checked by BOB (a line systemd-sysctl would skip is
+  refused); then `sysctl --system` is proposed, and the values measured
+  again. A file read after BOB's that sets the key again is said: its value
+  wins at boot. So is a line of `/etc/sysctl.conf` giving another value,
+  before the write and after: `sysctl --system` reads that file last, after
+  BOB's, so its value holds once applied, while the boot reads it only
+  through a link in a sysctl.d folder (`99-sysctl.conf`).
+- **11 modules**, each beside its state (loaded, built into the kernel, kept
+  out and how); `a` keeps modprobe from loading one, or lets it load again,
+  in BOB's own `/etc/modprobe.d/bob-blacklist.conf` (`blacklist` and
+  `install … /bin/false`), checked by `modprobe -C`. The screen says what
+  such a line does not reach: a module loaded now stays so until
+  `modprobe -r` or the next boot (nothing is unloaded); one built into the
+  kernel is not stopped; `insmod` and `modprobe --ignore-install` pass it;
+  an initramfs keeps its own copy of modprobe.d, which BOB does not make
+  again (`update-initramfs -u` does).
+- **The kernels installed**: each one, the running one, the newest. `d`
+  removes an old one through the package manager and your own sudo or
+  doas — never the running one, and none while the newest installed has not
+  been booted (measured by the tests only, on no host). With apt the removal is simulated first (`apt-get -s purge`,
+  no root): a removal that would take another package with it is refused,
+  those packages named. dnf and zypper remove the package that owns the
+  kernel's image; pacman and apk keep one kernel per package, and their
+  removal is not proposed. Root writes it to the admin journal (category
+  `noyaux`) with what it reads afterwards.
+
+### 4. GRUB in `--manage-config`
+
+Asked by the user (12 December 2026; "settings and password"). A menu: 1 the
+files, 2 the settings, 3 the kernel's command line, 4 the superuser password.
+
+- **The files**: `/etc/default/grub`, and `/etc/default/grub.d/*.cfg` where
+  grub-mkconfig reads it (read in its own script: a Debian addition); the
+  scripts of `/etc/grub.d` written to be edited (40_custom's form); BOB's
+  own script. The distribution's other scripts are code, never offered for
+  an edit.
+- **9 settings** (GRUB_DEFAULT, GRUB_TIMEOUT, GRUB_TIMEOUT_STYLE,
+  GRUB_SAVEDEFAULT, GRUB_DISABLE_RECOVERY, GRUB_DISABLE_OS_PROBER,
+  GRUB_TERMINAL, GRUB_CMDLINE_LINUX, GRUB_CMDLINE_LINUX_DEFAULT), each with
+  what GRUB's manual says and the lines that set it in the order
+  grub-mkconfig reads them, the last one winning. The files are read, never
+  run: a value set by a command or a variable is shown as written; one set
+  inside an `if`, `case`, `for` or `while` block is said conditional. The
+  assisted edit writes `/etc/default/grub`, checked by `sh -n`; it leaves a
+  value the shell holds to `e`.
+- **The kernel's command line**: 11 hardening parameters (init_on_alloc,
+  init_on_free, slab_nomerge, page_alloc.shuffle, randomize_kstack_offset,
+  pti, vsyscall, debugfs, lockdown, module.sig_enforce, audit), each in the
+  files and in `/proc/cmdline` (the running kernel's); the parameters that
+  turn a protection off (nokaslr, audit=0, selinux=0, init=…) are said above
+  the list. `a` adds one to GRUB_CMDLINE_LINUX, or takes it out, in the file
+  whose line wins.
+- **The superuser password**: a superuser and its password, typed twice,
+  never shown, given to `grub-mkpasswd-pbkdf2` on its standard input — its
+  words read, never its exit code alone: it ends 0 when the two passwords
+  differ. Only the digest is written, in BOB's own
+  `/etc/grub.d/01_bob_password` (root's alone, 0700), whose lines are
+  checked by `sh -n` and what it prints into grub.cfg by
+  `grub-script-check`. Before the write, the screen names the scripts whose
+  entries will then ask the password at every boot (none of Debian's carries
+  `--unrestricted`), and says to keep the password. `d` takes the superuser
+  out.
+- **grub.cfg** is made again — `update-grub`, or `grub-mkconfig -o` on the
+  grub.cfg the audit reads — only once proposed and confirmed, run by root
+  with the command it works out itself. A grub.cfg older than the files is
+  said. GRUB's writes were measured in a container only, where
+  `update-grub` fails (no disk): never on a real host's boot.
+
+### 5. `--manage-team`
+
+- **An "All users" row** above the first member (asked by the user, 12
+  December 2026): Enter gives every member the same attributes at once;
+  Space marks or unmarks them all. A member holding every attribute is shown
+  "all attributes" instead of the whole list.
+- **The notepads' rights in one grid** (asked by the user the same day:
+  "everyone towards every notepad, on the same screen"): a row per member, a
+  column per notepad, plus an "All users" row and an "All notepads"
+  column; Space goes round the rights (none, read, read and write), Enter
+  applies only the cells changed. A member's own cell (their own notepad)
+  is shown, and cannot be changed there.
+
+### 6. Every screen
+
+- **`i` in a configuration file** marks the lines a finding names — ⚠ for a
+  warning, ✖ for an alert, the line in its colour — in every tool (asked by
+  the user, 12 December 2026).
+- **A command that asks nothing** (a service's start, a group change from
+  `--manage-team`, an account's creation…) runs without leaving BOB's
+  screen, where it used to leave a short black screen (asked by the user,
+  12 December 2026: "everywhere"): when sudo needs no password now
+  (`sudo -n -v` ends 0, asking nothing), the command runs through
+  `sudo -n`; otherwise on the terminal, as before, where sudo asks.
+
+### Fixed
+
+Present in earlier releases:
+
+- `--help` said `--bob-tui=SCREEN` opened on "team, cron, logs, config or
+  explain": `audit` (0.49.0) was missing; it now lists `audit` and
+  `services`.
+- `--manage-config`'s help of a file's view said `i` and `a` were for sshd
+  or ssh files, and `i` asked a line's number; since 0.50.0 they serve
+  every tool, and the line is chosen in a list.
+
+Never released, found while building this one:
+
+- granting every attribute from the team screen under `sudo` stopped BOB
+  ("Fatal error … argument 'args' refused"): with 0.51.0's new attributes,
+  the joined list (259 characters) passed root's fixed limit of 254 — root
+  now takes a list as long as every attribute joined, of known attributes
+  only, and a refusal of root's side is said on the screen, never fatal
+  (found by the user);
+- GRUB: BOB's 0700 script was said "not executable" to the calling account
+  (the execute bits are now read from its mode); taking the superuser out
+  was always refused, as `grub-script-check` refuses a script that prints no
+  command (it is now run only on a script that prints one) — both found on
+  the bench; a block opened and closed on one line made every later line
+  conditional; the form could change an earlier line while the shell's,
+  later, gave the value.
+
+### Measured
+
+- **Services**: Debian 13 (systemd 257, a container, 12 December 2026) — a
+  timer armed with `systemd-run` starts a stopped ssh again at its deadline,
+  stopping the timer cancels that; stopping `ufw.service` (ufw 0.36.2)
+  empties ufw's chains and sets the policies to ACCEPT while
+  `/etc/ufw/ufw.conf` still says `ENABLED=yes`; reading needs no root
+  (Linux Mint 22.3, systemd 255, an ordinary account). `sudo -n -v` (sudo
+  1.9.16): 0 under a rule needing no password or with a password still
+  remembered, 1 otherwise, asking nothing. F8 from a wizard's first page,
+  in tmux.
+- **CUPS**: cups 2.4.10 (Debian 13): `LogLevel debug` then `LogLevel warn`
+  wrote no debug line, the other order 22; two `Listen` lines were both
+  bound.
+- **The kernel**: systemd 257 (a line without "=" is "not an assignment",
+  exit 1) and kmod 34.2 ("ignoring bad line", exit 0), Debian 13.
+  `sysctl --system` (procps 4.0.4) applies `/etc/sysctl.conf` after every
+  sysctl.d file; `systemd-sysctl` (257) reads it only through a link, at the
+  link's place. initramfs-tools 0.148.4's `mkinitramfs` copies
+  `/etc/modprobe.d/*.conf` into the image (its source read).
+- **GRUB**: 2.12 (Debian 13 container, 12 December 2026) — grub-mkconfig
+  sources `/etc/default/grub.d/*.cfg`, runs only the executable scripts of
+  `/etc/grub.d`, writes grub.cfg 0600 and keeps the old one when
+  `grub-script-check` refuses the new; a digest made by the real
+  `grub-mkpasswd-pbkdf2`; a setting, a command-line parameter, a superuser
+  set and taken out, from the screens (`update-grub` itself fails in a
+  container: no disk).
+
+Not measured: a service's command and GRUB's writes on a real (not
+container) host; the kernels' removal on any host (tests only); OpenRC
+(not read).
+
+### What did not change
+
+- No score, finding key, level, points, option meaning, exit-code meaning,
+  JSON-schema or CSV-column change; `EXPLAIN_KEYS` unchanged.
+- New: `--manage-services`, `--bob-tui=services`, F8; the attributes
+  `services`, `edit:cups`, `edit:kernel`, `edit:grub`; the journal
+  categories `services` and `noyaux`; four operations root serves (a
+  service's or a kernel's command asked, then run); BOB's own files
+  `/etc/modprobe.d/bob-blacklist.conf` and `/etc/grub.d/01_bob_password`.
+- Output that changes: `--help` (`--manage-config`, `--bob-tui`,
+  `--bob-tui=SCREEN`, `--manage-services`); `--manage-config`'s landing
+  (seven tools); the notepads' rights screen (now the grid).
+
+**Tests** 31218 → **32134** (new: `test_v0510_*`), mutations 3486 → **3651**, all killed.
+
+---
+
 ## [0.50.0] — 2026-12-12
 
 **Minor — Bash, APT, Samba in `--manage-config`; accounts made from BOB; a secret notepad on pass; audit-coloured values.**

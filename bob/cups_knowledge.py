@@ -1,0 +1,212 @@
+"""v0.51.0 — what each CUPS directive does, beside what the files say, and
+its assisted edit.
+
+Asked by the user (12 December 2026): CUPS in ``bob --manage-config``, the
+model of SSH, Samba, Bash and APT; the directives decided with the user the
+same day: Listen, Port, Browsing, BrowseLocalProtocols, DefaultShared,
+WebInterface, DefaultAuthType, DefaultEncryption, LogLevel, MaxLogSize
+(cupsd.conf) and SystemGroup (cups-files.conf). The ``<Location>`` and
+``<Policy>`` blocks are edited freely (e), checked by ``cupsd -t``.
+
+Two halves, never mixed on the screen:
+
+* **the documentation** — cupsd.conf(5), cups-files.conf(5): the texts in
+  the locales (``cups_kb.<key>.what``, ``.why``, ``.danger``), the rest in
+  bob/data/cups_settings.json;
+* **what the files say**, read as cupsd reads them: the directives of the
+  top level only (one inside a ``<Location>`` or ``<Policy>`` block is the
+  block's), the last line read winning — ``Listen`` and ``Port`` excepted,
+  each line of which cupsd listens on.
+
+Measured with cups 2.4.10 (Debian 13, 12 December 2026): ``LogLevel debug``
+then ``LogLevel warn`` wrote no debug line, the other order 22; two
+``Listen`` lines were both bound. cupsd has no command that prints what it
+applies (``cupsctl`` is not in cups-daemon, and reads the file anyway): a
+directive absent from the file is said absent — cupsd then uses its own
+default, which BOB does not claim to know.
+
+The edit (pure: a text and an answer in, a text out): a value is changed on
+the last top-level line setting it, or added at the end of the file (the top
+level); taken out, every top-level line setting it goes. ``Listen`` and
+``Port`` take their list of values: the first line setting them gets the
+list, the others go. The write goes through ``config_files`` (root, the text
+checked by ``cupsd -t`` on a copy first), then the restart is proposed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+DATA_FILE = Path(__file__).parent / "data" / "cups_settings.json"
+GROUPS = ("network", "sharing", "access", "logs")
+_TRUE = ("yes", "on", "true")
+_FALSE = ("no", "off", "false")
+
+
+@dataclass(frozen=True)
+class Setting:
+    key: str
+    name: str
+    #: cupsd (cupsd.conf) | files (cups-files.conf)
+    file: str
+    group: str
+    #: bool | choice | listen | port | size | groups
+    type: str
+    values: "tuple[str, ...]" = ()
+    multi: bool = False
+    findings: "tuple[str, ...]" = ()
+
+    def text_key(self, part: str) -> str:
+        return f"cups_kb.{self.key}.{part}"
+
+
+_CACHE: "dict | None" = None
+
+
+def _data() -> dict:
+    global _CACHE
+    if _CACHE is None:
+        _CACHE = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    return _CACHE
+
+
+def settings() -> "list[Setting]":
+    """The base's directives, in the order the screens show them."""
+    return [Setting(e["key"], e["name"], e["file"], e["group"], e["type"], tuple(e.get("values", ())),
+                    e.get("multi", False), tuple(e.get("findings", ())))
+            for e in _data()["settings"]]
+
+
+def lookup(name: str) -> "Setting | None":
+    """A directive of the base by its key or its name (cupsd's names ignore case)."""
+    low = name.strip().lower()
+    return next((s for s in settings() if low in (s.key, s.name.lower())), None)
+
+
+def as_bool(value: "str | None") -> "bool | None":
+    if value is None:
+        return None
+    v = value.strip().lower()
+    return True if v in _TRUE else False if v in _FALSE else None
+
+
+# --------------------------------------------------------------------------
+# A file read as cupsd reads it
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Line:
+    """A top-level directive: its line (from 1), its name, its value."""
+    number: int
+    name: str
+    value: str
+
+
+def read(text: str) -> "list[Line]":
+    """The top-level directives of *text*, in order: a line inside a
+    ``<…>`` block is the block's; ``#`` starts a comment."""
+    out: "list[Line]" = []
+    depth = 0
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("</"):
+            depth = max(0, depth - 1)
+            continue
+        if line.startswith("<"):
+            depth += 1
+            continue
+        if depth:
+            continue
+        name, _sep, value = line.partition(" ")
+        out.append(Line(n, name, value.strip()))
+    return out
+
+
+def lines_of(s: Setting, text: str) -> "list[Line]":
+    return [ln for ln in read(text) if ln.name.lower() == s.name.lower()]
+
+
+def values(s: Setting, text: str) -> "list[str]":
+    """What the file gives *s*: every value for Listen and Port, else the last
+    line's ([] when absent)."""
+    found = [ln.value for ln in lines_of(s, text)]
+    return found if s.multi else found[-1:]
+
+
+# --------------------------------------------------------------------------
+# A value typed, checked, written
+# --------------------------------------------------------------------------
+
+_GROUP = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}")
+_SIZE = re.compile(r"\d{1,9}[kKmMgG]?")
+_HOST = re.compile(r"[A-Za-z0-9.:\[\]*_-]{1,253}")
+
+
+def check_value(s: Setting, value: str) -> "str | None":
+    """Why *value* cannot be written for *s* (a locale key's last part), or None."""
+    v = value.strip()
+    if not v:
+        return "empty"
+    if any(ord(c) < 32 for c in v) or "#" in v:
+        return "characters"
+    if s.type == "bool":
+        return None if as_bool(v) is not None else "not_bool"
+    if s.type == "choice":
+        return None if v.lower() in {x.lower() for x in s.values} else "not_a_choice"
+    if s.type == "port":
+        return None if v.isdigit() and 0 < int(v) < 65536 else "not_port"
+    if s.type == "size":
+        return None if _SIZE.fullmatch(v) else "not_size"
+    if s.type == "groups":
+        return None if all(_GROUP.fullmatch(g) for g in v.split()) else "not_groups"
+    if s.type == "listen":
+        if v.startswith("/"):
+            return None if " " not in v else "characters"
+        host, sep, port = v.rpartition(":")
+        if not sep or not host or not port.isdigit() or not 0 < int(port) < 65536 or not _HOST.fullmatch(host):
+            return "not_listen"
+    return None
+
+
+def written_value(s: Setting, value: str) -> str:
+    """A boolean written Yes or No, a choice in the base's spelling."""
+    v = value.strip()
+    if s.type == "bool":
+        return "Yes" if as_bool(v) else "No"
+    if s.type == "choice":
+        return next((x for x in s.values if x.lower() == v.lower()), v)
+    return " ".join(v.split()) if s.type == "groups" else v
+
+
+def generate(s: Setting, text: str, answer: "str | list[str] | None") -> str:
+    """*text* with *s* set to *answer* (a list for Listen and Port; None: taken out)."""
+    lines = text.splitlines()
+    mine = lines_of(s, text)
+    if answer is None:
+        for ln in reversed(mine):
+            del lines[ln.number - 1]
+        return "\n".join(lines) + "\n" if lines else ""
+    wanted = list(answer) if isinstance(answer, list) else [answer]
+    for v in wanted:
+        why = check_value(s, v)
+        if why:
+            raise ValueError(f"{s.name} {v!r}: {why}")
+    new = [f"{s.name} {written_value(s, v)}" for v in wanted]
+    if not s.multi and len(new) != 1:
+        raise ValueError(f"{s.name}: one value")
+    if not mine:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        return "\n".join(lines + new) + "\n"
+    keep = mine[0] if s.multi else mine[-1]
+    gone = [ln for ln in mine if ln is not keep] if s.multi else []
+    lines[keep.number - 1:keep.number] = new
+    for ln in sorted(gone, key=lambda x: -x.number):
+        at = ln.number - 1 + (len(new) - 1 if ln.number > keep.number else 0)
+        del lines[at]
+    return "\n".join(lines) + "\n"

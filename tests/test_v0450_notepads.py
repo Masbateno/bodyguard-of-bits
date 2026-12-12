@@ -529,12 +529,13 @@ def test_permissions_space_walks_the_rights_and_enter_applies_them(screen, monke
     monkeypatch.setattr(N, "set_rights", lambda name, account, rights, decl, t, rec:
                         applied.append((name, account, rights)) or f"{account} {rights}")
     # down to alice's notepad (equipe, alice), p; Space twice on bob2 (read → read and write), Enter.
-    # Its other members: bob2, master — the cursor starts on bob2. ("owner" is
-    # a seam here, not repairable: p opens the permissions, not the repair.)
-    scr = _Screen([_Curses.KEY_DOWN, _Curses.KEY_DOWN, ord("p"), ord(" "), ord(" "), 10, 27, 27])
+    # v0.51.0 — the grid of every member's rights: the cursor starts on the
+    # first member (alice), in alice's notepad's column; down to bob2.
+    # ("owner" is a seam here, not repairable: p opens the permissions, not the repair.)
+    scr = _Screen([_Curses.KEY_DOWN, _Curses.KEY_DOWN, ord("p"), _Curses.KEY_DOWN, ord(" "), ord(" "), 10, 27, 27])
     screen.run(scr, _Curses, i18n.t, False)
     assert applied == [("alice", "bob2", N.R | N.W)]
-    assert "Who may read or write alice's notepad" in scr.frames[3]
+    assert "Who may read or write which notepad" in scr.frames[3]
 
 
 def test_the_teams_notepad_has_no_permissions_of_its_own(screen):

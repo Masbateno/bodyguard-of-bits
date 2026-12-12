@@ -218,7 +218,8 @@ def test_bash_completion_offers_every_screen_and_fix_only():
 
 
 def test_the_sixth_entry_is_on_f7_and_bob_tui_opens_on_it():
-    assert switch.TARGETS[-1] == "audit" and switch._FKEY["audit"] == "F7"
+    # v0.51.0 (B-076) — the services came after it, on F8: the audit does not move.
+    assert switch.TARGETS[5] == "audit" and switch._FKEY["audit"] == "F7"
     assert ("KEY_F7", "audit") in screen._keys.SWITCH_KEYS
     assert parse_args(["--bob-tui=audit"]).bob_tui_start == "audit"
     assert switch.refusal("audit", types.SimpleNamespace(get=lambda k: None), i18n.t) is None

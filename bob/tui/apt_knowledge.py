@@ -633,5 +633,6 @@ def for_line(stdscr, curses, t, has_color, f, text: str) -> str:
         if p is None:
             return _chrome.refused(t("apt_kb_ui.line_no_pin", number=number))
         return pin_panel(stdscr, curses, t, has_color, p, K.policy(), line=(path, number))
+    from bob.tui.config import line_tones
     return pick.browse(stdscr, curses, t, has_color, config_title(t, t(f"config_files.tool.{f.tool}"), str(f.path)), text, opened,
-                       comments="#")
+                       comments="#", tones=line_tones(t, f))

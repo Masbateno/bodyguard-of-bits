@@ -205,6 +205,8 @@ class AuditConfig:
     """--manage-team (v0.43.0): the team, managed step by step (bob/team_wizard.py)."""
     manage_config: bool = False
     """--manage-config (v0.45.0, B-048): the configuration files BOB audits (bob/tui/config.py)."""
+    manage_services: bool = False
+    """--manage-services (v0.51.0, B-076): the services, seen, started, stopped (bob/tui/services.py)."""
 
     bob_tui: bool = False
     bob_tui_start: "str | None" = None   # v0.45.0 (B-058) — --bob-tui=SCREEN
@@ -285,7 +287,7 @@ def _validate_lang(value: str) -> str:
 #: v0.45.0 (B-058) — the screens ``--bob-tui=`` opens on; the order and names
 #: of ``bob.tui.switch.TARGETS`` (a test holds them equal: the parser does not
 #: import the curses package).
-BOB_TUI_SCREENS = ("team", "cron", "logs", "config", "explain", "audit")
+BOB_TUI_SCREENS = ("team", "cron", "logs", "config", "explain", "audit", "services")
 
 _VALUE_TAKING_OPTS = frozenset({
     "--lang",
@@ -714,6 +716,8 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
             config.manage_team = True
         elif arg == "--manage-config":
             config.manage_config = True
+        elif arg == "--manage-services":
+            config.manage_services = True
 
         elif arg == "--bob-tui":
             config.bob_tui = True
@@ -1035,6 +1039,7 @@ def print_help(t, version: str) -> None:
     opt("    --journals [ACTION]", "help.opt.journals")
     opt("    --manage-team",     "help.opt.manage_team")
     opt("    --manage-config",   "help.opt.manage_config")
+    opt("    --manage-services", "help.opt.manage_services")
     opt("    --bob-tui",         "help.opt.bob_tui")
     opt("    --bob-tui=SCREEN",  "help.opt.bob_tui_start")
     opt("    --log-max-size=SIZE", "help.opt.log_max_size")

@@ -19,7 +19,9 @@ from bob.tui import _keys
 
 _LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.NOTEPAD_EDIT, _keys.PERMS, _keys.HELP) + _keys.NESTED_EXIT
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
-_PERMS_KEYS = _keys.NAVIGATION + (_keys.TOGGLE, _keys.SUBMIT, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.51.0 — the grid of every member's rights: ↑↓ a member, ←→ a notepad.
+_PERMS_KEYS = _keys.NAVIGATION + (_keys.labelled(_keys.PEER, "notepad"), _keys.labelled(_keys.TOGGLE, "rights"),
+                                  _keys.SUBMIT, _keys.HELP) + _keys.NESTED_EXIT
 _ICON = {True: "\U0001f465", False: "\U0001f4d3"}
 #: What a repair sets right (its ACL set back); an owner or a file type is not.
 _REPAIRABLE = frozenset({"mask", "open_to_all", "acl_gone", "team_out_of_date"})
@@ -140,12 +142,10 @@ def _edit(stdscr, curses, t, pad) -> str:
 
 
 def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
-    """Who may read or write a member's notepad: Space walks a row's rights,
-    Enter applies the rows changed; the screen stays (CONVENTIONS.md)."""
-    import pwd
+    """p on a notepad: a repair first when its ACL needs one; then the grid of
+    every member's rights on every notepad, the cursor on this one's column."""
     from bob import notepads as N
     from bob.tui import _chrome
-    from bob.tui import fixlog as _fl
     from bob.tui.team import _Context
     if not _collector.privileged():   # v0.46.0: root, or the child of a split
         return _chrome.refused(t("notepads.err.needs_root") + _keys.root_hint(t))
@@ -164,32 +164,130 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
         return _chrome.info(t("team_wizard.cancelled"))
     if pad.is_team:
         return _chrome.info(t("notepads.err.team_follows_team"))
-    others = [a for a in N.members(decl) if a != pad.name]
-    if not others:
+    return grid(stdscr, curses, t, has_color, decl, pad.name)
+
+
+# --------------------------------------------------------------------------
+# v0.51.0 — every member's rights on every notepad, on one screen
+# --------------------------------------------------------------------------
+# Asked by the user (12 December 2026): "attribuer les droits à tous les
+# utilisateurs d'un coup ou à chacun indépendamment, mais sur un seul écran",
+# then "il faut que dans le même écran on puisse établir les permissions bloc-
+# notes de tous le monde vers tous les blocs-notes". A row per member (who
+# reads), a column per member's notepad; the first row ("All users") and the
+# first column ("All notepads") set a whole column, a whole row, the corner
+# everything. Space walks a cell's rights; on a row or column of all, it walks
+# them together — from no access where they differ. Enter applies the cells
+# changed, notepad by notepad (each behind its owner's perimeter).
+
+_OWN = "own"
+
+
+def _cell_text(t, rights) -> str:
+    """A cell's short text: no access, read, read and write, their own
+    notepad, or several rights that differ."""
+    from bob import notepads as N
+    if rights == _OWN:
+        return t("team_tui.grid.own")
+    if rights is None:
+        return t("team_tui.grid.mixed")
+    return t("team_tui.grid." + ("rw" if rights & N.W and rights & N.R else "r" if rights & N.R else "none"))
+
+
+def grid_rights(decl, owners: "list[str]", readers: "list[str]") -> "dict[tuple[str, str], int]":
+    """{(reader, owner): rights} as each notepad's ACL holds them now (the
+    owner's own cell left out)."""
+    from bob import notepads as N
+    out: "dict[tuple[str, str], int]" = {}
+    for owner in owners:
+        acl = N.look(owner, decl).acl
+        for reader in readers:
+            if reader == owner:
+                continue
+            ids = N._ids(reader)
+            out[(reader, owner)] = (acl.users.get(ids[0], 0) if ids and acl else 0) & (N.R | N.W)
+    return out
+
+
+def grid(stdscr, curses, t, has_color, decl, start: str = "") -> str:
+    """The rights of every member on every member's notepad; the screen
+    stays until Esc (CONVENTIONS.md)."""
+    from bob import notepads as N
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    from bob.tui.team import _Context
+    readers = N.members(decl)
+    pads = {p.name: p for p in N.all_pads(decl) if not p.is_team and p.exists}
+    owners = [a for a in readers if a in pads]
+    if not owners or len(readers) < 2:
         return _chrome.info(t("team_tui.perms_nothing"))
     ctx = _Context(stdscr, curses, t)
+    chosen = grid_rights(decl, owners, readers)
+    # The first row and column: all users, all notepads (when there are several).
+    rows: list = ([None] if len(readers) > 1 else []) + readers
+    cols: list = ([None] if len(owners) > 1 else []) + owners
+    r = rows.index(readers[0])
+    c = cols.index(start) if start in cols else cols.index(owners[0])
+    left = 0
+    title = "  bob --manage-team    " + t("team_tui.grid_title")
+    status = _chrome.info(t("team_tui.grid_hint"))
 
-    def current():
-        now = N.look(pad.name, decl)
-        found = {}
-        for a in others:
-            try:
-                uid = pwd.getpwnam(a).pw_uid
-            except KeyError:
-                continue
-            found[a] = now.acl.users.get(uid, 0) & (N.R | N.W)
-        return found
-    chosen = current()
-    title = "  bob --manage-team    " + t("team_tui.perms_title", notepad=N.label(pad.name, t))
-    status = _chrome.info(t("team_tui.perms_hint"))
-    cursor = 0
-    width = max(len(a) for a in others)
+    def scope(reader, owner) -> "list[tuple[str, str]]":
+        return [(x, o) for x in ([reader] if reader else readers) for o in ([owner] if owner else owners)
+                if x != o]
+
+    def value(reader, owner):
+        cells = scope(reader, owner)
+        if not cells:
+            return _OWN
+        found = {chosen[k] for k in cells}
+        return found.pop() if len(found) == 1 else None
+    label_all_users = t("team_tui.perms_all", count=len(readers))
+    label_all_pads = t("team_tui.grid_all_pads", count=len(owners))
+    lw = max(len(x) for x in [label_all_users] + readers)
+    widths = [max(len(label_all_pads if o is None else ("⚠ " if pads[o].problems else "") + o),
+                  *(len(_cell_text(t, v)) + 2 for v in (0, N.R, N.R | N.W, None, _OWN))) for o in cols]
     while True:
         h, w = stdscr.getmaxyx()
-        body = [(f"  {a:<{width}}  {N.rights_text(chosen.get(a, 0), t)}", "body") for a in others]
+        # The columns shown: from *left*, as many as the width holds, the cursor's among them.
+        room = max(1, w - lw - 6)
+        left = min(left, c)
+        while sum(widths[left:c + 1]) + 2 * (c - left) > room and left < c:
+            left += 1
+        shown = [left]
+        while shown[-1] + 1 < len(cols) and sum(widths[left:shown[-1] + 2]) + 2 * (len(shown)) <= room:
+            shown.append(shown[-1] + 1)
+        more_left, more_right = left > 0, shown[-1] < len(cols) - 1
+
+        def head_of(i):
+            o = cols[i]
+            return label_all_pads if o is None else ("⚠ " if pads[o].problems else "") + o
+        head = "  " + " " * lw + ("  ‹" if more_left else "   ") + "  ".join(
+            head_of(i).center(widths[i]) for i in shown) + (" ›" if more_right else "")
+        # The legend wrapped: measured in the bench (12 December 2026), cut at
+        # the edge of a 130-column terminal.
+        body = _fl._wrap([("  " + t("team_tui.grid_legend", own=t("team_tui.grid.own"),
+                                    mixed=t("team_tui.grid.mixed"), none=t("team_tui.grid.none"),
+                                    r=t("team_tui.grid.r"), rw=t("team_tui.grid.rw")), "info")], w) \
+            + [("", "body"), (head, "title")]
+        first = len(body)
+        for i, reader in enumerate(rows):
+            cells = []
+            for j in shown:
+                text = _cell_text(t, value(reader, cols[j]))
+                text = f"[{text}]" if (i, j) == (r, c) else text
+                cells.append(text.center(widths[j]))
+            label = label_all_users if reader is None else reader
+            body.append((f"  {label:<{lw}}   " + "  ".join(cells), "info" if reader is None else "body"))
+        problems = [o for o in owners if pads[o].problems]
+        if problems:
+            body.append(("", "body"))
+            for o in problems:
+                body.append(("  ⚠ " + t("team_tui.grid_problem", notepad=N.label(o, t), problems="; ".join(
+                    t(f"notepads.problem.{p}") for p in pads[o].problems)), "warn"))
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _PERMS_KEYS, w))
         _fl._draw(stdscr, curses, t, title, body, _PERMS_KEYS, has_color,
-                  _fl._follow(cursor, 0, body_h), cursor, status)
+                  _fl._follow(first + r, 0, body_h), first + r, status)
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _PERMS_KEYS)
@@ -199,23 +297,32 @@ def _perms(stdscr, curses, t, has_color, decl, pad) -> str:
         if act == _keys.BACK:
             return ""
         if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
-            cursor = _fl._move(curses, act, ch, cursor, list(range(len(others))), body_h)
+            r = _fl._move(curses, act, ch, r, list(range(len(rows))), body_h)
+        elif act == _keys.PEER:
+            c = min(len(cols) - 1, max(0, c + _keys.side(curses, ch)))
         elif act == _keys.TOGGLE:
-            a = others[cursor]
-            now = chosen.get(a, 0)
-            chosen[a] = _CYCLE[(_CYCLE.index(now) + 1) % len(_CYCLE)] if now in _CYCLE else 0
+            now = value(rows[r], cols[c])
+            if now == _OWN:
+                status = _chrome.info(t("team_tui.grid_own_cell", account=rows[r]))
+                continue
+            after = _CYCLE[(_CYCLE.index(now) + 1) % len(_CYCLE)] if now in _CYCLE else 0
+            chosen.update({k: after for k in scope(rows[r], cols[c])})
         elif act == _keys.SUBMIT:
-            before = current()
-            changes = {a: chosen.get(a, 0) for a in others if chosen.get(a, 0) != before.get(a, 0)}
-            try:
-                # v0.46.0 — the perimeter is root's, asked once per Enter (B-055 step 4)
-                done = N.set_rights_asked(pad.name, changes, decl, t, _record(t, ctx.say),
-                                          ask=ctx.ask, say=ctx.say) if changes else []
-            except (N.NotepadError, OSError) as exc:
-                status = _err(t, exc)
-            else:
-                status = ctx.status(done or [], t("team_wizard.cancelled"))
-            chosen = current()
+            before = grid_rights(decl, owners, readers)
+            said: "list[str]" = []
+            for owner in owners:
+                changes = {x: chosen[(x, o)] for (x, o) in chosen if o == owner and chosen[(x, o)] != before[(x, o)]}
+                if not changes:
+                    continue
+                try:
+                    # each notepad behind its owner's perimeter, asked once per Enter (B-055 step 4)
+                    done = N.set_rights_asked(owner, changes, decl, t, _record(t, ctx.say), ask=ctx.ask, say=ctx.say)
+                except (N.NotepadError, OSError) as exc:
+                    said.append(_err(t, exc))
+                    continue
+                said += done or []
+            status = ctx.status(said, t("team_wizard.cancelled"))
+            chosen = grid_rights(decl, owners, readers)
 
 
 def run(stdscr, curses, t, has_color) -> str:

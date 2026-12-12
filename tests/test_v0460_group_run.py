@@ -501,3 +501,20 @@ def test_a_selection_out_of_range_is_refused_and_nothing_runs(terminal, groups):
     assert terminal["ran"] == [] and _runs() == []
     page = next(f for f in reversed(scr.frames) if t("team_tui.run_title") in f)
     assert "✖" in page and "7" in page                  # said on the page, which stays
+
+
+def test_with_nothing_to_ask_the_commands_run_on_bob_s_screen(terminal, groups, monkeypatch):
+    """v0.51.0 (asked by the user, 12 December 2026: no black screen,
+    "everywhere") — when sudo will ask nothing, the group commands run on
+    BOB's screen (switch.run_command), the terminal never handed over."""
+    recorder = switch._as_root
+    monkeypatch.setattr(switch, "_quietly", lambda stdscr, command, stdin=None: recorder(stdscr, command))
+
+    def no_terminal(*a, **kw):
+        raise AssertionError("the terminal was handed over")
+    monkeypatch.setattr(switch, "_as_root", no_terminal)
+    groups({"bob": (1500, ["carl"])})
+    _declare()
+    _team_screen("1", "x", "x", ENTER, "y", ESC, ESC, "q")
+    assert terminal["ran"] == [["sudo", "usermod", "-aG", "bob", "alice"]]
+

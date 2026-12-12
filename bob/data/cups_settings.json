@@ -1,0 +1,23 @@
+{
+  "note": "v0.51.0 — the CUPS directives of bob --manage-config (decided with the user, 12 December 2026). Their texts are in the locales (cups_kb.<key>.what/.why/.danger). file: cupsd (cupsd.conf) | files (cups-files.conf). multi: every line counts (cupsd listens on each), else the last line read wins (measured with cups 2.4.10, 12 December 2026).",
+  "settings": [
+    {"key": "listen", "name": "Listen", "file": "cupsd", "group": "network", "type": "listen", "multi": true,
+     "findings": ["cups.listen_exposed", "cups.listen_localhost"]},
+    {"key": "port", "name": "Port", "file": "cupsd", "group": "network", "type": "port", "multi": true,
+     "findings": ["cups.listen_exposed"]},
+    {"key": "browsing", "name": "Browsing", "file": "cupsd", "group": "sharing", "type": "bool",
+     "findings": ["cups.browsing_on"]},
+    {"key": "browse_local_protocols", "name": "BrowseLocalProtocols", "file": "cupsd", "group": "sharing",
+     "type": "choice", "values": ["all", "dnssd", "none"]},
+    {"key": "default_shared", "name": "DefaultShared", "file": "cupsd", "group": "sharing", "type": "bool"},
+    {"key": "web_interface", "name": "WebInterface", "file": "cupsd", "group": "access", "type": "bool"},
+    {"key": "default_auth_type", "name": "DefaultAuthType", "file": "cupsd", "group": "access", "type": "choice",
+     "values": ["Basic", "Negotiate"]},
+    {"key": "default_encryption", "name": "DefaultEncryption", "file": "cupsd", "group": "access",
+     "type": "choice", "values": ["Never", "IfRequested", "Required"]},
+    {"key": "log_level", "name": "LogLevel", "file": "cupsd", "group": "logs", "type": "choice",
+     "values": ["none", "emerg", "alert", "crit", "error", "warn", "notice", "info", "debug", "debug2"]},
+    {"key": "max_log_size", "name": "MaxLogSize", "file": "cupsd", "group": "logs", "type": "size"},
+    {"key": "system_group", "name": "SystemGroup", "file": "files", "group": "access", "type": "groups"}
+  ]
+}

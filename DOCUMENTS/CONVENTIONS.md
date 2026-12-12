@@ -158,8 +158,8 @@ apparaître avec les textes jaunes", then, on the SSH knowledge base,
 "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 devrait être bleu et sshd -V violet", "dans
 les clés explain aussi", and the blue in their prose too): in a **yellow
 line** — a warning — on a page with no menu, and in the **prose of
-`--explain` and of the knowledge bases** (SSH, Bash, APT, Samba: white, yellow
-and red lines). Not their headings, nor `--explain`'s header — its key,
+`--explain` and of the knowledge bases** (SSH, Bash, APT, Samba, CUPS, the kernel, GRUB: white,
+yellow and red lines). Not their headings, nor `--explain`'s header — its key,
 title, CIS line and benchmarks ("il y a des fuites dans les en-têtes") —, nor
 an information line (cyan on grey), a green line ("pareil pour les lignes
 vertes") nor `--explain`'s notes at the foot (ⓘ, orange): those keep their commands in violet and nothing in blue (the user,
@@ -359,7 +359,7 @@ the agent's states as measured (OpenSSH 9.6), the keyrings' folders.
 user, 11 December 2026: "il faudrait pouvoir revenir en arrière avec echap et
 sélectionner une autre entrée … sans avoir à invoquer l'option i à chaque
 fois", then "il faut généraliser ce comportement partout où c'est
-pertinent"; `pick.browse`). The panel `i` opens (SSH, Bash, Samba, APT) and the
+pertinent"; `pick.browse`). The panel `i` opens (SSH, Bash, Samba, APT, CUPS, the kernel, GRUB) and the
 form `a` opens (APT sources, Samba): Esc is the list of lines again, its cursor
 on the line opened, what the panel or form said shown beneath it; Esc on the
 list goes back to the file. After `a`, the file is read again before the list
@@ -387,30 +387,30 @@ and team list, `--manage-logs`'s landing screen and folder list did not
 (fixed); the report list, the journals, `--explain`'s pickers and
 `--manage-cron`'s lists did. *Guarded:* each of the four fixed.
 
-**F2 to F7 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
+**F2 to F8 open another wizard; Ctrl+G a selector of them** (v0.44.0, asked by
 the user, 23 November 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
 `--manage-logs`, F5 `--manage-config`, F6 `--explain`, F7 the audit run from
-BOB (0.49.0, F2 to F6 unmoved) — the menu's order, the
+BOB (0.49.0, F2 to F6 unmoved), F8 `--manage-services` (0.51.0) — the menu's order, the
 keys following it (0.45.0, decided by the user, 29 November 2026; in 0.44.0 F2
 was `--manage-logs` and F4 `--manage-team`), from the landing screen of any of them —
 **and from there only** (the user, 27 November 2026, the same day: not from
 the screens below a landing one, nor from a field being typed). Switching
-replaces the wizard. The keys are announced on the landing screens ("F2-F7 ^G
+replaces the wizard. The keys are announced on the landing screens ("F2-F8 ^G
 screens", carried by `LANDING_EXIT` alone in `bob/tui/_keys.py`) and act only
 where they are announced. A
 wizard the session cannot open (`--manage-logs` and `--manage-cron` need root,
 as their own commands do; the reports before a first audit) is said on a
 screen of its own, and Esc returns to the wizard the key was pressed in.
 Measured by the user: the five keys reach curses in a local terminal, over
-`ssh -t`, in tmux, and in tmux over ssh; F7 measured in tmux (0.49.0). *Guarded:* the keys, the
+`ssh -t`, in tmux, and in tmux over ssh; F7 measured in tmux (0.49.0), F8 in tmux (0.51.0). *Guarded:* the keys, the
 announcement on landing screens only, the switcher (`bob/tui/switch.py`), the
 menu key by key, the screens below a landing one and both text fields, where
 they do nothing.
 
 **`bob --bob-tui`, the menu of every wizard; Esc on a landing screen opens it**
 (v0.44.0, asked by the user, 27 November 2026 — an exception to "Esc goes
-back one step", decided knowingly and written here). The menu lists the six
-wizards with their keys: the arrows and Enter, a digit, or F2-F7 open one; the
+back one step", decided knowingly and written here). The menu lists the seven
+wizards with their keys: the arrows and Enter, a digit, or F2-F8 open one; the
 wizard just left is marked and selected. `t` there (v0.49.0, asked by the user,
 5 December 2026) shows every key of every screen, under its wizard — read from
 the very tuples the banners are drawn from, so the table and a banner cannot

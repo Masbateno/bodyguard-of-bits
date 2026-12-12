@@ -142,7 +142,8 @@ def test_only_landing_screens_announce_them():
     assert _keys.SCREENS in _keys.LANDING_EXIT and _keys.SCREENS not in _keys.NESTED_EXIT
     landing = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.LANDING_EXIT, width=200))
     nested = " ".join(_keys.footer_lines(i18n.t, _keys.NAVIGATION + _keys.NESTED_EXIT, width=200))
-    assert "F2-F7 ^G screens" in landing and "F2-F7" not in nested
+    # v0.51.0 (B-076) — F8, the services: F2-F8.
+    assert "F2-F8 ^G screens" in landing and "F2-F8" not in nested
 
 
 # --- the switcher --------------------------------------------------------------------
@@ -226,7 +227,7 @@ def test_the_menu_marks_the_wizard_just_left_and_picks_by_number():
     assert "bob --bob-tui" in frame and "F4  Reports and journals" in frame and "last opened" in frame
     rows = [r for r in frame.splitlines() if "  F" in r and "(--" in r]
     assert [r.split("(--")[1].split(")")[0] for r in rows] == [
-        "manage-team", "manage-cron", "manage-logs", "manage-config", "explain"]
+        "manage-team", "manage-cron", "manage-logs", "manage-config", "explain", "manage-services"]
 
 
 def test_the_menu_moves_from_the_wizard_just_left_and_selects():

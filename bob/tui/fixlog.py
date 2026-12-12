@@ -97,7 +97,9 @@ def _attrs(curses, has_color: bool) -> dict:
                 "info": curses.A_NORMAL, "logo": curses.A_BOLD,
                 "verbatim": curses.A_NORMAL, "body": curses.A_NORMAL, "raw": curses.A_NORMAL,
                 "title": curses.A_BOLD,
-                "marked": marked_attr(curses, False), "on": curses.A_BOLD}
+                "marked": marked_attr(curses, False), "on": curses.A_BOLD,
+                # v0.51.0 — a button that cannot act (--manage-services' sheet), greyed.
+                "dim": getattr(curses, "A_DIM", curses.A_NORMAL)}
     return {"alert": curses.color_pair(CONTEXT_ERROR) | curses.A_BOLD,
             "marked": marked_attr(curses, True), "on": curses.color_pair(POSITIVE) | curses.A_BOLD,
             "warn": curses.color_pair(ACCENT) | curses.A_BOLD,
@@ -107,6 +109,7 @@ def _attrs(curses, has_color: bool) -> dict:
             "info": curses.color_pair(CONTEXT_INFO),
             "verbatim": curses.color_pair(VERBATIM),
             "body": curses.A_NORMAL,
+            "dim": getattr(curses, "A_DIM", curses.A_NORMAL),
             # v0.50.0 (the user, 11 December 2026: "les logs d'audit doivent être
             # entièrement sans couleurs") — what a file holds, shown as it is
             # (a notepad's text, a copy of a configuration file): never coloured.

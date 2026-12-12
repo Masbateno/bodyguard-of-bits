@@ -206,7 +206,7 @@ def test_the_menu_s_help_names_entry_5_and_the_file_s_help_names_i():
     scr = run("1", "h", ESC, "1", ENTER, "h", ESC, ESC, ESC, ESC, "q")
     frames = flat(scr)
     assert any("help — SSH" in f and "5 Directives" in f for f in frames)
-    assert any("i (a file of sshd or ssh)" in f for f in frames)
+    assert any("i: a line chosen in a list, then the panel of what it sets" in f for f in frames)
 
 
 def test_the_allowed_keys_help_says_two_confirmations():

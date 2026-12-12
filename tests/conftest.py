@@ -188,9 +188,23 @@ def _team_declaration_out_of_the_host(_host_dirs_root, monkeypatch):
     # v0.46.0 (B-060) — and x, which runs the team group's commands, likewise.
     from bob.tui import team as team_screen
     monkeypatch.setattr(team_screen, "OFFER_RUN", False)
+    # v0.51.0 — and nothing run on BOB's screen without the terminal (sudo -n,
+    # or a command as root): every command goes the way the tests drive it.
+    from bob.tui import switch as switch_screen
+    monkeypatch.setattr(switch_screen, "_quietly", lambda stdscr, command, stdin=None: None)
     # v0.49.0 (B-063) — and the audit screen's sudo or doas, likewise.
     from bob.tui import audit as audit_screen
     monkeypatch.setattr(audit_screen, "OFFER_RUN", False)
+    # v0.51.0 (B-076) — the services screen: neither the host's sudo or doas,
+    # nor its service manager, nor systemctl (a test gives its own).
+    from bob import service_control
+    from bob.tui import services as services_screen
+    monkeypatch.setattr(services_screen, "OFFER_RUN", False)
+    monkeypatch.setattr(service_control, "manager", lambda: "")
+    monkeypatch.setattr(service_control, "_run", lambda argv, timeout=30: (127, "the suite reads no host"))
+    # …nor the person's selection in ~/.config/bob: a file of its own each test,
+    # under the run's directory (none made until a test writes it).
+    monkeypatch.setattr(service_control, "SELECTION", _host_dirs_root / f"services-{next(_HOST_DIRS)}.conf")
     # The same for what is recorded (bob/journals.py): the host's settings
     # would switch journals off under the suite.
     from bob import journals

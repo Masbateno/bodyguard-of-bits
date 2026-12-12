@@ -50,6 +50,11 @@ CATEGORIES: "dict[str, str]" = {
     "cron": "cron", "carnet": "cron", "config": "admin", "rapports": "admin",
     # v0.45.0 (B-048) — the configuration files edited, restored, reloaded.
     "fichiers": "admin",
+    # v0.51.0 (B-076) — the services started, stopped, restarted, reloaded,
+    # enabled or disabled from bob --manage-services.
+    "services": "admin",
+    # v0.51.0 — the kernels removed from bob --manage-config.
+    "noyaux": "admin",
 }
 #: Where the settings live (a seam for the tests).
 SETTINGS = Path("/etc/bob/journals.conf")
@@ -548,6 +553,22 @@ def event_text(event: Event, t) -> str:
                                "rollback_stale", "rollback_failed", "rollback_unarmed",
                                "rollback_given") else "neutral"
         return _lead(t(key, **fields), tone) if key else k
+    if k == "service":
+        # v0.51.0 (B-076) — a service command run from bob --manage-services:
+        # the command, its code, and the effect root read itself.
+        op = str(d.get("op", ""))
+        key = {"start": "journals.ev.service_start", "stop": "journals.ev.service_stop",
+               "restart": "journals.ev.service_restart", "reload": "journals.ev.service_reload",
+               "enable": "journals.ev.service_enable", "disable": "journals.ev.service_disable",
+               "arm": "journals.ev.service_arm", "keep": "journals.ev.service_keep"}.get(op,
+                                                                                         "journals.ev.service_other")
+        effect = str(d.get("effect", ""))
+        fields = {"unit": str(d.get("unit", "")) or "—", "command": str(d.get("value", "")) or "—",
+                  "code": str(d.get("rc", "—")),
+                  "effect": t("journals.ev.service_effect." + (effect if effect in ("done", "not_done", "unmeasured")
+                                                                else "unmeasured"))}
+        tone = "bad" if op in ("stop", "disable") else "good" if op in ("start", "enable") else "neutral"
+        return _lead(t(key, **fields), tone)
     if k == "journals_ceiling":
         return _lead(t("journals.ev.journals_ceiling", value=str(d.get("value", ""))), "neutral")
     if k in ("config", "journals"):

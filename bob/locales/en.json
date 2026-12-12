@@ -812,7 +812,33 @@
       "new_entry": "new entry",
       "delete_entry": "delete entry",
       "reencrypt": "re-encrypt",
-      "my_key": "my key"
+      "my_key": "my key",
+      "svc_switch": "start/stop",
+      "svc_switch_start": "start",
+      "svc_switch_stop": "stop",
+      "svc_restart": "restart",
+      "svc_reload": "reload",
+      "svc_boot": "at boot",
+      "svc_boot_enable": "enable at boot",
+      "svc_boot_disable": "disable at boot",
+      "svc_view": "view",
+      "confirm_keep_stop": "keep the stop",
+      "rollback_now_service": "start again now",
+      "svc_view_services": "view: enabled/running",
+      "svc_view_installed": "view: installed",
+      "svc_view_all": "view: all units",
+      "svc_pick": "my selection",
+      "svc_pick_add": "add to my selection",
+      "svc_pick_remove": "remove from my selection",
+      "svc_view_mine": "view: my selection",
+      "select_button": "press",
+      "assist_module": "keep out / let load",
+      "delete_kernel": "remove kernel",
+      "peer_notepad": "notepad",
+      "toggle_rights": "next rights",
+      "assist_param": "add / take out",
+      "assist_superuser": "set password",
+      "field_remove_superuser": "take superuser out"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "This question does not fit on this screen whole: nothing done. Widen or heighten the terminal, then ask again."
@@ -1432,9 +1458,10 @@
       "journals": "Journals: show; on|off CAT[,CAT]; show NAME; max-size SIZE (root)",
       "manage_team": "The team, step by step: everything --team and --journals do",
       "log_max_size": "Reports' retention threshold: 50M, 500K, 2G or off (oldest first)",
-      "bob_tui": "The menu of every wizard: arrows and Enter, or F2-F7",
-      "bob_tui_start": "The menu, opened on: team, cron, logs, config or explain",
-      "manage_config": "Config files (SSH, Bash, APT, Samba): edit, checked first, copies"
+      "bob_tui": "The menu of every wizard: arrows and Enter, or F2-F8",
+      "bob_tui_start": "Opened on one: team, cron, logs, config, explain, audit, services",
+      "manage_config": "SSH, Bash, APT, Samba, CUPS, kernel, GRUB: edit, checked, copies",
+      "manage_services": "Services (systemd): seen, started, stopped, at boot"
     },
     "example": {
       "standard": "Standard audit",
@@ -5200,7 +5227,9 @@
       "config_edit": "editing a configuration file",
       "config_restore": "restoring a configuration file",
       "team_group": "change of the team's group",
-      "secret_sync": "open the secret notepad to its holders"
+      "secret_sync": "open the secret notepad to its holders",
+      "service": "a command on a service",
+      "kernel_remove": "remove a kernel"
     },
     "outside": "{action}: outside the perimeter declared for {account} — it does not include \"{attribute}\". If carried out, it is written to the team journal as outside the declared perimeter (master: {master}).",
     "confirm": "Carry it out anyway? [y/N]",
@@ -5390,7 +5419,21 @@
       "file_rollback_stale": "rollback not done, armed too long ago (a suspended host?) — {path}",
       "file_rollback_failed": "rollback failed — {path} ({value})",
       "file_rollback_unarmed": "timed rollback could not be armed — {path} ({value})",
-      "file_rollback_given": "former text given back at once, no rollback armed — {path} (sshd not reloaded)"
+      "file_rollback_given": "former text given back at once, no rollback armed — {path} (sshd not reloaded)",
+      "service_start": "service started — {unit} (code {code}; {effect})",
+      "service_stop": "service stopped — {unit} (code {code}; {effect})",
+      "service_restart": "service restarted — {unit} (code {code}; {effect})",
+      "service_reload": "service reloaded — {unit} (code {code}; {effect})",
+      "service_enable": "enabled at boot — {unit} (code {code}; {effect})",
+      "service_disable": "disabled at boot — {unit} (code {code}; {effect})",
+      "service_arm": "timer armed before a stop — {unit} (code {code}; {effect})",
+      "service_keep": "stop kept, timer stopped — {command} (code {code}; {effect})",
+      "service_other": "service command — {command} (code {code})",
+      "service_effect": {
+        "done": "done, read by root",
+        "not_done": "not seen done by root",
+        "unmeasured": "nothing root can read"
+      }
     },
     "size": "{size} of {ceiling} (past it, archived — nothing is cut)",
     "size_absent": "not created yet",
@@ -5466,14 +5509,17 @@
       "fix_all": "--fix --apply on every finding",
       "archives": "delete the journals' oldest archives",
       "edit": "edit and restore the files of {tool} (bob --manage-config)",
-      "secret": "read and write the secret notepad (pass), once a key is declared"
+      "secret": "read and write the secret notepad (pass), once a key is declared",
+      "services": "start, stop, restart or reload a service, enable or disable it at boot (bob --manage-services)"
     },
     "category": {
       "cron": "scheduled audits created, changed, removed",
       "carnet": "address book: addresses added, removed",
       "config": "configuration changes",
       "rapports": "reports deleted",
-      "fichiers": "configuration files edited, restored, reloaded"
+      "fichiers": "configuration files edited, restored, reloaded",
+      "services": "services started, stopped, restarted, reloaded, enabled or disabled",
+      "noyaux": "kernels removed"
     },
     "account_prompt": "Account to add",
     "pick_title": "Add an account",
@@ -5491,8 +5537,6 @@
     "notepads_confirm": "Create {count} item(s)? BOB will run the equivalent of:",
     "notepads_none": "No notepad yet.",
     "you_may": "you: {rights}",
-    "perms_title": "Who may read or write {notepad}",
-    "perms_hint": "Space: no access → read → read and write; Enter applies",
     "perms_nothing": "No account to give rights to: the team has no other member",
     "repair_confirm": "{notepad}: {problems}. Repair it (its ACL set back)?",
     "home_masters": "The masters ({masters}) and their mail: {when}",
@@ -5546,7 +5590,22 @@
     "run_not_run": "Not run:",
     "run_next_login": "An account added takes the group at its next login: a session already open keeps its groups.",
     "run_created": "The group {group} exists now: c on the team's screen gives it to the team.",
-    "run_now": "The group, read again:"
+    "run_now": "The group, read again:",
+    "all_members": "All users — the {count} member(s): their attributes at once",
+    "perms_all": "All users ({count})",
+    "grid_title": "Who may read or write which notepad",
+    "grid_hint": "↑↓ a member, ←→ a notepad; Space walks the rights; Enter applies",
+    "grid_legend": "Rows: who reads; columns: whose notepad. {none} no access · {r} read · {rw} read and write · {own} their own notepad · {mixed} differ",
+    "grid_all_pads": "All notepads ({count})",
+    "grid_problem": "{notepad}: {problems} — p on its row of the list offers the repair",
+    "grid_own_cell": "{account}'s own notepad: its owner always reads and writes it",
+    "grid": {
+      "own": "·",
+      "mixed": "~",
+      "none": "—",
+      "r": "r",
+      "rw": "rw"
+    }
   },
   "account_new": {
     "title": "A new account: {name}",
@@ -5624,7 +5683,8 @@
     "confirm_relaunch": "Relaunch with root: {command}?",
     "paused": "BOB paused — {command}: {tool} asks here for the password its rules require, if one is needed.",
     "paused_root": "BOB paused — running: {command}",
-    "audit": "Run an audit, and apply its fixes (F7)"
+    "audit": "Run an audit, and apply its fixes (F7)",
+    "services": "Services (--manage-services)"
   },
   "notepads": {
     "team": "the team's notepad",
@@ -5684,7 +5744,7 @@
     "title": "help — {screen}",
     "hub": {
       "title": "BOB's wizards",
-      "body": "The six entries, one menu, in this order (F2 to F7):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n- Run an audit: the command line's audit, run from here, then the fixes chosen from its report.\n\nFrom a wizard's first screen, F2 to F7 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas.\n\nt: every key of every screen, in one table."
+      "body": "The seven entries, one menu, in this order (F2 to F8):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n- Run an audit: the command line's audit, run from here, then the fixes chosen from its report.\n- Services (--manage-services): the services systemd knows, started, stopped, restarted, at boot or not — each command shown, then asked.\n\nFrom a wizard's first screen, F2 to F8 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas.\n\nt: every key of every screen, in one table."
     },
     "needs_root": {
       "title": "This wizard needs root",
@@ -5696,7 +5756,7 @@
     },
     "team": {
       "title": "The team's members",
-      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes; n adds accounts; + creates one that does not exist yet; mark some with Space, then d removes them; c gives the team's group, shown above the masters, another name (the group must exist: when it does not, x creates it, then c gives it to the team). An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas: run one, several or all of them, after a confirmation — once more for each one that takes an account out."
+      "body": "The masters (★, up to three, managed under \"The masters and their mail\") have every attribute; each member has the ones listed. Enter changes a member's attributes — on the row \"All users\", above the first member, every member's at once (an attribute is taken away only from those who held it when its box was ticked); n adds accounts; + creates one that does not exist yet; mark some with Space, then d removes them; c gives the team's group, shown above the masters, another name (the group must exist: when it does not, x creates it, then c gives it to the team). An attribute is a declared perimeter: an action of BOB outside it is asked and written to the team journal — and refused for a member whose sudo or doas rules do not grant every command.\n\nThe attributes:\n- audit: run an audit.\n- note: notes on audit reports (in --manage-logs) — not the notepads; note-autres: other accounts' notes.\n- purge: delete reports; config: configuration and scheduled audits; equipe: change the team.\n- archives: delete the journals' oldest archives; fix:<domain>: --fix --apply on one score domain.\n\nUnder the list: the team's Linux group against this declaration, with the commands to make them agree; x shows them as they will run, through your sudo or doas: run one, several or all of them, after a confirmation — once more for each one that takes an account out."
     },
     "member": {
       "title": "A member's attributes",
@@ -5723,8 +5783,8 @@
       "body": "The notepad as your account may read it: the kernel decides, from its ACL. To change it, e on the list (through sudo)."
     },
     "notepad_perms": {
-      "title": "Who may read or write",
-      "body": "Each other member of the team, and what they may do with this notepad. Space walks the rights: no access, read, read and write. Enter applies the rows changed: BOB sets the ACL, reads it back, and writes the change to the team journal.\n\nOnly the notepad's owner or the master changes them. The team's notepad has no rights of its own: it follows the team."
+      "title": "Who may read or write which notepad",
+      "body": "A row per member of the team (who reads), a column per member's notepad (whose notepad), and in each cell what that member may do with that notepad: — no access, r read, rw read and write; · their own notepad, which its owner always reads and writes. ↑↓ moves between members, ←→ between notepads.\n\nSpace walks the cell's rights: no access, read, read and write. The first row, \"All users\", sets a notepad's column for every member at once; the first column, \"All notepads\", sets a member's row on every notepad; their corner, everything. Where the rights they cover differ (~), Space starts from no access. Enter applies the cells changed, notepad by notepad: BOB sets each ACL, reads it back, and writes the change to the team journal.\n\nOnly a notepad's owner or the master changes its rights: another notepad's change is asked, and written to the team journal. The team's notepad has no rights of its own: it follows the team."
     },
     "journals": {
       "title": "BOB's journals",
@@ -5820,7 +5880,7 @@
     },
     "config_home": {
       "title": "Configuration files",
-      "body": "The configuration files BOB audits, opened and edited safely:\n- SSH (server and client), Bash (its startup files: yours, and the system's), APT (sources, preferences, configuration), Samba — the configuration files BOB lists for each, server and client. Enter or 1-4 opens one.\n- An edit is made in your editor, on a copy; the tool checks the copy (sshd -t, ssh -G, bash -n, sh -n, apt, testparm) and nothing it refuses is written.\n- c: how many copies are kept of each file edited (5 by default), the oldest removed beyond that — each written to the admin journal.\n- t: the delay of the timed rollback after a file of sshd written here — edited, assisted or restored — reloads sshd (120 s by default, 30 to 600).\nRoot's files need sudo, and the team's edit:<tool> attribute; your own files (~/.bashrc, ~/.ssh/config…) are yours alone."
+      "body": "The configuration files BOB audits, opened and edited safely:\n- SSH (server and client), Bash (its startup files: yours, and the system's), APT (sources, preferences, configuration), Samba, CUPS, the kernel (sysctl, modules, the kernels installed), GRUB (settings, the kernel's command line, the superuser) — the files BOB lists for each. Enter or 1-7 opens one.\n- An edit is made in your editor, on a copy; the tool checks the copy (sshd -t, ssh -G, bash -n, sh -n, apt, testparm, cupsd -t, modprobe -C, grub-script-check; sysctl files by BOB) and nothing it refuses is written.\n- c: how many copies are kept of each file edited (5 by default), the oldest removed beyond that — each written to the admin journal.\n- t: the delay of the timed rollback after a file of sshd written here — edited, assisted or restored — reloads sshd (120 s by default, 30 to 600).\nRoot's files need sudo, and the team's edit:<tool> attribute; your own files (~/.bashrc, ~/.ssh/config…) are yours alone."
     },
     "config_tool": {
       "title": "A tool's files",
@@ -5828,7 +5888,7 @@
     },
     "config_file": {
       "title": "A file",
-      "body": "The file's lines, numbered. ⚠ or ✖ marks a line setting a directive that one of BOB's findings names (an audit of this tool, run now); the findings follow, with the command that explains each (bob -e).\n- e edits it (checked before it is written); c its copies.\n- i (a file of sshd or ssh): the number of a line, then its directive's panel — what it does, what this host applies, which line wins.\n- a (a file of sshd or ssh): the assisted edit — a form filled with what BOB measured; for ssh, its Host blocks."
+      "body": "The file's lines, numbered. ⚠ or ✖ marks a line setting a directive that one of BOB's findings names (an audit of this tool, run now); the findings follow, with the command that explains each (bob -e).\n- e edits it (checked before it is written); c its copies.\n- i: a line chosen in a list, then the panel of what it sets — what it does, what this host applies, which line wins.\n- a: the assisted edit, where BOB has one for this file — a form filled with what BOB measured (for ssh, its Host blocks; BOB's GRUB script: the superuser password)."
     },
     "config_copies": {
       "title": "Copies",
@@ -6037,6 +6097,114 @@
     "pick_keyring": {
       "title": "Choosing a keyring",
       "body": "The keyrings (.gpg, .asc, .pgp) of /etc/apt/keyrings (yours) and /usr/share/keyrings (the packages'), the folders sources.list(5) recommends; the current one says so. Enter takes the one under the cursor; \"Another path…\" types one elsewhere. Nothing is written yet: the entry's form shows the change first."
+    },
+    "services": {
+      "title": "Services",
+      "body": "The services systemd knows on this host (F8), read as you, without root.\n- Each row: ● running, ○ stopped, ✖ failed; ★ in your selection; whether it starts at boot; what BOB knows of it (\"security\": the audit expects it running).\n- v: the next view, named on the banner; the title names the one shown. Your selection (when not empty), the installed services (their unit file belongs to a package other than systemd's own, or to none: laid by hand), those one enables, disables or masks and whatever runs or failed, every unit.\n- *: adds the service under the cursor to your selection, or removes it. Kept for your account in ~/.config/bob/services.conf; a service of it unknown here is said \"absent here\".\n- Space, r, c, b: start or stop, restart, reload, enable or disable at boot the service under the cursor, in every view, as on its sheet; only what can be done is announced, each command shown and asked first.\n- Enter opens a service's sheet: what can be done, and what cannot, with why.\n\nOpenRC is not read yet (planned for 0.52.0)."
+    },
+    "service": {
+      "title": "A service",
+      "body": "What systemd says of this service, as systemctl status heads it (its words, its colours), and what BOB knows of it.\n- One button a verb: Start, Stop, Restart, Reload configuration, Enable or Disable at boot. ↑↓ goes from one that can act to the next, Enter presses it; Space, r, c and b are their shortcuts. A button that cannot act is greyed, with why. Masking is never proposed.\n- Each command is shown in full, then asked (y); it runs through your own sudo or doas — on BOB's screen when it asks nothing, on the terminal when it asks your password —, and the admin journal keeps it, with what root reads after it.\n- ssh and the network: before a stop, a timer is armed that starts the service again after the timed rollback's delay (--manage-config), unless you keep the stop.\n- A firewall, a display manager, journald, D-Bus, logind: what may follow is said on a page of its own, then x, then y.\n\nThe result is read again from systemd: a code 0 proves nothing."
+    },
+    "service_keep": {
+      "title": "Keep the stop?",
+      "body": "The service is stopped, and a timer (systemd's, outside this session) starts it again at the time shown.\n- From a new connection, check that what you need still works.\n- y keeps the stop: the timer is stopped.\n- n starts the service again now, and stops the timer.\n- Esc leaves this screen: the timer starts the service again at its time."
+    },
+    "cups_menu": {
+      "title": "CUPS",
+      "body": "CUPS's files and directives.\n- 1 the files cupsd reads: read, edit (e), copies (c).\n- 2 the directives of BOB's base, as cupsd.conf and cups-files.conf say them."
+    },
+    "cups_directives": {
+      "title": "CUPS directives",
+      "body": "One row per directive of BOB's base: what its file says, in the colour of BOB's findings, and the line that gives it.\n- Enter: what it does, and every line that sets it.\n- a: the assisted edit of the row's file.\n- cupsd prints nothing of what it applies: an absent directive is said absent, never guessed."
+    },
+    "cups_knowledge": {
+      "title": "A CUPS directive",
+      "body": "First the manual (cupsd.conf(5), cups-files.conf(5)): what it does, why, its dangers. Then what the file says, line by line, the one that gives the value marked. Then BOB's findings on it."
+    },
+    "cups_assist_form": {
+      "title": "The assisted edit (CUPS)",
+      "body": "One row per directive of this file.\n- Enter chooses a value (Yes/No, a list) or types it; Listen and Port take several, separated by spaces.\n- d takes its lines out; i its panel; w what will be written.\n- Every other line is kept; the <Location> and <Policy> blocks are never touched (e edits them)."
+    },
+    "cups_assist_review": {
+      "title": "Before writing (CUPS)",
+      "body": "The difference between the file and what will be written.\n- y writes: cupsd -t checks a copy first, a text it refuses is never written.\n- Then the restart of cupsd is proposed, run only when confirmed.\n- Esc goes back to the form."
+    },
+    "kernel_menu": {
+      "title": "The kernel",
+      "body": "The kernel's files, settings, modules and the kernels installed.\n- 1 the files: /etc/sysctl.conf, /etc/sysctl.d, /etc/modprobe.d — read, edit (e), copies (c).\n- 2 the settings the audit reads, now and at boot.\n- 3 the modules the audit advises keeping from loading.\n- 4 the kernels installed, the removal of old ones."
+    },
+    "kernel_sysctl": {
+      "title": "Kernel settings",
+      "body": "One row per setting: its value in the kernel now, the value the files give at boot, the line that gives it.\n- In yellow: now and at boot differ (set by sysctl -w since the boot).\n- Enter: what it does and every line that sets it.\n- a: the assisted edit of BOB's file."
+    },
+    "kernel_setting": {
+      "title": "A kernel setting",
+      "body": "First the kernel's documentation: what it does, why, its dangers. Then its value now, and each line that sets it at boot in the order they are applied, the last one marked. Then BOB's findings on it."
+    },
+    "kernel_assist_form": {
+      "title": "The assisted edit (sysctl)",
+      "body": "One row per setting: BOB's file, the kernel now, the boot.\n- Enter chooses or types a value; d takes its lines out of BOB's file; i its panel; w what will be written.\n- A file applied after BOB's at boot is named above: its lines win."
+    },
+    "kernel_assist_review": {
+      "title": "Before writing (kernel)",
+      "body": "The difference between the file and what will be written.\n- y writes, the text checked first.\n- A sysctl file: sysctl --system is proposed, run only when confirmed; then the values measured again.\n- Esc goes back."
+    },
+    "kernel_modules": {
+      "title": "Kernel modules",
+      "body": "One row per module the audit advises keeping from loading: loaded now, built in, kept out and by which line.\n- Enter: what it is, who needs it.\n- a: keep it out in BOB's file (blacklist and install … /bin/false), or take it out of BOB's file."
+    },
+    "kernel_module": {
+      "title": "A kernel module",
+      "body": "What the module is, who needs it, what loading it opens; then whether it is loaded now and every line of modprobe.d that names it."
+    },
+    "kernels": {
+      "title": "Kernels installed",
+      "body": "Newest first; the one running marked.\n- Enter: its panel (image, modules, packages).\n- d: its removal — never the one running, never before the newest has been booted; with apt, simulated first."
+    },
+    "kernel_panel": {
+      "title": "A kernel",
+      "body": "Its image, its modules, the packages that own them; whether BOB proposes its removal, and why not."
+    },
+    "kernel_remove": {
+      "title": "Removing a kernel",
+      "body": "The command, and with apt what its simulation removes.\n- x runs it through your sudo or doas after a confirmation.\n- Esc cancels."
+    },
+    "grub_menu": {
+      "title": "GRUB",
+      "body": "GRUB's files, settings, the kernel's command line and the superuser password.\n- 1 the files: /etc/default/grub, /etc/default/grub.d, the custom scripts of /etc/grub.d, BOB's superuser script — read, edit (e), copies (c).\n- 2 the settings of /etc/default/grub, as grub-mkconfig reads them.\n- 3 the kernel's hardening parameters, in the files and in the running kernel.\n- 4 the superuser password.\nAfter a write, grub.cfg is made again (update-grub or grub-mkconfig) only when you confirm."
+    },
+    "grub_settings": {
+      "title": "GRUB's settings",
+      "body": "Each setting with the value the files give it and the line that gives it; a value set by a shell command, or inside a shell block, is shown as written, never run. Enter opens its panel; a opens the assisted edit of /etc/default/grub."
+    },
+    "grub_setting": {
+      "title": "A GRUB setting",
+      "body": "GRUB's documentation for the setting, then each line that sets it in the order grub-mkconfig reads them: the last one gives the value."
+    },
+    "grub_assist_form": {
+      "title": "The assisted edit of a GRUB file",
+      "body": "Enter changes the value under the cursor (a list for closed values); d takes its lines out; i opens its panel; w shows what will be written. sh -n checks the text before anything is written."
+    },
+    "grub_assist_review": {
+      "title": "What BOB will write",
+      "body": "The difference between the file and what BOB will write. y writes it (checked first); then the making of grub.cfg is proposed, run only if you confirm. Esc goes back to the form."
+    },
+    "grub_cmdline": {
+      "title": "The kernel's command line",
+      "body": "Each hardening parameter: in GRUB_CMDLINE_LINUX or GRUB_CMDLINE_LINUX_DEFAULT, and in the running kernel's command line (/proc/cmdline). Enter opens its panel; a adds it to GRUB_CMDLINE_LINUX (every entry, recovery included), or takes it out of the file that gives the line. Parameters that turn a protection off are said above the list."
+    },
+    "grub_param": {
+      "title": "A kernel parameter",
+      "body": "The kernel's documentation for the parameter, then where it is written and whether the running kernel was booted with it."
+    },
+    "grub_password": {
+      "title": "The superuser password",
+      "body": "a sets the superuser and its password (typed twice, never shown; its digest made by grub-mkpasswd-pbkdf2) in BOB's script, /etc/grub.d/01_bob_password (root's alone, 0700); d takes it out. The screen says which scripts' entries will ask the password at every boot. grub.cfg holds the change once made again."
+    },
+    "grub_password_review": {
+      "title": "The superuser script",
+      "body": "What BOB will write in its script, the digest in place of the password, and what it changes at boot. y writes it (sh -n and grub-script-check first); then the making of grub.cfg is proposed, run only if you confirm."
     }
   },
   "team_mail": {
@@ -6122,7 +6290,10 @@
       "ssh": "SSH (server and client)",
       "bashrc": "Bash (startup files)",
       "sources": "APT (sources, preferences, configuration)",
-      "samba": "Samba (smb.conf)"
+      "samba": "Samba (smb.conf)",
+      "cups": "CUPS (cupsd.conf)",
+      "kernel": "Kernel (sysctl, modules)",
+      "grub": "GRUB (/etc/default/grub, superuser)"
     },
     "role": {
       "main": "main file",
@@ -6145,7 +6316,16 @@
       "own_private": "your private key — never opened",
       "bob": "BOB's file — every account's login shells",
       "bob_apt_conf": "BOB's file — apt's settings",
-      "bob_apt_prefs": "BOB's file — apt's pins"
+      "bob_apt_prefs": "BOB's file — apt's pins",
+      "files": "cupsd's files and groups",
+      "sysctl_main": "sysctl's main file",
+      "sysctl_d": "settings, read at boot",
+      "modprobe_d": "modules' settings",
+      "bob_sysctl": "BOB's file — the kernel's settings",
+      "bob_modprobe": "BOB's file — modules kept from loading",
+      "grub_d": "settings, read after /etc/default/grub",
+      "custom": "custom entries (40_custom's form)",
+      "bob_grub_script": "BOB's script — the GRUB superuser"
     },
     "state": {
       "readable": "readable",
@@ -6161,7 +6341,12 @@
       "no_bash": "No bash on this machine: a copy cannot be checked, so nothing is edited.",
       "no_ssh": "No ssh client on this machine: a copy cannot be checked, so nothing is edited.",
       "no_checker": "Nothing on this machine can check this file: it is not edited.",
-      "read_only": "A key: shown, not edited."
+      "read_only": "A key: shown, not edited.",
+      "no_cupsd": "No cupsd on this machine (cups-daemon): a copy cannot be checked, so nothing is edited.",
+      "no_modprobe": "No modprobe on this machine (kmod): a copy cannot be checked, so nothing is edited.",
+      "no_grub": "GRUB is not installed here (no grub-mkconfig).",
+      "no_sh": "No sh here: nothing can check a GRUB settings file.",
+      "no_grub_check": "grub-script-check is not installed: a GRUB script cannot be checked here."
     },
     "err": {
       "needs_root": "This file is root's: open bob --manage-config with sudo.",
@@ -6205,7 +6390,10 @@
     "copy_op": {
       "edit": "before an edit",
       "restore": "before a restore"
-    }
+    },
+    "reload_cups_not_running": "CUPS is not running: it reads the file when it starts.",
+    "reload_modprobe": "Its lines hold at the module's next load; a module loaded now stays loaded until it is unloaded or the next boot. An initramfs keeps its own copy of modprobe.d (mkinitramfs, from initramfs-tools, copies it): BOB does not make it again — update-initramfs -u does.",
+    "reload_grub_no_cfg": "No grub.cfg to make again was found: run update-grub or grub-mkconfig -o <grub.cfg> yourself."
   },
   "config_ui": {
     "title": "Configuration files",
@@ -6222,7 +6410,10 @@
       "ssh": "The files of SSH BOB lists: the server's (sshd_config and what it includes, the host keys), the client's (ssh_config, known hosts), and yours (~/.ssh/config, authorized_keys, known_hosts, your keys — edited as you). Each edit is checked before it is written — sshd -t for the server, ssh -G for the client, every line of a keys file by ssh-keygen. A public key is shown, not edited; a private key is never opened.",
       "bashrc": "Bash's startup files BOB lists: yours (~/.bashrc, ~/.bash_profile, ~/.profile, ~/.bash_logout…, edited as you, never as root) and the system's (bash.bashrc, /etc/profile, profile.d). Each edit is checked by bash -n — and sh -n for what sh reads too.",
       "sources": "The files of apt BOB lists: the sources, the preferences (pinning) and apt's configuration. Each edit is checked by apt with every other file of its kind, before it is written.",
-      "samba": "smb.conf and what it includes — read by the server and by Samba's client tools alike. Each edit is checked by testparm before it is written — its warnings too (it exits 0 on an unknown parameter)."
+      "samba": "smb.conf and what it includes — read by the server and by Samba's client tools alike. Each edit is checked by testparm before it is written — its warnings too (it exits 0 on an unknown parameter).",
+      "cups": "cupsd.conf (the print server: what it listens on, who may print and administer) and cups-files.conf (its files and groups). Each new text is checked by cupsd -t, its warnings counted; printers.conf is cupsd's own, never edited here.",
+      "kernel": "The kernel's settings (/etc/sysctl.conf, /etc/sysctl.d) and its modules (/etc/modprobe.d). A sysctl text is checked by BOB (sysctl.d(5): name = value), a modprobe text by modprobe -C; the system's own files (/usr/lib) are read, never edited here.",
+      "grub": "GRUB's settings (/etc/default/grub, grub.d), its custom scripts and the superuser BOB sets. A settings file is checked by sh -n, a script by sh -n and grub-script-check; grub.cfg is made again only when you confirm."
     },
     "path_set": "Main file chosen here: {path} (p changes it; the audit reads it too).",
     "not_added": "{path} is not one added here: only those are removed from the list.",
@@ -6245,6 +6436,12 @@
     "reload_ask": "Reload now: {command}?",
     "reload_failed": "The reload ended with code {code}: {last}",
     "reloaded": "Reloaded.",
+    "restart_ask": "Restart now: {command}?",
+    "restart_failed": "The restart ended with code {code}: {last}",
+    "restarted": "Restarted.",
+    "apply_ask": "Apply now: {command}?",
+    "apply_failed": "Applying ended with code {code}: {last}",
+    "applied": "Applied.",
     "bytes": "{count} bytes",
     "no_copies": "No copy kept of this file yet.",
     "same_as_file": "This copy is the file as it is now.",
@@ -6264,13 +6461,21 @@
       "apt_prefs": "Preferences (pinning)",
       "apt_conf": "apt's configuration",
       "samba": "Configuration",
-      "added": "Added here"
+      "added": "Added here",
+      "cups": "Configuration",
+      "kernel_sysctl": "Kernel settings (sysctl)",
+      "kernel_modprobe": "Kernel modules (modprobe)",
+      "grub_settings": "GRUB's settings",
+      "grub_scripts": "GRUB's scripts"
     },
     "service_reads_other": "{path} is the file audited here, but the service reads {used} (its systemd unit): what you change here does not reach it until it is started with this file.",
     "rollback_line": "Timed rollback after sshd's reload (every sshd file written here): {seconds} s (t changes it).",
     "rollback_title": "Timed rollback",
     "rollback_prompt": "After sshd's reload, how long before the former text comes back unless kept?",
-    "rollback_choice": "{seconds} s"
+    "rollback_choice": "{seconds} s",
+    "generate_ask": "Make grub.cfg again now: {command}?",
+    "generate_failed": "Making grub.cfg ended with code {code}: {last}",
+    "generated": "grub.cfg made again: the next boot reads it."
   },
   "ssh_keys_ui": {
     "born": "created {date} at {time}",
@@ -7905,6 +8110,447 @@
     "loaded_again_long": "Written; testparm loads the files.",
     "not_checked": "testparm could not load the files as {account}, before the write as after: not checked."
   },
+  "cups_kb": {
+    "listen": {
+      "what": "An address and port, or a socket path, on which cupsd accepts connections; each Listen line adds one.",
+      "why": "localhost:631 and the local socket serve this machine only; an address of a network card serves that network.",
+      "danger": "*:631 or 0.0.0.0:631 opens the scheduler and its web interface to every network the machine reaches: who may then print or administer depends only on the <Location> blocks."
+    },
+    "port": {
+      "what": "A port on which cupsd accepts connections, on every address of the machine (Port 631 is Listen *:631).",
+      "why": "Kept by some files written before Listen; a print server shared on the network.",
+      "danger": "Every address means every network the machine reaches, the web interface included: Listen localhost:631 serves this machine only."
+    },
+    "browsing": {
+      "what": "Whether cupsd advertises its shared printers on the network (with the protocols of BrowseLocalProtocols).",
+      "why": "Computers of the local network find the shared printers without being told their address.",
+      "danger": "Each advertisement says that a print server answers here, its name and its printers; on a machine that shares nothing, it serves no one."
+    },
+    "browse_local_protocols": {
+      "what": "The protocols used to advertise the shared printers: dnssd (Bonjour, through Avahi), all, or none.",
+      "why": "dnssd lets the computers and phones of the local network find the shared printers; none stops the advertisement.",
+      "danger": "dnssd and all depend on Avahi (UDP port 5353): that service then answers on the network too."
+    },
+    "default_shared": {
+      "what": "Whether a printer added to this machine is shared by default (each printer can still be shared or not).",
+      "why": "On a print server, every new printer is meant for the network.",
+      "danger": "Yes shares each new printer with whoever reaches cupsd, without a decision taken for that printer."
+    },
+    "web_interface": {
+      "what": "Whether cupsd serves its web interface (http://localhost:631) for printers, jobs and administration.",
+      "why": "Printers added and jobs managed from a browser.",
+      "danger": "A web page that administers printing: reached from the network when Listen opens it; where the policies say @SYSTEM, administration asks an account of SystemGroup."
+    },
+    "default_auth_type": {
+      "what": "How cupsd checks an account when a <Location> or <Policy> block asks for one: Basic (account and password) or Negotiate (Kerberos).",
+      "why": "Negotiate where a Kerberos domain exists; Basic elsewhere.",
+      "danger": "Basic sends the password at each request: without encryption (DefaultEncryption), it crosses the network readable."
+    },
+    "default_encryption": {
+      "what": "Whether an authenticated request must be encrypted (TLS): Never, IfRequested (when the client asks), Required.",
+      "why": "Required keeps passwords off the network in clear.",
+      "danger": "Never sends Basic passwords readable to anyone who listens on the network; Required refuses the clients that cannot encrypt."
+    },
+    "log_level": {
+      "what": "How much cupsd writes to its error log (ErrorLog): from none to debug2.",
+      "why": "warn or error in everyday use; debug while a printer is being diagnosed.",
+      "danger": "debug and debug2 write the content of requests, accounts and file names included, and fill the disk fast; none hides the refusals."
+    },
+    "max_log_size": {
+      "what": "The size past which cupsd rotates its logs (a number of bytes, or with k, m, g); 0: never.",
+      "why": "Keeps the logs from filling /var/log.",
+      "danger": "0 lets a log grow without limit (with LogLevel debug, quickly)."
+    },
+    "system_group": {
+      "what": "The groups whose members administer CUPS (the @SYSTEM of the policies): add printers, change their settings, cancel any job — with their own password.",
+      "why": "The administration of printing given to the administrators' group (sudo, wheel, lpadmin).",
+      "danger": "Every member of these groups administers printing; a group listed here gives that to whoever joins it later. It belongs to cups-files.conf: written in cupsd.conf, cupsd -t says nothing of it (measured with cups 2.4.10) and BOB does not show it there."
+    }
+  },
+  "cups_kb_ui": {
+    "menu": {
+      "files": "Files",
+      "directives": "Directives"
+    },
+    "menu_directives_count": "{count} directives, as their files say them",
+    "list_intro": "Each directive of BOB's base as its file says it, read as cupsd reads it: a line inside a <Location> or <Policy> block is the block's; the last line wins, except Listen and Port (each line counts). Enter: what it does and every line that sets it; a: change it in its file.",
+    "group": {
+      "network": "Network",
+      "sharing": "Sharing",
+      "access": "Access",
+      "logs": "Logs"
+    },
+    "value_absent": "absent",
+    "default_short": "· absent: cupsd's own default",
+    "unread": "{path}: {state} — its directives are not shown.",
+    "head_doc": "General knowledge — cupsd.conf(5), cups-files.conf(5), not a measurement of this host",
+    "label": {
+      "what": "What it does:",
+      "why": "Why use it:",
+      "danger": "Dangers:",
+      "values": "Values:"
+    },
+    "multi": "Every line counts: cupsd listens on each one.",
+    "last_wins": "When several lines set it, the last one read wins (measured for LogLevel with cups 2.4.10).",
+    "head_file": "What {path} says",
+    "state": {
+      "each": "listened on",
+      "wins": "the last to set it: gives the value",
+      "replaced": "without effect: {where}, read after it, sets it again"
+    },
+    "set_by_none": "No line at the top level sets it: cupsd applies its own default, which BOB does not claim to know.",
+    "line_not_read": "{where} is not a line cupsd reads for it.",
+    "head_bob": "BOB's findings on it",
+    "no_finding": "None at the moment.",
+    "cis": "CIS ({finding}): {ref}",
+    "never_measured": "Not measured: cupsd has no command that prints what it applies — these are the file's words, checked by cupsd -t only when written from here.",
+    "line_unknown": "Line {number} sets nothing.",
+    "line_in_block": "Line {number} belongs to a <Location> or <Policy> block: e edits it, cupsd -t checks it before it is written.",
+    "line_not_in_base": "Line {number} sets {name}, which is not in BOB's base for this file."
+  },
+  "cups_assist_ui": {
+    "title": "Assisted edit",
+    "not_this_file": "The assisted edit writes cupsd.conf and cups-files.conf, not {path} (e edits it).",
+    "here": "here:",
+    "removed": "taken out",
+    "value_prompt": "{name} ({hint})",
+    "kind": {
+      "listen": "address:port or a socket path, several separated by spaces",
+      "port": "port numbers, separated by spaces",
+      "size": "a number of bytes, or with k, m, g; 0: never",
+      "groups": "group names, separated by spaces"
+    },
+    "bad": {
+      "empty": "{name}: a value is needed.",
+      "characters": "{name}: no line break or # in the value.",
+      "not_bool": "{name}: {value} is not Yes or No.",
+      "not_a_choice": "{name}: {value} is not one of its values.",
+      "not_port": "{name}: {value} is not a port (1 to 65535).",
+      "not_size": "{name}: {value} is not a size (digits, then k, m or g).",
+      "not_groups": "{name}: {value} is not a group name.",
+      "not_listen": "{name}: {value} is not address:port nor a socket path (it starts with /)."
+    },
+    "nothing_to_remove": "{name}: no line at the top level of this file sets it — nothing to take out.",
+    "intro": "{path}. A value is changed on the last line that sets it, or added at the end of the file; Listen and Port take their list on their first line, their other lines removed. Enter chooses or types a value, d takes its lines out, w shows what will be written. The blocks are never touched.",
+    "review_foot": "y writes: cupsd -t checks the text on a copy first — a text it refuses is never written. Then the restart of cupsd is proposed (cups.service cannot reload), run only when you confirm."
+  },
+  "sysctl_kb": {
+    "randomize_va_space": {
+      "what": "Address space layout randomisation: 0 off; 1 the stack, the libraries and the vDSO placed at random; 2 the heap too.",
+      "why": "A flaw that corrupts memory then has no fixed address to aim at.",
+      "danger": "0 or 1 leaves an exploit addresses it can count on."
+    },
+    "ptrace_scope": {
+      "what": "Who may trace a process (Yama): 0 any process of the same account; 1 only its descendants, or a process that allowed it; 2 only an administrator (CAP_SYS_PTRACE); 3 nobody, until the next boot.",
+      "why": "One program taken over cannot read the memory of the others: a browser's, an ssh-agent's, a password manager's.",
+      "danger": "0 lets any program of an account read every secret its other programs hold; 3 cannot be lowered without a reboot and stops debuggers."
+    },
+    "kptr_restrict": {
+      "what": "Whether the kernel's addresses are shown (/proc/kallsyms and others): 0 to everyone; 1 hidden from accounts without CAP_SYSLOG; 2 hidden from all.",
+      "why": "The kernel's addresses are what an exploit needs to get round its randomisation (KASLR).",
+      "danger": "0 hands a local exploit the kernel's map."
+    },
+    "dmesg_restrict": {
+      "what": "Whether only an administrator (CAP_SYSLOG) reads the kernel's log (dmesg).",
+      "why": "The log holds kernel addresses, the hardware, the errors of drivers.",
+      "danger": "0 lets every account read it."
+    },
+    "unprivileged_bpf_disabled": {
+      "what": "Whether an account without privileges may load BPF programs: 0 yes; 1 no, and it cannot be set back to 0 until the next boot; 2 no, an administrator may set it back.",
+      "why": "BPF's verifier runs code an account sends into the kernel: its flaws were a frequent way to root.",
+      "danger": "0 opens the verifier to every account; 1 is one way until the next boot."
+    },
+    "perf_event_paranoid": {
+      "what": "What the performance counters (perf) allow an account without privileges: -1 everything; 0, 1, 2 less and less; Debian and Ubuntu add 3 and 4, nothing at all.",
+      "why": "Profiling the kernel reveals its addresses and its timing; perf had flaws of its own.",
+      "danger": "A low value gives every account the kernel's profiling: side channels, perf's flaws."
+    },
+    "kexec_load_disabled": {
+      "what": "1: no new kernel can be loaded with kexec until the next boot; it cannot be set back to 0.",
+      "why": "Root, or whoever took it, cannot switch kernel without a reboot, round Secure Boot's checks.",
+      "danger": "Once 1, kdump and reboots through kexec no longer work until the next boot."
+    },
+    "max_user_namespaces": {
+      "what": "How many user namespaces an account may create; 0 forbids them.",
+      "why": "A user namespace opens to every account kernel code meant for root (netfilter, mounts): the cause of many local root flaws.",
+      "danger": "0 stops rootless containers (Podman), Flatpak and the sandbox of browsers that use them."
+    },
+    "suid_dumpable": {
+      "what": "Whether a setuid program that crashes leaves a core dump: 0 no; 1 yes, readable by the account; 2 readable by root only (core_pattern a full path or a pipe).",
+      "why": "A setuid program's memory holds what the account may not read (password hashes, keys).",
+      "danger": "1 writes that memory into a file the account reads."
+    },
+    "protected_hardlinks": {
+      "what": "1: an account may not make a hard link to a file it does not own and cannot read and write.",
+      "why": "Defeats the tricks in shared folders (/tmp) that make root write through a link.",
+      "danger": "0 opens them again."
+    },
+    "protected_symlinks": {
+      "what": "1: a symbolic link in a shared sticky folder (/tmp) is followed only by its owner or the folder's.",
+      "why": "Defeats the races where root follows a link an account laid in /tmp.",
+      "danger": "0 opens them again."
+    },
+    "protected_fifos": {
+      "what": "Opening for writing a FIFO someone else owns in a shared sticky folder: 0 allowed; 1 refused unless the folder's owner owns it; 2 refused in group-writable sticky folders too.",
+      "why": "A privileged program does not write its data into a FIFO an account laid in its way.",
+      "danger": "0 lets an account catch what a privileged program writes."
+    },
+    "protected_regular": {
+      "what": "The same for a regular file another account owns, opened to be created (O_CREAT): 0 allowed; 1 and 2 refused as for FIFOs.",
+      "why": "A privileged program does not write into a file an account created in its way.",
+      "danger": "0 lets an account receive or replace what a privileged program writes."
+    },
+    "rp_filter": {
+      "what": "Reverse path filtering: 0 off; 1 strict — a packet is accepted only when its source is reached back through the interface it came in on; 2 loose — through any interface. The kernel uses the higher of this value and each interface's.",
+      "why": "Drops packets whose source address is forged.",
+      "danger": "1 drops genuine traffic where routes are asymmetric (two links, a VPN); 0 accepts forged sources."
+    },
+    "accept_redirects": {
+      "what": "1: an ICMP redirect received changes this machine's routes.",
+      "why": "A router on a network that relies on redirects (rare).",
+      "danger": "Anyone on the local network can send this machine's traffic through themselves."
+    },
+    "send_redirects": {
+      "what": "1: the machine sends ICMP redirects, as a router does.",
+      "why": "A router on a flat network, telling hosts a shorter way.",
+      "danger": "A machine that is not a router has nothing to tell, and says how it routes."
+    },
+    "accept_source_route": {
+      "what": "1: a packet that names its own path through the network is accepted.",
+      "why": "Almost never; some diagnostics.",
+      "danger": "A packet routed through this machine round the filtering meant for it."
+    },
+    "log_martians": {
+      "what": "1: packets with impossible source addresses are written to the kernel's log.",
+      "why": "A sign of forged addresses or of a wrong route.",
+      "danger": "Under attack, lines in the log (the kernel limits their rate)."
+    },
+    "icmp_echo_ignore_broadcasts": {
+      "what": "1: no answer to a ping sent to a broadcast address.",
+      "why": "0 for some network discovery tools.",
+      "danger": "0 makes the machine an amplifier of floods (smurf)."
+    },
+    "tcp_syncookies": {
+      "what": "SYN cookies: 0 never; 1 when the queue of half-open connections overflows; 2 always.",
+      "why": "Connections still accepted during a SYN flood.",
+      "danger": "0 lets a flood fill the queue; 2 drops TCP options on every connection."
+    },
+    "accept_redirects_v6": {
+      "what": "1: an ICMPv6 redirect received changes this machine's IPv6 routes.",
+      "why": "A router on a network that relies on redirects (rare).",
+      "danger": "Anyone on the local network can send this machine's IPv6 traffic through themselves."
+    },
+    "ip_forward": {
+      "what": "1: the machine routes IPv4 packets from one interface to another.",
+      "why": "A router, a VPN gateway, Docker, libvirt or Kubernetes need it.",
+      "danger": "On a machine not meant to route, traffic from one network crosses to another; only the firewall's FORWARD rules then decide."
+    }
+  },
+  "modules_kb": {
+    "cramfs": {
+      "what": "A compressed read-only filesystem of old embedded images.",
+      "need": "Reading such an image (old routers, firmware)."
+    },
+    "freevxfs": {
+      "what": "Veritas VxFS, the filesystem of HP-UX and other old Unix systems.",
+      "need": "Reading a disk from those systems."
+    },
+    "jffs2": {
+      "what": "A filesystem for raw flash chips (NAND, NOR).",
+      "need": "Embedded boards with raw flash."
+    },
+    "hfs": {
+      "what": "The filesystem of the old Mac OS.",
+      "need": "Reading an old Mac disk."
+    },
+    "hfsplus": {
+      "what": "Apple's HFS+, macOS's filesystem before APFS.",
+      "need": "Reading a disk or a drive formatted for an older macOS."
+    },
+    "udf": {
+      "what": "Universal Disk Format: DVDs, Blu-ray discs, some USB drives.",
+      "need": "Reading a DVD or a Blu-ray disc: kept out, none is read."
+    },
+    "dccp": {
+      "what": "Datagram Congestion Control Protocol, a network protocol.",
+      "need": "Almost no application uses it."
+    },
+    "sctp": {
+      "what": "Stream Control Transmission Protocol: telephony signalling over IP, some clusters.",
+      "need": "Telecom software, some cluster software."
+    },
+    "rds": {
+      "what": "Reliable Datagram Sockets, for clusters (Oracle, InfiniBand).",
+      "need": "Oracle RAC over RDS."
+    },
+    "tipc": {
+      "what": "Transparent Inter-Process Communication, for clusters.",
+      "need": "Some cluster software."
+    },
+    "usb_storage": {
+      "what": "USB keys and disks (uas, the faster driver, rests on it).",
+      "need": "Every USB key or disk: kept out, none is mounted."
+    }
+  },
+  "modules_kb_ui": {
+    "danger": {
+      "fs": "A filesystem module loads when an image or a disk of its type is mounted — a USB key, a desktop that mounts on its own: its code then reads data someone else wrote. Rarely used code, its flaws found late.",
+      "net": "A protocol module loads when a program of any account opens a socket of that protocol: its code becomes reachable from every account (dccp, rds and tipc each had flaws that gave root).",
+      "usb": "A USB key plugged in is read by the kernel: data copied in or out by whoever reaches a port. Keeping it out stops USB storage only, not keyboards or other devices."
+    }
+  },
+  "kernel_ui": {
+    "bob_absent": "{path} does not exist yet: BOB's file, made by the assisted edit (a) or by e.",
+    "menu": {
+      "files": "Files",
+      "sysctl": "Settings (sysctl)",
+      "modules": "Modules",
+      "kernels": "Kernels installed"
+    },
+    "menu_sysctl_count": "{count} settings, their value now and at boot",
+    "menu_modules_count": "{count} modules the audit advises keeping from loading",
+    "menu_kernels": "the one running, the others, their removal",
+    "group": {
+      "kernel": "Kernel",
+      "fs": "Files",
+      "net": "Network"
+    },
+    "module_group": {
+      "fs": "Filesystems",
+      "net": "Network protocols",
+      "usb": "USB storage"
+    },
+    "col_now": "now:",
+    "col_boot": "at boot:",
+    "col_here": "BOB's file:",
+    "col_kept": "kept out:",
+    "now": {
+      "absent": "absent from this kernel",
+      "unreadable": "not readable"
+    },
+    "boot_none": "no file",
+    "sysctl_intro": "Each setting the audit reads: its value in the kernel now (/proc/sys), the value the files give it at boot, and the line that gives it — the files in the order systemd-sysctl applies them. A row in yellow: the two differ. Enter: what it does and every line; a: change it in BOB's file.",
+    "unread": "{path} cannot be read by {account}: its lines are not counted.",
+    "sysctl_conf_not_read": "/etc/sysctl.conf is not linked in a sysctl.d folder: systemd-sysctl does not read it at boot (sysctl --system does).",
+    "head_doc": "General knowledge — the kernel's documentation (admin-guide/sysctl), not a measurement of this host",
+    "head_doc_modules": "General knowledge — not a measurement of this host",
+    "label": {
+      "what": "What it does:",
+      "why": "Why use it:",
+      "danger": "Dangers:",
+      "values": "Values:",
+      "need": "Who needs it:"
+    },
+    "head_measured": "On this host, now (read as {account})",
+    "now_line": "In the kernel now: {value}",
+    "boot_head": "The lines that set it at boot, in order:",
+    "state": {
+      "wins": "the last to set it: gives the value at boot",
+      "replaced": "without effect: {where}, applied after it, sets it again"
+    },
+    "set_by_none": "No file sets it: the kernel keeps its own value.",
+    "pattern_line": "a pattern line: it may set it too — not weighed by BOB",
+    "drift": "Now {now}, at boot {boot}: set since the boot (sysctl -w) — the next boot gives {boot}.",
+    "line_not_read": "{where} is not a line systemd-sysctl applies for it.",
+    "head_bob": "BOB's findings on it",
+    "no_finding": "None at the moment.",
+    "cis": "CIS ({finding}): {ref}",
+    "assist_title": "Assisted edit",
+    "form_intro": "{path}: BOB's file. A value is changed on its line there, or added at its end; d takes its lines out. Enter chooses or types a value, i its panel, w what will be written.",
+    "read_after": "Applied after it at boot: {files} — a line of theirs wins.",
+    "removed": "taken out",
+    "value_prompt": "{name} (a whole number)",
+    "bad": {
+      "empty": "{name}: a value is needed.",
+      "characters": "{name}: no line break, # or ; in the value.",
+      "not_a_choice": "{name}: {value} is not one of its values.",
+      "not_an_int": "{name}: {value} is not a whole number."
+    },
+    "nothing_to_remove": "{name}: no line of {path} sets it — nothing to take out.",
+    "not_this_file": "The assisted edit writes BOB's files, not {path} (e edits it).",
+    "review_foot": {
+      "sysctl": "y writes (BOB checks each line first: name = value). Then sysctl --system is proposed — every file applied in the order of the boot — run only when you confirm; then the values are measured again.",
+      "modprobe": "y writes (modprobe -C checks a copy first). Its lines hold at the module's next load; a module loaded now stays loaded until it is unloaded or the next boot. An initramfs keeps its own copy of modprobe.d (mkinitramfs, from initramfs-tools, copies it): BOB does not make it again — update-initramfs -u does."
+    },
+    "measured_again": "Measured again:",
+    "again_row": "{name}: asked {wanted} — now {now}, at boot {boot}",
+    "won_elsewhere": "at boot, {where} gives another value: it is applied after BOB's file",
+    "not_applied_yet": "not in the kernel yet: applied by sysctl --system or at the next boot",
+    "conf_sets": "{where} sets {name} = {value}. sysctl --system reads /etc/sysctl.conf last, after BOB's file: that value holds once applied. The boot does not read it (no link in a sysctl.d folder): BOB's value holds at boot.",
+    "conf_sets_linked": "{where} sets {name} = {value}. The boot reads /etc/sysctl.conf at its link's place in sysctl.d; sysctl --system reads it there and again last: that value holds once applied.",
+    "conf_unread": "{path} could not be read: whether it sets these values is not known (sysctl --system reads it last, after BOB's file).",
+    "result": "After the write",
+    "line_unknown": "Line {number} sets nothing.",
+    "line_not_in_base": "Line {number} names {name}, which is not in BOB's base.",
+    "modules_intro": "Each module the audit advises keeping from loading: loaded now or not, built into the kernel, and whether a line keeps it out. Enter: what it is; a: keep it out in BOB's file, or let it load again.",
+    "modules_unread": "/proc/modules cannot be read: whether a module is loaded is not known.",
+    "module": {
+      "loaded": "loaded",
+      "not_loaded": "not loaded",
+      "builtin": "built into the kernel",
+      "unknown": "not known"
+    },
+    "kept": {
+      "install": "yes (install)",
+      "blacklist": "by its aliases only",
+      "no": "no"
+    },
+    "kept_long": {
+      "install": "Kept out: an install line runs something else in its place — no request through modprobe loads it.",
+      "blacklist": "Kept out by its aliases only (blacklist): modprobe with its name still loads it.",
+      "no": "Not kept out: the first request loads it."
+    },
+    "how_kept": "blacklist: not loaded through its aliases (a device, a filesystem asked for) — modprobe with its name still loads it. install … /bin/false: modprobe runs that instead — no request through it loads the module. Neither stops insmod, nor modprobe --ignore-install. BOB writes both.",
+    "head_measured_modules": "On this host, now",
+    "module_now": "Now: {state}",
+    "builtin_long": "Built into this kernel: no modprobe.d line stops it.",
+    "loaded_long": "Loaded now: a line written here holds at its next load — it stays loaded until modprobe -r {module} or the next boot.",
+    "kept_by_none": "No line of modprobe.d names it.",
+    "kept_elsewhere": "{module} is already kept out by {where}: nothing to write in BOB's file (e edits that file).",
+    "still_elsewhere": "Taken out of BOB's file, {where} still names it.",
+    "still_elsewhere_ask": "Take it out of BOB's file anyway?"
+  },
+  "kernels_ui": {
+    "intro": "The kernels found in /boot and /lib/modules, newest first; the one running: {running}. Enter: its panel; d: its removal through the package manager.",
+    "boot_space": "/boot: {free} free of {total}.",
+    "none_found": "No kernel found in /boot nor /lib/modules.",
+    "col_package": "package:",
+    "mark": {
+      "running": "running",
+      "newest": "newest",
+      "no_image": "no image (leftover folder)"
+    },
+    "why": {
+      "newest_not_booted": "kept: the newest not booted yet",
+      "running_unknown": "kept: the one running not found",
+      "one_per_package": "not removed here",
+      "no_manager": "not removed here",
+      "no_package": "no package owns it"
+    },
+    "refused": {
+      "running": "The kernel running: never removed.",
+      "newest_not_booted": "The newest kernel installed has not been booted yet: no kernel is removed before it has started once (if it does not, the others are the way back).",
+      "running_unknown": "The kernel running is not among those found: nothing is removed.",
+      "one_per_package": "Here each kernel is its package's only one (pacman, apk): its removal is not proposed by BOB.",
+      "no_manager": "No package manager BOB knows (apt, dnf, zypper): nothing is removed.",
+      "no_package": "No package owns this kernel's files: BOB proposes no removal."
+    },
+    "running_long": "Running now.",
+    "newest_long": "The newest installed.",
+    "image": "Image: {path}",
+    "modules": "Modules: {path}",
+    "packages": "Packages ({manager}): {names}",
+    "removable": "Removal proposed: {command}",
+    "last_fallback": "After it, only the kernel running is left: no other to start if it ever fails.",
+    "no_privilege": "Neither sudo nor doas here: BOB runs no removal.",
+    "remove_head": "Removing the kernel {release}",
+    "simulation_failed": "apt's simulation failed: {said}",
+    "takes_others": "The removal would take other packages with it: {names} — refused.",
+    "simulated": "The package manager's simulation ({command}) removes: {names}.",
+    "remove_foot": "x runs it through your sudo or doas, after a confirmation; it is written to the admin journal.",
+    "removed": "✔ {release} removed.",
+    "not_removed": "{release} is still there (exit {code}: {last})."
+  },
   "secret": {
     "row": "The secret notepad (pass): its entries encrypted for each holder's key",
     "title": "The secret notepad",
@@ -7966,5 +8612,367 @@
     "line_head": "The lines that say something (neither blank nor a comment) — Enter opens the one under the cursor.",
     "no_line": "No line to open: this file holds only blank lines and comments.",
     "reread_failed": "The file could not be read again ({error}): its list is not shown."
+  },
+  "services_tui": {
+    "title": "Services",
+    "count": "{shown} services shown of the {total} systemd knows",
+    "unread": "systemd's services could not be listed: {reason}",
+    "state": {
+      "active": "running",
+      "activating": "starting",
+      "reloading": "reloading",
+      "deactivating": "stopping",
+      "inactive": "stopped",
+      "failed": "failed",
+      "unloaded": "not loaded"
+    },
+    "boot": {
+      "enabled": "at boot",
+      "enabled-runtime": "at boot, until a reboot",
+      "disabled": "not at boot",
+      "masked": "masked",
+      "masked-runtime": "masked, until a reboot",
+      "static": "static",
+      "indirect": "indirect",
+      "alias": "alias",
+      "generated": "generated",
+      "transient": "transient",
+      "none": "—"
+    },
+    "mark_security": "security",
+    "manager": {
+      "openrc": "This host runs OpenRC: BOB does not read its services yet (planned for 0.52.0). rc-status lists them; rc-service NAME start, stop or restart acts on one.",
+      "none": "No service manager BOB reads was found here (systemd: /run/systemd/system and systemctl)."
+    },
+    "sheet_unread": "systemd says nothing of {unit} (systemctl show failed).",
+    "field": {
+      "names": "Also named",
+      "package": "Package"
+    },
+    "triggered_note": "systemd starts this service when {units} is reached: stopped, it can start again that way.",
+    "known": "BOB knows it: {label} — risk {risk}, ports {ports} (the audit's services section).",
+    "risk": {
+      "low": "low",
+      "medium": "medium",
+      "high": "high",
+      "critical": "critical"
+    },
+    "security": "A security service: if it is enabled and not running, the audit counts it (1 point each, 3 at most).",
+    "why": {
+      "template": "A template: its instances (name@instance.service) run one by one; nothing to do on the template itself.",
+      "masked": "Masked: systemd will not start it. BOB does not propose unmasking it (systemctl unmask {unit}, by hand, if you mean it).",
+      "not_loaded": "systemd could not load it ({load}): nothing can be done from here.",
+      "boot": "Whether it starts at boot is not set by enabling it ({state}): b is not offered.",
+      "refuse_manual": "Its unit refuses to be started or stopped by hand (RefuseManualStart, RefuseManualStop).",
+      "no_privilege": "Neither sudo nor doas here: BOB shows the services and runs nothing."
+    },
+    "how": "Each command is shown first, then runs through your {tool}: on this screen when it asks nothing, on the terminal when it asks its password (BOB reads none).",
+    "how_root": "Each command is shown first, then runs as root.",
+    "verb": {
+      "start": "start",
+      "stop": "stop",
+      "restart": "restart",
+      "reload": "reload",
+      "enable": "enable at boot",
+      "disable": "disable at boot"
+    },
+    "does": {
+      "start": "Starts {unit} now (not at boot: b does that).",
+      "stop": "Stops {unit} now (at boot it starts as before: b changes that).",
+      "restart": "Stops {unit}, then starts it.",
+      "reload": "Asks {unit} to read its configuration again, without stopping it.",
+      "enable": "{unit} will start at boot (not now: Space does that).",
+      "disable": "{unit} will no longer start at boot (it keeps running now: Space stops it)."
+    },
+    "follows": {
+      "armed": "May cut your access (ssh, the network). A timer is armed first: in {seconds} s it starts {unit} again, unless you keep the stop — from a new connection, check that what you need still works.",
+      "access_restart": "May cut your access: if {unit} does not start again (a configuration error), no new connection gets through it.",
+      "access_disable": "{unit} will not start at the next boot: if you reach this host through it, you will not after a reboot.",
+      "firewall_stop": "A firewall: stopping it may take its rules away. Measured with ufw 0.36.2 (Debian 13): stopping ufw.service empties ufw's chains and sets the policies to ACCEPT — every port that listens reachable — while ufw.conf still says ENABLED=yes.",
+      "firewall_disable": "A firewall: it will not load its rules at the next boot.",
+      "exec_stop": "Its stop command here: {command}",
+      "display_stop": "A display manager: the graphical sessions it opened may end with it.",
+      "display_restart": "A display manager: the graphical sessions it opened may end with it.",
+      "sessions": "Sessions it opened, now (loginctl): {count}.",
+      "sessions_unread": "The sessions it opened could not be read (loginctl).",
+      "core_stop": "A part of the system others depend on (journald: the system log; D-Bus: the messages between programs; logind: the login sessions): stopping it may disturb what runs.",
+      "core_restart": "A part of the system others depend on (journald: the system log; D-Bus: the messages between programs; logind: the login sessions): restarting it may disturb what runs.",
+      "security": "The next audit counts it: a security service enabled and not running (1 point).",
+      "triggered": "Started also by {units}: when that is reached, systemd may start this service again."
+    },
+    "confirm": "Run {command}?",
+    "not_asked": "The team's perimeter could not be asked: {reason}",
+    "not_recorded": "Not written to the admin journal: {reason}",
+    "arm_failed": "The timer could not be armed (code {code}: {last}): {unit} was not stopped.",
+    "failed": "{unit}: the command ended with code {code} — {last}",
+    "effect": {
+      "done": "{unit}: {verb} — done (read again from systemd).",
+      "not_done": "{unit}: {verb} — the command ended with code 0, and systemd does not show it done.",
+      "unmeasured": "{unit}: {verb} — sent (code 0); nothing BOB reads shows a reload."
+    },
+    "keep_title": "Keep the stop?",
+    "keep_ask": "At {deadline}, the timer starts {unit} again. From a new connection, check that what you need still works: y keeps the stop, n starts it again now, Esc leaves the timer to do it.",
+    "keep_how": "The timer: {timer} (systemd's; it outlives this session).",
+    "left_armed": "{unit} starts again at {deadline} unless its timer is stopped.",
+    "kept": "{unit} stays stopped: its timer is stopped.",
+    "started_again": "{unit} started again; its timer is stopped.",
+    "text_how": "On a terminal, bob --manage-services opens the screen: each service's sheet, its commands shown, then asked.",
+    "view": {
+      "installed": "Installed: a package other than systemd owns their unit file, or none (laid by hand).",
+      "services": "Enabled, disabled, masked, and whatever runs or failed — systemd's own included.",
+      "all": "Every unit systemd knows: static ones, templates, aliases too.",
+      "mine": "My selection: the services you chose with *, kept for your account in ~/.config/bob/services.conf."
+    },
+    "no_package_tool": "Which package owns each service could not be read (no dpkg-query, rpm or pacman answered): the installed ones cannot be told apart.",
+    "by_hand": "none: laid by hand (no package owns its file)",
+    "confirm_again": "Answered late, the timer's command is written again:",
+    "view_name": {
+      "installed": "Installed",
+      "services": "Enabled, disabled, running",
+      "all": "All units",
+      "mine": "My selection"
+    },
+    "absent": "absent here",
+    "mine_empty": "Your selection is empty: * adds the service under the cursor, in any view.",
+    "picked": "{unit} added to your selection.",
+    "unpicked": "{unit} removed from your selection.",
+    "pick_failed": "Selection not saved ({path}): {reason}",
+    "selection_unread": "Your selection ({path}) could not be read: {reason} — left as it is, * is not offered.",
+    "selection_kept": "{count} line(s) of {path} are not unit names: kept as they are.",
+    "absent_count": "{count} of them absent here",
+    "button": {
+      "start": "Start",
+      "stop": "Stop",
+      "restart": "Restart",
+      "reload": "Reload configuration",
+      "enable": "Enable at boot",
+      "disable": "Disable at boot"
+    },
+    "greyed": {
+      "running": "already running",
+      "stopped": "not running",
+      "refused": "its unit refuses it by hand",
+      "no_reload": "its unit cannot reload",
+      "enabled": "already enabled",
+      "disabled": "already disabled",
+      "boot_state": "{state}: not set by enabling it",
+      "unavailable": "nothing can be done: see below",
+      "no_privilege": "neither sudo nor doas"
+    }
+  },
+  "grub_kb": {
+    "default": {
+      "what": "The entry booted when no one chooses: its number (0, the first), its title, or saved (the last one chosen, with GRUB_SAVEDEFAULT).",
+      "why": "Decides which system and kernel start on an unattended reboot.",
+      "danger": "A number or title that matches no entry boots another one, or none."
+    },
+    "timeout": {
+      "what": "Seconds the menu waits before booting the default entry: 0 boots at once, -1 waits for a key.",
+      "why": "Long enough to choose an older kernel or the recovery mode when the new one fails.",
+      "danger": "0 with a hidden menu leaves no moment to choose: a kernel that does not start then needs a rescue medium."
+    },
+    "timeout_style": {
+      "what": "How the wait is shown: menu (the menu), countdown (a countdown; Esc shows the menu), hidden (nothing; Esc or Shift during the wait shows the menu).",
+      "why": "menu shows the choice to whoever is at the console.",
+      "danger": "hidden makes the menu easy to miss when another kernel must be chosen."
+    },
+    "savedefault": {
+      "what": "true: the entry chosen becomes the next boot's default (with GRUB_DEFAULT=saved).",
+      "why": "Keeps a choice made at the console.",
+      "danger": "A one-time choice (an old kernel, another system) stays the default afterwards."
+    },
+    "disable_recovery": {
+      "what": "true: no recovery-mode entry is written.",
+      "why": "The recovery mode starts a rescue shell as root; what guards it is the rescue mode's own prompt (sulogin), and the GRUB password for editing the entries.",
+      "danger": "Without it, a system that no longer boots normally needs a live medium to be repaired."
+    },
+    "disable_os_prober": {
+      "what": "false: grub-mkconfig runs os-prober and adds the other systems found on the disks.",
+      "why": "A machine with several systems boots them from one menu.",
+      "danger": "os-prober mounts every partition it finds while grub.cfg is made: on a server, true keeps it off disks it has no business with."
+    },
+    "terminal": {
+      "what": "Where GRUB shows its menu: console (the firmware's text screen), gfxterm (graphics), serial (a serial line, with GRUB_SERIAL_COMMAND).",
+      "why": "serial: a server administered through its serial console.",
+      "danger": "A terminal nothing is connected to shows the menu to no one."
+    },
+    "cmdline_linux": {
+      "what": "Parameters given to every Linux entry, recovery included.",
+      "why": "Where hardening parameters go (menu 3, the kernel's command line): they hold at every boot.",
+      "danger": "A wrong parameter can keep the kernel from starting: keep an entry you can boot, or a rescue medium."
+    },
+    "cmdline_default": {
+      "what": "Parameters added to the normal entries only, not to recovery: quiet, splash…",
+      "why": "Display settings the recovery mode should not get.",
+      "danger": "A hardening parameter here leaves the recovery entries without it."
+    },
+    "param": {
+      "init_on_alloc": {
+        "what": "init_on_alloc=1: memory filled with zeros when the kernel hands it out.",
+        "why": "A page's former content (keys, passwords) cannot reach its next user.",
+        "danger": "A cost in speed, small for most loads, larger where memory is handed out often."
+      },
+      "init_on_free": {
+        "what": "init_on_free=1: memory filled with zeros when it is freed.",
+        "why": "Data does not linger in freed memory.",
+        "danger": "A larger cost in speed than init_on_alloc."
+      },
+      "slab_nomerge": {
+        "what": "slab_nomerge: the kernel's caches of different kinds are never merged.",
+        "why": "An overflow in one cache cannot reach objects of another kind.",
+        "danger": "A little more memory used."
+      },
+      "page_alloc_shuffle": {
+        "what": "page_alloc.shuffle=1: free pages handed out in a random order.",
+        "why": "Memory layouts become harder to predict for an attack.",
+        "danger": "A small cost at boot."
+      },
+      "randomize_kstack_offset": {
+        "what": "randomize_kstack_offset=on: the kernel stack's offset changes at each system call.",
+        "why": "An attack on the stack cannot rely on fixed addresses.",
+        "danger": "A small cost on each system call."
+      },
+      "pti": {
+        "what": "pti=on: page table isolation always on (x86), even where the processor says it is not affected.",
+        "why": "Guards against Meltdown-type leaks.",
+        "danger": "A cost on system calls; on processors that are not affected, little to gain."
+      },
+      "vsyscall": {
+        "what": "vsyscall=none: the old vsyscall page, at a fixed address, removed.",
+        "why": "A fixed address attacks used.",
+        "danger": "Very old programs (glibc before 2.14 linked statically, old container images) may crash."
+      },
+      "debugfs": {
+        "what": "debugfs=off: the kernel's debugging file system cannot be mounted.",
+        "why": "debugfs shows the kernel's internals.",
+        "danger": "Debugging and some tracing tools lose it."
+      },
+      "lockdown": {
+        "what": "lockdown=integrity: even root cannot change the running kernel (unsigned modules, /dev/mem, an unsigned kernel through kexec); confidentiality also keeps root from reading the kernel's memory.",
+        "why": "A root account taken over cannot plant code in the kernel.",
+        "danger": "Unsigned modules (DKMS: NVIDIA, VirtualBox) are refused; hibernation is disabled; confidentiality blocks some tracing tools."
+      },
+      "module_sig_enforce": {
+        "what": "module.sig_enforce=1: only signed modules load.",
+        "why": "No foreign code is loaded into the kernel.",
+        "danger": "Modules built here (DKMS: NVIDIA, VirtualBox, ZFS) no longer load unless signed with a key the kernel trusts."
+      },
+      "audit": {
+        "what": "audit=1: the kernel's audit on from the start of the boot.",
+        "why": "The processes started before auditd are audited too.",
+        "danger": "Without auditd to read them, its messages go to the kernel's log."
+      }
+    }
+  },
+  "grub_ui": {
+    "menu": {
+      "files": "Files",
+      "settings": "Settings",
+      "cmdline": "Kernel command line",
+      "password": "Superuser password"
+    },
+    "menu_settings_count": "{count} settings of /etc/default/grub, as the files give them",
+    "menu_params_count": "{count} hardening parameters, in the files and in the running kernel",
+    "menu_password": "who may edit the menu's entries at boot",
+    "group": {
+      "menu": "The menu",
+      "entries": "The entries written",
+      "console": "The console",
+      "cmdline": "The kernel's command line"
+    },
+    "param_group": {
+      "memory": "Memory",
+      "cpu": "Processor",
+      "kernel": "The kernel",
+      "audit": "Audit"
+    },
+    "col_files": "in the files",
+    "col_here": "in this file",
+    "col_now": "running kernel",
+    "absent": "absent: GRUB's own default",
+    "computed": "{value} (set by the shell: not run by BOB)",
+    "conditional": "{value} (only when its condition holds)",
+    "removed": "taken out",
+    "settings_intro": "Each setting of BOB's base as grub-mkconfig reads the files: /etc/default/grub, then /etc/default/grub.d/*.cfg where it reads them; the last assignment wins. Enter: its panel; a: the assisted edit of /etc/default/grub.",
+    "cmdline_intro": "The kernel's command line as the files write it, beside /proc/cmdline (the running kernel's, from the last boot). Enter: a parameter's panel; a: adds it to GRUB_CMDLINE_LINUX, or takes it out of the file.",
+    "unread": "{path} could not be read as {account}: what it sets is not known here.",
+    "d_not_read": "grub-mkconfig does not read /etc/default/grub.d on this host (measured in its script): {files} not counted.",
+    "commands": "{count} shell line(s) BOB does not run ({where}): what they set, if anything, is not known here.",
+    "no_cfg": "No grub.cfg found (/boot/grub, /boot/grub2, /boot/efi): GRUB may not be this host's boot loader.",
+    "cfg_older": "{cfg} is older than {files}: its changes hold once grub.cfg is made again.",
+    "head_doc": "General knowledge — GRUB's manual (\"Simple configuration\")",
+    "head_doc_param": "General knowledge — the kernel's kernel-parameters.txt",
+    "head_measured": "Measured here (as {account})",
+    "label": {
+      "what": "What:",
+      "why": "Why:",
+      "danger": "Dangers:",
+      "values": "Values:",
+      "written": "Written:"
+    },
+    "state": {
+      "wins": "the last to set it: gives the value",
+      "replaced": "without effect: {where} sets it after",
+      "computed": "set by a shell command: BOB shows it, does not run it",
+      "conditional": "inside a shell block: set only when its condition holds"
+    },
+    "set_by_none": "No file sets it: GRUB's own default applies.",
+    "line_not_read": "{where} is not among the lines grub-mkconfig reads.",
+    "line_unknown": "Line {number} assigns nothing.",
+    "line_not_in_base": "Line {number} sets {name}, which BOB's base does not explain.",
+    "not_this_file": "{path}: e edits it.",
+    "no_default": "{path} is absent: the distribution's GRUB package writes it.",
+    "assist_title": "assisted edit",
+    "form_intro": "A value is changed on the last line that sets it in {path}, or added at its end; d takes its lines out. sh checks the text before the write; grub.cfg is made again only when you confirm.",
+    "read_after": "Read after this file, so their lines win: {files}.",
+    "value_prompt": "{name} (Enter keeps, Esc cancels)",
+    "bad": {
+      "empty": "{name}: a value is needed (d takes the line out).",
+      "characters": "{name}: quotes, $, ` and \\ are not written by BOB (e edits the file).",
+      "not_an_int": "{name}: a whole number, -1 or more.",
+      "not_bool": "{name}: true or false.",
+      "not_a_choice": "{name}: {value} is not one of the values listed.",
+      "not_params": "{name}: kernel parameters, separated by spaces."
+    },
+    "nothing_to_remove": "{path} does not set {name}.",
+    "review_foot": {
+      "grub_default": "sh -n checks the text before the write; grub.cfg holds it once made again (proposed next).",
+      "grub_script": "sh -n checks the script, grub-script-check what it prints into grub.cfg; grub.cfg holds it once made again (proposed next)."
+    },
+    "now_unread": "not read",
+    "weak_files": "The files turn a protection off: {tokens}",
+    "weak_now": "The running kernel was booted with a protection off: {tokens}",
+    "param_not_booted": "In the files but not in the running kernel: grub.cfg not made again, or not booted since.",
+    "param_not_in_files": "In the running kernel but in no file read: from another boot entry, or a line BOB does not read.",
+    "cmdline_computed": "{where} is set by the shell or under a condition: e edits it.",
+    "still_elsewhere": "Still in {name} ← {where}: e edits that file.",
+    "bob_absent": "{path} does not exist yet: BOB's superuser script, made by the password's screen (a).",
+    "password_intro": "A GRUB superuser: without its password, no one at the console edits an entry (e) or opens GRUB's command line — booting with init=/bin/sh is no longer one keystroke away. The password is typed twice, never shown; grub-mkpasswd-pbkdf2 makes its digest; BOB writes it in its own script.",
+    "head_script": "BOB's script",
+    "head_cfg": "grub.cfg",
+    "head_entries": "The scripts that write the menu's entries",
+    "script_absent": "{path}: absent — no superuser set by BOB.",
+    "script_unread": "{path}: not readable as {account} (root's alone, 0700).",
+    "script_user": "{path}: superuser {user}, with a password.",
+    "script_none": "{path}: no superuser.",
+    "script_not_executable": "This script is not executable: grub-mkconfig skips it (measured, GRUB 2.12) — chmod 700 makes it run.",
+    "cfg_unread": "{path}: not readable as {account} (0600): whether it holds a password is not known here.",
+    "cfg_password": "{path}: holds a superuser password.",
+    "cfg_no_password": "{path}: holds no superuser password.",
+    "entry_asks": "{script}: its entries carry no --unrestricted — with a superuser, each one asks the password at every boot.",
+    "entry_free": "{script}: its entries carry --unrestricted — they boot without the password; editing them asks it.",
+    "entry_unread": "{script}: not read.",
+    "entries_none": "No script of {path} writes a menu entry that BOB could read.",
+    "user_prompt": "The superuser's name (GRUB's own, not an account)",
+    "password_prompt": "The password for {name}",
+    "password_again": "The same password again",
+    "password_differ": "The two passwords differ: nothing written.",
+    "bad_user": "{name}: letters, digits, . _ - (up to 32), starting with a letter.",
+    "no_mkpasswd": "grub-mkpasswd-pbkdf2 is not installed: no digest can be made here.",
+    "hash_failed": "No digest made: {said}",
+    "no_superuser": "No superuser set by BOB: nothing to take out.",
+    "review_asks": "With a superuser, these scripts' entries ask the password at every boot (no --unrestricted): {scripts}. An unattended reboot then waits at the console.",
+    "review_keep_it": "Keep the password: without it, the menu's entries can no longer be edited, nor the restricted ones booted, short of a rescue medium.",
+    "set_by_shell": "{name} is set by the shell, or inside a block, at {where}: BOB does not change it — e edits the file."
   }
 }

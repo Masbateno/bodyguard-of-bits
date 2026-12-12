@@ -57,10 +57,15 @@ BASE_ATTRIBUTES = ("audit", "note", "note-autres", "purge", "config", "equipe", 
 #: declared a key (``--team key``); without a key, nothing it can decrypt.
 SECRET = "secret"
 BASE_ATTRIBUTES += (SECRET,)
+#: v0.51.0 (B-076) — starting, stopping, restarting, reloading, enabling or
+#: disabling a service from bob --manage-services.
+SERVICES = "services"
+BASE_ATTRIBUTES += (SERVICES,)
 FIX_ALL = "fix:*"
 #: v0.45.0 (B-048, decided with the user, 23 November 2026) — editing and
 #: restoring the configuration files of one tool in bob --manage-config.
-EDIT_ATTRIBUTES = ("edit:ssh", "edit:bashrc", "edit:sources", "edit:samba")
+EDIT_ATTRIBUTES = ("edit:ssh", "edit:bashrc", "edit:sources", "edit:samba", "edit:cups", "edit:kernel",
+                   "edit:grub")
 ATTRIBUTES = BASE_ATTRIBUTES + EDIT_ATTRIBUTES + tuple(f"fix:{d}" for d in DOMAINS) + (FIX_ALL,)
 _MAX_FILE = 64 << 10
 #: v0.45.0 (B-049, decided with the user, 29 November 2026) — at most three

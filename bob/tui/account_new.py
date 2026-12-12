@@ -186,8 +186,8 @@ def create(stdscr, curses, t, has_color, name: "str | None" = None) -> "tuple[st
                 # passwd asks on the terminal itself; nothing captured.
                 code, last = handover(stdscr, prefix + list(step.argv), t), ""
             else:
-                code, last = switch._as_root(stdscr, prefix + list(step.argv),
-                                             stdin=step.stdin.encode() if step.stdin else None)
+                code, last = switch.run_command(stdscr, prefix + list(step.argv),
+                                                stdin=step.stdin.encode() if step.stdin else None)
             ran.append((step, code, last))
             if code != 0:
                 break

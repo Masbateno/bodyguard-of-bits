@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.50.0
+Version:        0.51.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,20 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sun Dec 13 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.51.0-1
+- bob --manage-services, F8 in --bob-tui: systemd's services listed (the
+  installed ones by default), started, stopped, restarted, reloaded,
+  enabled or disabled through the calling account's own sudo or doas,
+  each command shown and asked, its effect read again by root; a timer
+  starts ssh or a network service BOB names again after a stop,
+  unless the stop is kept; no other unit has one.
+- --manage-config: CUPS (checked by cupsd -t), the kernel (sysctl
+  settings, modules, the kernels installed) and GRUB (settings, the
+  kernel's command line, a superuser password), each with an assisted
+  edit; sysctl --system and grub.cfg made again only once confirmed.
+- --manage-team: an "All users" row; the notepads' rights in one grid.
+- i marks the lines a finding names.
+
 * Sat Dec 12 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.50.0-1
 - --manage-config: Bash, APT and Samba, each setting of a base beside
   what the tool itself applies, with an assisted edit; right after the

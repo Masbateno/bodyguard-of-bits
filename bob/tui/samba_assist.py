@@ -334,9 +334,10 @@ def for_line(stdscr, curses, t, has_color, f, text: str) -> str:
         if found is None:
             return _chrome.refused(t("samba_kb_ui.line_unknown", number=number))
         return form(stdscr, curses, t, has_color, found[0])
+    from bob.tui.config import line_tones
     return pick.browse(stdscr, curses, t, has_color, _title(t, str(f.path)),
                        lambda: C.read_text(next((g for g in C.files(f.tool) if g.path == f.path), f)), opened,
-                       comments="#;")
+                       comments="#;", tones=line_tones(t, f))
 
 
 # --------------------------------------------------------------------------

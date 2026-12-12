@@ -625,11 +625,13 @@ def _prompt_attr(curses) -> int:
 
 
 def _curses_input(stdscr, row: int, w: int, prompt: str, default: str = "",
-                  complete_paths: bool = True) -> str | None:
+                  complete_paths: bool = True, masked: bool = False) -> str | None:
     """Inline single-line text input drawn on *row* inside a curses window.
 
     Tab triggers path glob-completion (unless *complete_paths* is False: a
     note is text, not a path — v0.39.0).
+    *masked* (v0.51.0, GRUB's password): each character drawn as •, never
+    itself.
     Enter confirms (returns the string).
     Esc cancels (returns None).
     A line longer than the window shows its end, where the cursor is.
@@ -646,7 +648,7 @@ def _curses_input(stdscr, row: int, w: int, prompt: str, default: str = "",
 
     while True:
         text    = "".join(buf)
-        display = f"  {prompt}: {text}_"
+        display = f"  {prompt}: {'•' * len(buf) if masked else text}_"
         if len(display) > w - 1:
             display = "…" + display[-(w - 2):]
         try:
@@ -1010,12 +1012,13 @@ def _input_banner(stdscr, t, actions) -> int:
     return _chrome.context_row(t, actions, h, w)
 
 
-def _context_input(stdscr, t, actions, prompt: str, default: str = "") -> "str | None":
+def _context_input(stdscr, t, actions, prompt: str, default: str = "", *, masked: bool = False) -> "str | None":
     """A line typed on the bottom chrome's context row, over the field's own
-    banner (*actions* is the screen's, kept for the callers' symmetry)."""
+    banner (*actions* is the screen's, kept for the callers' symmetry);
+    *masked*: drawn as • (a password)."""
     row = _input_banner(stdscr, t, _INPUT_KEYS)
     return _curses_input(stdscr, row, stdscr.getmaxyx()[1], prompt, default,
-                         complete_paths=False)
+                         complete_paths=False, masked=masked)
 
 
 def _context_confirm(stdscr, t, actions, question: str) -> bool:

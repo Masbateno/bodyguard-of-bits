@@ -171,8 +171,8 @@ apparaître avec les textes jaunes », puis, sur la base de connaissances SSH,
 « OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 devrait être bleu et sshd -V violet »,
 « dans les clés explain aussi », et le bleu dans leur prose aussi) : dans une
 **ligne jaune** — un avertissement — sur une page sans menu, et dans la
-**prose d'`--explain` et des bases de connaissances** (SSH, Bash, APT, Samba :
-lignes blanches, jaunes et rouges). Pas leurs intertitres, ni l'en-tête
+**prose d'`--explain` et des bases de connaissances** (SSH, Bash, APT, Samba,
+CUPS, le noyau, GRUB : lignes blanches, jaunes et rouges). Pas leurs intertitres, ni l'en-tête
 d'`--explain` — sa clé, son titre, sa ligne CIS et ses référentiels (« il y a
 des fuites dans les en-têtes ») —, ni une ligne d'information (cyan sur fond
 gris), ni une ligne verte (« pareil pour les lignes vertes ») ni les notes de pied d'`--explain` (ⓘ, orange) : celles-ci gardent leurs
@@ -396,7 +396,7 @@ demandé par l'utilisateur le 11 décembre 2026 : « il faudrait pouvoir revenir
 en arrière avec echap et sélectionner une autre entrée … sans avoir à invoquer
 l'option i à chaque fois », puis « il faut généraliser ce comportement partout
 où c'est pertinent » ; `pick.browse`). Le panneau qu'ouvre `i` (SSH, Bash,
-Samba, APT) et le formulaire qu'ouvre `a` (sources APT, Samba) : Échap ramène
+Samba, APT, CUPS, le noyau, GRUB) et le formulaire qu'ouvre `a` (sources APT, Samba) : Échap ramène
 la liste des lignes, son curseur sur la ligne ouverte, ce que le panneau ou le
 formulaire a dit affiché dessous ; Échap sur la liste revient au fichier.
 Après `a`, le fichier est relu avant que la liste soit dessinée : la ligne qui
@@ -426,23 +426,23 @@ l'équipe de `--manage-team`, l'accueil et la liste des dossiers de
 journaux, les sélecteurs de `--explain` et les listes de `--manage-cron` le
 faisaient. *Gardé :* les quatre corrigés.
 
-**F2 à F7 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
+**F2 à F8 ouvrent un autre assistant ; Ctrl+G un sélecteur** (v0.44.0, demandé
 par l'user le 23 novembre 2026). F2 `--manage-team`, F3 `--manage-cron`, F4
 `--manage-logs`, F5 `--manage-config`, F6 `--explain`, F7 l'audit lancé depuis
-BOB (0.49.0, F2 à F6 inchangées) — l'ordre du menu, les
+BOB (0.49.0, F2 à F6 inchangées), F8 `--manage-services` (0.51.0) — l'ordre du menu, les
 touches le suivent (0.45.0, décidé par l'user le 29 novembre 2026 ; en 0.44.0 F2
 était `--manage-logs` et F4 `--manage-team`), depuis l'écran d'accueil de chacun d'eux —
 **et de là seulement** (l'user, le 27 novembre 2026, le même jour : ni depuis
 les écrans sous un écran d'accueil, ni depuis une saisie en cours). Basculer
 remplace l'assistant. Les touches sont annoncées sur les écrans d'accueil
-(« F2-F7 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
+(« F2-F8 ^G écrans », portées par `LANDING_EXIT` seul dans `bob/tui/_keys.py`)
 et n'agissent que là où elles sont annoncées. Un assistant
 que la session ne peut pas ouvrir (`--manage-logs` et `--manage-cron` exigent
 root, comme leurs commandes ; les rapports avant un premier audit) est dit sur
 un écran à part, et Échap ramène à l'assistant où la touche a été pressée.
 Mesuré par l'user : les cinq touches arrivent jusqu'à curses dans un terminal
 local, en `ssh -t`, dans tmux, et dans tmux puis ssh ; F7 mesurée dans tmux
-(0.49.0). *Gardé :* les touches,
+(0.49.0), F8 dans tmux (0.51.0). *Gardé :* les touches,
 l'annonce sur les seuls écrans d'accueil, l'aiguilleur (`bob/tui/switch.py`),
 le menu touche par touche, les écrans sous un écran d'accueil et les deux
 saisies de texte, où elles ne font rien.
@@ -450,8 +450,8 @@ saisies de texte, où elles ne font rien.
 **`bob --bob-tui`, le menu de tous les assistants ; Échap sur un écran d'accueil
 l'ouvre** (v0.44.0, demandé par l'user le 27 novembre 2026 — une exception à
 « Échap remonte d'une étape », décidée en connaissance de cause et écrite ici).
-Le menu liste les six assistants avec leurs touches : les flèches et Entrée,
-un chiffre, ou F2-F7 en ouvrent un ; l'assistant qu'on vient de quitter est
+Le menu liste les sept assistants avec leurs touches : les flèches et Entrée,
+un chiffre, ou F2-F8 en ouvrent un ; l'assistant qu'on vient de quitter est
 marqué et sélectionné. `t` y montre (v0.49.0, demandé par l'user le 5 décembre
 2026) toutes les touches de tous les écrans, sous leur assistant — lues dans les
 mêmes tuples que les bandeaux, donc le tableau et un bandeau ne peuvent pas se

@@ -15,8 +15,11 @@ from __future__ import annotations
 
 from bob import _names
 from bob.tui import _keys
+from bob.config_files import TOOLS as _TOOLS
 
-_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(4), _keys.COPIES, _keys.ROLLBACK_DELAY, _keys.HELP) \
+#: v0.51.0 — one digit per tool (CUPS, the fifth, was announced "1-4" and
+#: unreachable by its digit).
+_HOME_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(_TOOLS)), _keys.COPIES, _keys.ROLLBACK_DELAY, _keys.HELP) \
     + _keys.LANDING_EXIT
 _TOOL_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.labelled(_keys.NEW, "file"),
                                  _keys.labelled(_keys.DELETE, "file"),
@@ -40,9 +43,22 @@ _APT_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPI
 #: the assisted edit of a line's section.
 _SAMBA_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.labelled(_keys.ASSIST, "section"), _keys.COPIES,
                                        _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.51.0 — a CUPS file read: i the panel of a line's directive, a the
+#: assisted edit of the file's directives.
+_CUPS_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+                                      _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.51.0 — a kernel file read: i the panel of a line's setting or module, a
+#: the assisted edit (BOB's files).
+_KERNEL_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+                                        _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.51.0 — a GRUB file read: i the panel of a line's setting, a the
+#: assisted edit (a settings file's form; BOB's script: the password).
+_GRUB_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+                                      _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
 _COPIES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.COMPARE, _keys.RESTORE, _keys.HELP) + _keys.NESTED_EXIT
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
-_ICON = {"ssh": "🔑", "bashrc": "🐚", "sources": "📦", "samba": "🗂"}
+_ICON = {"ssh": "🔑", "bashrc": "🐚", "sources": "📦", "samba": "🗂", "cups": "🖨", "kernel": "🐧",
+         "grub": "🥾"}
 _STATE_KIND = {"readable": "body", "absent": "info", "unreadable": "warn", "not_regular": "warn",
                "not_opened": "info"}
 
@@ -128,6 +144,23 @@ def _run(stdscr, config, t, status: str = "") -> int:
                 from bob.tui import samba_knowledge as _sk
                 status = _sk.menu(stdscr, curses, t, has_color,
                                   lambda: _tool(stdscr, curses, t, has_color, "samba"))
+            elif C.TOOLS[cursor] == "cups":
+                # v0.51.0 — CUPS opens a menu: its files, its directives.
+                from bob.tui import cups_knowledge as _ck
+                status = _ck.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "cups"))
+            elif C.TOOLS[cursor] == "kernel":
+                # v0.51.0 — the kernel opens a menu: its files, its settings,
+                # its modules, the kernels installed.
+                from bob.tui import kernel_config as _kc
+                status = _kc.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "kernel"))
+            elif C.TOOLS[cursor] == "grub":
+                # v0.51.0 — GRUB opens a menu: its files, its settings, the
+                # kernel's command line, the superuser password.
+                from bob.tui import grub_config as _gc
+                status = _gc.menu(stdscr, curses, t, has_color,
+                                  lambda: _tool(stdscr, curses, t, has_color, "grub"))
             else:
                 status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
@@ -208,7 +241,8 @@ def _asker(stdscr, t):
 
 def _file_fields(t, f) -> "list[str]":
     from bob import _names
-    role = t("config_files.role." + ("bob_" + f.kind if f.role == "bob" and f.tool == "sources" else f.role))
+    role = t("config_files.role." + ("bob_" + f.kind if f.role == "bob" and f.tool in ("sources", "kernel", "grub")
+                                     else f.role))
     return [_names.mark(str(f.path)), role, t("config_files.state." + f.state),
             f"{f.owner} {f.mode:o}" if f.owner else "", t("config_ui.via", path=f.via) if f.via else ""]
 
@@ -343,6 +377,30 @@ def compare_lines(t, diff: "list[str]") -> "list[tuple[str, str]]":
         ("  " + t("config_ui.same_as_file"), "info")]
 
 
+def tone_of(hits: list) -> str:
+    """A marked line's colour: alert when one of its findings is an ALERT."""
+    from bob.scoring import FindingLevel
+    return "alert" if any(h.level == FindingLevel.ALERT for h in hits) else "warn"
+
+
+#: v0.51.0 — the findings of the file view last drawn, by tool: i's list of
+#: lines marks the lines that view marks (asked by the user, 12 December
+#: 2026: "il serait bien de signaler les lignes qui comportent un warning").
+_FOUND: "dict[str, list]" = {}
+
+
+def line_tones(t, f):
+    """For pick.browse: a text of *f* → {line number: "warn" | "alert"}, from
+    the findings the file's view showed — none outside that view (the audit
+    is never run again for a list of lines)."""
+    from bob import config_files as C
+
+    def tones(text: str) -> "dict[int, str]":
+        found = _FOUND.get(f.tool) or []
+        return {n: tone_of(hits) for n, hits in C.marks(f.tool, text, found).items()}
+    return tones
+
+
 def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
     """The file's lines, numbered, each marked when a finding of BOB concerns
     the directive it sets; then those findings, with their explanation."""
@@ -355,7 +413,7 @@ def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
     for n, line in enumerate(lines, 1):
         hits = marks.get(n, [])
         if hits:
-            worst = "alert" if any(h.level == FindingLevel.ALERT for h in hits) else "warn"
+            worst = tone_of(hits)
             body.append((f"  {n:>{pad}} {'✖' if worst == 'alert' else '⚠'} {_names.as_is(line)}", worst))
         else:
             # v0.50.0 — the file's own text: never a colour inside it.
@@ -373,7 +431,7 @@ def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
             body.append((f"  [{h.level.value}] {h.message}", kind))
             if h.key:
                 body.append((f"      bob -e {h.key}", "verbatim"))
-    elif f.tool in ("ssh", "samba"):
+    elif f.tool in ("ssh", "samba", "cups", "kernel", "grub"):
         body.append(("  " + t("config_ui.no_findings"), "info"))
     return body
 
@@ -382,8 +440,19 @@ def _file(stdscr, curses, t, has_color, f) -> str:
     """One file: its lines, BOB's findings beside them; e edits, c copies;
     i (an sshd or ssh file read) the knowledge base's panel of a line."""
     from bob import config_files as C
-    from bob.tui import fixlog as _fl
     found = C.findings(f.tool, t)
+    # v0.51.0 — i's list of lines marks the lines this view marks, while
+    # this view is open (line_tones).
+    _FOUND[f.tool] = list(found)
+    try:
+        return _file_view(stdscr, curses, t, has_color, f, found)
+    finally:
+        _FOUND.pop(f.tool, None)
+
+
+def _file_view(stdscr, curses, t, has_color, f, found) -> str:
+    from bob import config_files as C
+    from bob.tui import fixlog as _fl
     status = ""
     while True:
         head = [(_file_rows(t, [f])[0], "info"), ("", "body")]
@@ -392,7 +461,9 @@ def _file(stdscr, curses, t, has_color, f) -> str:
             # v0.50.0 (B-077, B-078) — BOB's bash or apt file, not made yet:
             # a (or e) writes it.
             text = ""
-            note = "apt_assist_ui.bob_absent" if f.tool == "sources" else "bash_assist_ui.bob_absent"
+            note = {"sources": "apt_assist_ui.bob_absent", "kernel": "kernel_ui.bob_absent",
+                    "grub": "grub_ui.bob_absent"}.get(
+                f.tool, "bash_assist_ui.bob_absent")
             body = head + [("  " + t(note, path=str(f.path)), "info")]
         elif f.state != "readable":
             body = head + [("  " + t("config_files.state." + f.state), "warn")]
@@ -405,7 +476,10 @@ def _file(stdscr, curses, t, has_color, f) -> str:
         keys = _SSH_FILE_KEYS if text is not None and f.kind in ("sshd", "ssh") else \
             _BASH_FILE_KEYS if text is not None and f.tool == "bashrc" else \
             _APT_FILE_KEYS if text is not None and f.tool == "sources" and f.kind.startswith("apt_") else \
-            _SAMBA_FILE_KEYS if text is not None and f.tool == "samba" else _FILE_KEYS
+            _SAMBA_FILE_KEYS if text is not None and f.tool == "samba" else \
+            _CUPS_FILE_KEYS if text is not None and f.tool == "cups" else \
+            _KERNEL_FILE_KEYS if text is not None and f.tool == "kernel" else \
+            _GRUB_FILE_KEYS if text is not None and f.tool == "grub" else _FILE_KEYS
         act = _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, keys, has_color,
                         status, topic="config_file")
         status = ""
@@ -425,6 +499,15 @@ def _file(stdscr, curses, t, has_color, f) -> str:
         elif act == _keys.KNOWLEDGE and text is not None and f.tool == "samba":
             from bob.tui import samba_knowledge as SBK
             status = SBK.for_line(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "grub":
+            from bob.tui import grub_config as GC
+            status = GC.for_line(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "kernel":
+            from bob.tui import kernel_config as KC
+            status = KC.for_line(stdscr, curses, t, has_color, f, text)
+        elif act == _keys.KNOWLEDGE and text is not None and f.tool == "cups":
+            from bob.tui import cups_knowledge as CUK
+            status = CUK.for_line(stdscr, curses, t, has_color, f, text)
         elif act == _keys.KNOWLEDGE and text is not None:
             status = _knowledge(stdscr, curses, t, has_color, f, text)
         elif act == _keys.ASSIST and text is not None and f.tool == "bashrc":
@@ -441,6 +524,21 @@ def _file(stdscr, curses, t, has_color, f) -> str:
             # (bob/tui/samba_assist.py).
             from bob.tui import samba_assist as SBA
             status = SBA.for_line(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "grub":
+            # v0.51.0 — GRUB's assisted edits (bob/tui/grub_config.py).
+            from bob.tui import grub_config as GC
+            status = GC.assist_file(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "kernel":
+            # v0.51.0 — the kernel's assisted edits (bob/tui/kernel_config.py).
+            from bob.tui import kernel_config as KC
+            status = KC.assist(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "cups":
+            # v0.51.0 — CUPS's assisted edit (bob/tui/cups_assist.py).
+            from bob.tui import cups_assist as CUA
+            status = CUA.assist(stdscr, curses, t, has_color, f, text)
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.ASSIST and text is not None:
             # v0.48.0 (B-071) — the assisted edit (bob/tui/ssh_assist.py).
@@ -482,7 +580,8 @@ def _apt_assist(stdscr, curses, t, has_color, f, text: str) -> str:
             return _chrome.refused(t("apt_kb_ui.line_no_entry", number=number))
         return AA.entry_form(stdscr, curses, t, has_color, e)
     return pick.browse(stdscr, curses, t, has_color, _title(t, t(f"config_files.tool.{f.tool}"), path),
-                       lambda: C.read_text(next((g for g in C.files(f.tool) if g.path == f.path), f)), opened)
+                       lambda: C.read_text(next((g for g in C.files(f.tool) if g.path == f.path), f)), opened,
+                       tones=line_tones(t, f))
 
 
 def _knowledge(stdscr, curses, t, has_color, f, text: str) -> str:
@@ -505,7 +604,7 @@ def _knowledge(stdscr, curses, t, has_color, f, text: str) -> str:
         line = K.Line(str(f.path), number, lines[number - 1], parsed[0], parsed[1])
         return SK.show(stdscr, curses, t, has_color, side, parsed[0], line)
     return pick.browse(stdscr, curses, t, has_color, config_title(t, t(f"config_files.tool.{f.tool}"), str(f.path)), text, opened,
-                       comments="#")
+                       comments="#", tones=line_tones(t, f))
 
 
 def _suspended(stdscr, curses, call):
@@ -649,14 +748,19 @@ def propose_reload(stdscr, curses, t, f, done: str) -> str:
     the status so far."""
     from bob import config_files as C
     from bob.tui import _chrome
-    command, note = C.reload_command(f.tool)
-    if command and _chrome.ask_confirm(stdscr, curses, t, t("config_ui.reload_ask", command=" ".join(command))):
+    command, note = C.reload_for(f)
+    # v0.51.0 — a restart said a restart (cups.service cannot reload).
+    word = "restart" if command and "restart" in command else \
+        "apply" if command and command[:2] == ["sysctl", "--system"] else \
+        "generate" if command and command[0] in ("update-grub", "grub-mkconfig", "grub2-mkconfig") else "reload"
+    if command and _chrome.ask_confirm(stdscr, curses, t, t(f"config_ui.{word}_ask", command=" ".join(command))):
         reload_said: "list[str]" = []
         code, last = C.run_reload(f.tool, command, say=reload_said.append)
         done = " ".join([done] + [x.strip() for x in reload_said])
         if code != 0:
-            return _chrome.refused(done + " " + t("config_ui.reload_failed", code=code, last=last))
-        return _chrome.done(done + " " + t("config_ui.reloaded"))
+            return _chrome.refused(done + " " + t(f"config_ui.{word}_failed", code=code, last=last))
+        return _chrome.done(done + " " + t({"reload": "config_ui.reloaded", "restart": "config_ui.restarted",
+                                            "apply": "config_ui.applied", "generate": "config_ui.generated"}[word]))
     return _chrome.done(done + (" " + t(f"config_files.{note}") if note else ""))
 
 

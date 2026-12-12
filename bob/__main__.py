@@ -191,6 +191,19 @@ def _manage_config(config) -> int:
     return _screen_or(config, "config", "--manage-config", text)
 
 
+def _manage_services(config) -> int:
+    """v0.51.0 (B-076) — ``--manage-services``: a full screen on a terminal;
+    the list otherwise (a command needs the screen: it is shown, then asked)."""
+    from bob.tui import services as services_tui
+
+    def text() -> int:
+        print("\n".join(services_tui.text_report(i18n.t)))
+        return EXIT_OK
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return text()
+    return _screen_or(config, "services", "--manage-services", text)
+
+
 def _trace_config(op: str, value: str) -> None:
     """v0.43.0 (B-045) — a configuration change that succeeded leaves a trace in
     the admin journal, whoever made it (bob/journals.py; category ``config``)."""
@@ -325,6 +338,16 @@ def _run(argv=None) -> int:
         if _code is not None:
             return _code
         return _manage_config(config)
+
+    # v0.51.0 (B-076) — the services: read as the account; each command through
+    # the person's own sudo or doas, written to the admin journal by root.
+    if config.manage_services:
+        i18n.init(lang=config.lang)
+        output.init(no_color=config.no_color)
+        _code = _screen_split()
+        if _code is not None:
+            return _code
+        return _manage_services(config)
 
     # v0.43.0 (B-045) — the team, step by step.
     if config.manage_team:

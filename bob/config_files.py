@@ -46,7 +46,7 @@ from datetime import datetime
 from pathlib import Path
 
 #: The tools, in the order of the screen.
-TOOLS = ("ssh", "bashrc", "sources", "samba")
+TOOLS = ("ssh", "bashrc", "sources", "samba", "cups", "kernel", "grub")
 #: The team attribute each tool's root files need (the caller's own ~/.bashrc
 #: needs none: it is theirs).
 ATTRIBUTES = {tool: f"edit:{tool}" for tool in TOOLS}
@@ -60,12 +60,26 @@ COPIES_CHOICES = (0, 3, 4, 5, 6, 8, 10)
 _SETTINGS_UID = 0
 _MAX = 1 << 20
 _TIMEOUT = 20
+#: v0.51.0 — grub.cfg's making: os-prober looks at every disk.
+_GRUB_TIMEOUT = 300
 #: Where an edited file, or a path given for one, may be: what only root writes.
 _ROOT_TREES = ("/etc/", "/usr/etc/")
 _SSH_DIR = Path("/etc/ssh")
 _SSHD_CONFIG = Path("/etc/ssh/sshd_config")
 _SSHD_VENDOR = Path("/usr/etc/ssh/sshd_config")
 _SMB_CONF = Path("/etc/samba/smb.conf")
+#: v0.51.0 (asked by the user, 12 December 2026) — CUPS: cupsd.conf (the
+#: server: what it listens on, who may print, administer) and cups-files.conf
+#: (its files, its groups). printers.conf is cupsd's own, rewritten by it:
+#: never listed for an edit.
+_CUPSD_CONF = Path("/etc/cups/cupsd.conf")
+_CUPS_FILES = Path("/etc/cups/cups-files.conf")
+#: v0.51.0 — the kernel's files (sysctl.d(5), modprobe.d(5)): /etc only, the
+#: administrator's; the system's own (/usr/lib) are shown by the settings'
+#: and modules' screens, never edited here.
+_SYSCTL_CONF_MAIN = Path("/etc/sysctl.conf")
+_SYSCTL_D = Path("/etc/sysctl.d")
+_MODPROBE_D = Path("/etc/modprobe.d")
 _SSH_CONFIG = Path("/etc/ssh/ssh_config")
 _SSH_KNOWN_HOSTS = Path("/etc/ssh/ssh_known_hosts")
 _BASHRC_SYSTEM = (Path("/etc/bash.bashrc"), Path("/etc/bashrc"), Path("/etc/bash/bashrc"))
@@ -376,7 +390,7 @@ class File:
     #: main | include | client | own | system | list | prefs | conf | added
     role: str
     #: How a new text is checked: sshd | ssh | keys | bash | profile |
-    #: apt_sources | apt_prefs | apt_conf | smb. ``pub`` is shown, never
+    #: apt_sources | apt_prefs | apt_conf | smb | cupsd | cups_files. ``pub`` is shown, never
     #: edited (a public key goes with its private one); ``private`` is never
     #: even opened (v0.45.0, asked by the user: the keys in the SSH screen).
     kind: str = ""
@@ -552,8 +566,51 @@ def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
                 m = _SMB_INCLUDE.match(line)
                 if m and "%" not in m.group(1):
                     add(m.group(1), "include", "smb", via=main.path)
+    elif tool == "cups":
+        add(_CUPSD_CONF, "main", "cupsd")
+        add(_CUPS_FILES, "files", "cups_files")
+    elif tool == "kernel":
+        # v0.51.0 — sysctl's then modprobe's, each folder's .conf in the
+        # order they are read; BOB's own files listed even absent. A link
+        # to /etc/sysctl.conf (99-sysctl.conf on Debian) is that file.
+        from bob import modprobe_knowledge as MK
+        from bob.checks._run import SYSCTL_CONF
+        if os.path.lexists(_SYSCTL_CONF_MAIN):
+            add(_SYSCTL_CONF_MAIN, "sysctl_main", "sysctl")
+        bob_sysctl = Path(SYSCTL_CONF)
+        names = {os.path.basename(p) for p in glob.glob(str(_SYSCTL_D / "*.conf"))} | {bob_sysctl.name}
+        for name in sorted(names):
+            path = _SYSCTL_D / name
+            if os.path.realpath(path) == os.path.realpath(_SYSCTL_CONF_MAIN):
+                continue
+            add(path, "bob" if name == bob_sysctl.name else "sysctl_d", "sysctl")
+        names = {os.path.basename(p) for p in glob.glob(str(_MODPROBE_D / "*.conf"))} | {MK.BOB_FILE.name}
+        for name in sorted(names):
+            path = _MODPROBE_D / name
+            add(path, "bob" if name == MK.BOB_FILE.name else "modprobe_d", "modprobe")
+    elif tool == "grub":
+        # v0.51.0 — the settings grub-mkconfig sources, in its order; the
+        # scripts of /etc/grub.d written to be edited (40_custom's form);
+        # BOB's superuser script, listed even absent. The distribution's
+        # other scripts are code, never listed for an edit.
+        from bob import grub_knowledge as G
+        if os.path.lexists(G.DEFAULT):
+            add(G.DEFAULT, "main", "grub_default")
+        for p in sorted(glob.glob(str(G.DEFAULT_D / "*.cfg"))):
+            add(p, "grub_d", "grub_default")
+        for p in sorted(glob.glob(str(G.GRUB_D / "*"))):
+            if Path(p) == G.SCRIPT or not os.path.isfile(p):
+                continue
+            try:
+                custom = G.body(_read(Path(p)).decode("utf-8", "replace")) is not None
+            except OSError:
+                custom = False
+            if custom:
+                add(p, "custom", "grub_script")
+        add(G.SCRIPT, "bob", "grub_script")
     seen = {str(f.path) for f in found}
-    default_kind = {"ssh": "sshd", "bashrc": "bash", "samba": "smb"}
+    default_kind = {"ssh": "sshd", "bashrc": "bash", "samba": "smb", "cups": "cupsd", "kernel": "sysctl",
+                    "grub": "grub_default"}
     for added in settings.added.get(tool, []):
         if added not in seen:
             kind = default_kind.get(tool) or ("apt_sources" if added.endswith((".list", ".sources"))
@@ -625,13 +682,20 @@ def group_of(f: File) -> str:
         return f.kind
     if f.tool == "samba" and f.role in ("main", "include"):
         return "samba"
+    if f.tool == "cups" and f.role in ("main", "files"):
+        return "cups"
+    if f.tool == "kernel" and f.role in ("sysctl_main", "sysctl_d", "modprobe_d", "bob"):
+        return "kernel_" + f.kind
+    if f.tool == "grub" and f.role in ("main", "grub_d", "custom", "bob"):
+        return "grub_settings" if f.kind == "grub_default" else "grub_scripts"
     return next((g for g, roles in GROUPS if f.role in roles), "added")
 
 
 def grouped(found: "list[File]") -> "list[tuple[str, list[File]]]":
     """The files under their groups, in the groups' order; each group's files
     in the order the tool reads them."""
-    order = [g for g, _r in GROUPS] + ["samba"]
+    order = [g for g, _r in GROUPS] + ["samba", "cups", "kernel_sysctl", "kernel_modprobe", "grub_settings",
+                                       "grub_scripts"]
     out: "dict[str, list[File]]" = {}
     for f in found:
         out.setdefault(group_of(f), []).append(f)
@@ -648,6 +712,12 @@ def available(tool: str) -> "str | None":
         return "no_testparm"
     if tool == "bashrc" and not shutil.which("bash"):
         return "no_bash"
+    if tool == "cups" and not _cupsd():
+        return "no_cupsd"
+    if tool == "grub":
+        from bob import grub_knowledge as G
+        if not G.mkconfig():
+            return "no_grub"
     return None
 
 
@@ -659,9 +729,13 @@ def _checker(kind: str) -> "str | None":
             "bash": shutil.which("bash"),
             "profile": shutil.which("bash") and shutil.which("sh"), "apt_sources": shutil.which("apt-get"),
             "apt_prefs": shutil.which("apt-cache"), "apt_conf": shutil.which("apt-config"),
-            "smb": shutil.which("testparm")}
+            "smb": shutil.which("testparm"), "cupsd": _cupsd(), "cups_files": _cupsd(),
+            "sysctl": "bob", "modprobe": _modprobe(), "grub_default": shutil.which("sh"),
+            "grub_script": shutil.which("sh") and _grub_check()}
     keys = {"sshd": "no_sshd", "ssh": "no_ssh", "keys": "no_ssh", "bash": "no_bash", "profile": "no_bash",
-            "apt_sources": "no_apt", "apt_prefs": "no_apt", "apt_conf": "no_apt", "smb": "no_testparm"}
+            "apt_sources": "no_apt", "apt_prefs": "no_apt", "apt_conf": "no_apt", "smb": "no_testparm",
+            "cupsd": "no_cupsd", "cups_files": "no_cupsd", "modprobe": "no_modprobe",
+            "grub_default": "no_sh", "grub_script": "no_grub_check"}
     return None if need.get(kind) else keys.get(kind, "no_checker")
 
 
@@ -669,16 +743,49 @@ def _sshd() -> "str | None":
     return shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
 
 
+def _grub_check() -> "str | None":
+    from bob import grub_knowledge as G
+    return G.script_check()
+
+
+def _modprobe() -> "str | None":
+    return shutil.which("modprobe") or next((p for p in ("/usr/sbin/modprobe", "/sbin/modprobe")
+                                             if os.path.exists(p)), None)
+
+
+#: v0.51.0 — kmod's words for a line it skips (measured with kmod 34.2,
+#: 12 December 2026: exit 0, the line ignored).
+_MODPROBE_REFUSED = re.compile(r"ignoring bad line|ERROR", re.I)
+
+
+def _cupsd() -> "str | None":
+    return shutil.which("cupsd") or ("/usr/sbin/cupsd" if os.path.exists("/usr/sbin/cupsd") else None)
+
+
+#: v0.51.0 — cupsd -t's words for a line it skipped or could not read:
+#: measured with cups 2.4.10 (Debian 13, 12 December 2026), an unknown
+#: directive, a boolean, a LogLevel or a number it cannot read are each said
+#: ("Unknown directive FooBar on line 206 of …", "Unknown boolean value
+#: maybe…", "Unknown LogLevel loud…", "Bad integer value for MaxJobs…"), the
+#: file then called "OK" and the exit 0; an unclosed <Location> and an
+#: unknown directive of cups-files.conf "contain errors", exit 1. Each one
+#: counts: never installed. Its line on the banners' folder (cups-filters
+#: absent) is said on every run: not a fault.
+_CUPSD_REFUSED = re.compile(r"^(Unknown |Bad |Unexpected |Missing |Unable to )|contains errors|on line \d+ of ",
+                            re.M)
+_CUPSD_NOISE = ("cupsdLoadBanners:",)
+
+
 # ---------------------------------------------------------------------------
 # Validation of a new text, on a copy
 # ---------------------------------------------------------------------------
 
-def _run(argv: "list[str]", *, err_only: bool = False) -> "tuple[int, str]":
+def _run(argv: "list[str]", *, err_only: bool = False, timeout: int = _TIMEOUT) -> "tuple[int, str]":
     """Its exit code and what it said (stderr, then stdout unless *err_only*),
     in the C locale: the paths in its messages are given back their names."""
     env = dict(os.environ, LC_ALL="C", LANG="C", LANGUAGE="")
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT, env=env,
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env,
                               stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as exc:
         return 127, str(exc)
@@ -800,6 +907,46 @@ def validate(f: File, text: bytes) -> "tuple[bool, list[str]]":
                 fh.write(f'Dir::Etc::Parts "{work}/apt.conf.d";\nDir::Etc::main "{work}/apt.conf";\n')
             code, said = _run_env(["apt-config", "dump"], {"APT_CONFIG": main})
             ok = code == 0
+        elif f.kind == "sysctl":
+            # v0.51.0 — sysctl.d(5)'s syntax, read by BOB: no command checks a
+            # file without applying it (sysctl -p applies, as root).
+            from bob import sysctl_knowledge as SK
+            bad = SK.bad_lines(text.decode("utf-8", "replace"))
+            code = 1 if bad else 0
+            said = "\n".join(f"{copy}:{n}: not an assignment: {raw.strip()}" for n, raw in bad)
+            ok = not bad
+        elif f.kind == "grub_default":
+            # v0.51.0 — grub-mkconfig sources it with /bin/sh: sh reads it first.
+            code, said = _run(["sh", "-n", copy])
+            ok = code == 0
+        elif f.kind == "grub_script":
+            # v0.51.0 — the script read by sh; what it prints into grub.cfg (40_custom's
+            # form) read by grub-script-check, as grub-mkconfig reads grub.cfg before
+            # installing it (measured, GRUB 2.12: "Syntax error at line N", exit 1).
+            from bob import grub_knowledge as G
+            code, said = _run(["sh", "-n", copy])
+            printed = G.body(text.decode("utf-8", "replace"))
+            # Comments only (BOB's script without a superuser): nothing for GRUB
+            # to read — grub-script-check refuses it ("contains no commands and
+            # will do nothing", exit 1: measured in the bench, 12 December 2026).
+            if code == 0 and printed is not None and G.commands_in(printed):
+                out = copy + ".grub"
+                with open(out, "w", encoding="utf-8") as fh:
+                    fh.write(printed)
+                code, said = _run([_grub_check() or "grub-script-check", out])
+                names[out] = f"{f.path} (grub.cfg)"
+            ok = code == 0
+        elif f.kind == "modprobe":
+            code, said = _run([_modprobe() or "modprobe", "-C", copy, "-c"], err_only=True)
+            ok = code == 0 and not _MODPROBE_REFUSED.search(said)
+        elif f.kind in ("cupsd", "cups_files"):
+            # The edited file beside the real other one: cupsd reads both.
+            server = copy if f.kind == "cupsd" else str(_CUPSD_CONF)
+            files_ = copy if f.kind == "cups_files" else str(_CUPS_FILES)
+            code, said = _run([_cupsd() or "cupsd", "-t", "-c", server, "-s", files_])
+            said = "\n".join(ln for ln in said.splitlines()
+                             if not ln.startswith(_CUPSD_NOISE) and not ln.endswith(" is OK."))
+            ok = code == 0 and not _CUPSD_REFUSED.search(said)
         else:
             code, said = _run(["testparm", "-s", copy], err_only=True)
             ok = code == 0 and not _TESTPARM_IGNORED.search(said)
@@ -1145,17 +1292,17 @@ def _begin_read(f: File) -> "tuple[os.stat_result | None, bytes]":
         raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
 
 
-def _create(path: Path, text: bytes) -> None:
-    """BOB's own file made, root's, 0644 (read by every account's shell);
-    never over an object that appeared at its path meanwhile."""
+def _create(path: Path, text: bytes, mode: int = 0o644) -> None:
+    """BOB's own file made, root's, 0644 (read by every account's shell) —
+    or *mode*; never over an object that appeared at its path meanwhile."""
     real = Path(os.path.realpath(path))
     dfd = os.open(real.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        fd = os.open(real.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644,
+        fd = os.open(real.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
                      dir_fd=dfd)
         try:
             os.write(fd, text)
-            os.fchmod(fd, 0o644)
+            os.fchmod(fd, mode)
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -1187,7 +1334,10 @@ def _apply(f: File, original: bytes, before_stat, new: bytes, op: str, t, say, c
         out.copy, removed = _keep_copy(f, original, op, by, keep)
     try:
         if before_stat is None:
-            _create(f.path, new)
+            # v0.51.0 — BOB's GRUB script: run by grub-mkconfig only when
+            # executable (measured, GRUB 2.12), and it holds the password's
+            # digest: root's alone, 0700.
+            _create(f.path, new, 0o700 if f.kind == "grub_script" else 0o644)
         else:
             _install(f.path, new, before_stat)
     except OSError as exc:
@@ -1381,15 +1531,47 @@ def reload_command(tool: str) -> "tuple[list[str] | None, str]":
         if shutil.which("rc-service") and os.path.exists("/etc/init.d/samba"):
             return ["rc-service", "samba", "reload"], ""
         return None, "reload_not_running"
+    if tool == "cups":
+        # cups.service cannot reload (CanReload=no, measured on Debian 13):
+        # restarted; the queued jobs are kept on disk.
+        if _active("cups.service"):
+            return ["systemctl", "restart", "cups.service"], ""
+        if shutil.which("rc-service") and os.path.exists("/etc/init.d/cupsd"):
+            return ["rc-service", "cupsd", "restart"], ""
+        return None, "reload_cups_not_running"
     if tool == "sources":
         return None, "reload_sources"
+    if tool == "kernel":
+        # v0.51.0 — every sysctl file applied in the order of the boot.
+        return ["sysctl", "--system"], ""
+    if tool == "grub":
+        # v0.51.0 — grub.cfg made again from the files: update-grub where it
+        # is (Debian's), else grub-mkconfig on the grub.cfg the audit reads.
+        from bob import grub_knowledge as G
+        if shutil.which("update-grub") or os.path.exists("/usr/sbin/update-grub"):
+            return ["update-grub"], ""
+        tool_path, cfg = G.mkconfig(), G.active_cfg()
+        if tool_path and cfg:
+            return [os.path.basename(tool_path), "-o", cfg], ""
+        return None, "reload_grub_no_cfg"
     return None, "reload_bashrc"
+
+
+def reload_for(f: File) -> "tuple[list[str] | None, str]":
+    """v0.51.0 — the reload of *f*'s tool; a modprobe file has none: its
+    lines hold at the module's next load."""
+    if f.tool == "kernel" and f.kind == "modprobe":
+        return None, "reload_modprobe"
+    return reload_command(f.tool)
 
 
 def run_reload(tool: str, command: "list[str]", say=None) -> "tuple[int, str]":
     if _in_child():
         return reload_written(tool, list(command), say=say)
-    code, said = _run(command)
+    # v0.51.0 — the error output's last line: measured in the bench (12
+    # December 2026), sysctl --system's last line out was "* Applying …",
+    # its refusal on the error output.
+    code, said = _run(command, err_only=True, **({"timeout": _GRUB_TIMEOUT} if tool == "grub" else {}))
     from bob import journals
     journals.record("fichiers", "config_file", op="reload", tool=tool, value=" ".join(command),
                     outcome=str(code), say=say)
@@ -1429,6 +1611,22 @@ def findings(tool: str, t) -> "list":
         if tool == "samba":
             from bob.checks import samba
             return list(samba.check_samba(samba.SambaSnapshot.from_system(), t).findings)
+        if tool == "cups":
+            from bob.checks import cups
+            return list(cups.check_cups(cups.CupsSnapshot.from_system(), t).findings)
+        if tool == "kernel":
+            # v0.51.0 — the sections that read the kernel's settings and modules.
+            from bob.checks import hardening, kernel_hardening, kexec_lockdown, module_blacklist
+            return list(kernel_hardening.check_kernel_hardening(
+                kernel_hardening.KernelHardeningSnapshot.from_system(), t).findings) \
+                + list(hardening.check_hardening(hardening.HardeningSnapshot.from_system(), t).findings) \
+                + list(kexec_lockdown.check_kexec_lockdown(kexec_lockdown.KexecLockdownSnapshot.from_system(),
+                                                           t).findings) \
+                + list(module_blacklist.check_module_blacklist(
+                    module_blacklist.ModuleBlacklistSnapshot.from_system(), t).findings)
+        if tool == "grub":
+            from bob.checks import grub
+            return list(grub.check_grub(grub.GrubSnapshot.from_system(), t).findings)
     except Exception:            # noqa: BLE001 — the help is help; never stops the screen
         return []
     return []
@@ -1440,6 +1638,7 @@ def findings(tool: str, t) -> "list":
 UNREAD_KEYS = frozenset({
     "ssh.config_unreadable", "ssh.not_installed",
     "samba.conf_unreadable", "samba.conf_refused", "samba.include_per_client",
+    "cups.cfg_unreadable",
     "package_authenticity.not_assessed", "package_authenticity.unreadable",
     "updates.no_apt",
 })
@@ -1477,6 +1676,18 @@ def _directive(tool: str, line: str) -> str:
         return ""
     if tool == "samba":
         return re.sub(r"\s+", " ", s.split("=", 1)[0]).strip().lower() if "=" in s else ""
+    if tool == "cups" and s.startswith("<"):
+        return ""                               # a <Location> or <Policy> block's bounds
+    if tool == "grub":
+        # v0.51.0 — an assignment names its variable.
+        m = re.match(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=", s)
+        return m.group(1).lower() if m else ""
+    if tool == "kernel":
+        # v0.51.0 — a sysctl line names its setting; a modprobe line its module.
+        if "=" in s:
+            return s.split("=", 1)[0].strip().lstrip("-").strip().lower()
+        parts = s.split()
+        return parts[1].lower() if len(parts) > 1 and parts[0].lower() in ("blacklist", "install", "options") else ""
     return s.split()[0].lower()
 
 

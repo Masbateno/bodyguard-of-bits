@@ -469,5 +469,6 @@ def for_line(stdscr, curses, t, has_color, f, text: str) -> str:
         if s is None:
             return _chrome.refused(t("samba_kb_ui.line_not_in_base", number=number, name=ln.name))
         return show(stdscr, curses, t, has_color, s, section, line=(str(f.path), ln.number))
+    from bob.tui.config import line_tones
     return pick.browse(stdscr, curses, t, has_color, config_title(t, t(f"config_files.tool.{f.tool}"), str(f.path)), text, opened,
-                       comments="#;")
+                       comments="#;", tones=line_tones(t, f))

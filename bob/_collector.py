@@ -328,8 +328,21 @@ _FUNCTIONS.update(_WRITES)
 
 
 def _team_args(v) -> bool:
-    """``bob --team`` words: a few, each short (an address is the longest)."""
-    return isinstance(v, list) and 1 <= len(v) <= 8 and all(isinstance(x, str) and 0 < len(x) <= 254 for x in v)
+    """``bob --team`` words: a few, each short (an address is the longest) —
+    or a list of attributes, as long as every attribute joined. v0.51.0 —
+    measured by the user (12 December 2026): "all attributes" granted from
+    the screen under sudo, 259 characters with 0.51.0's new attributes, was
+    refused at a fixed 254 and the screen stopped."""
+    return isinstance(v, list) and 1 <= len(v) <= 8 and all(_team_word(x) for x in v)
+
+
+def _team_word(x) -> bool:
+    if not isinstance(x, str) or not x:
+        return False
+    if len(x) <= 254:
+        return True
+    from bob import team
+    return len(x) <= len(",".join(team.ATTRIBUTES)) and all(a in team.ATTRIBUTES for a in x.split(","))
 
 
 def _journal_name(v) -> bool:
@@ -384,6 +397,35 @@ def _access(v) -> bool:
     return v in ACCESS
 
 
+def _kernel_release(v) -> bool:
+    """v0.51.0 — a kernel release as uname -r writes it (never an option)."""
+    import re
+    return type(v) is str and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+_~-]{0,200}", v))
+
+
+def _kernel_argv(v) -> bool:
+    """v0.51.0 — a kernel's removal as BOB proposes it."""
+    from bob.kernels import is_proposed
+    return isinstance(v, list) and all(type(x) is str for x in v) and is_proposed(v)
+
+
+def _service_verb(v) -> bool:
+    from bob.service_control import VERBS
+    return v in VERBS
+
+
+def _service_unit(v) -> bool:
+    """v0.51.0 (B-076) — a service unit's name as BOB passes it (never an option, never a pattern)."""
+    from bob.service_control import UNIT_RE
+    return type(v) is str and bool(UNIT_RE.fullmatch(v))
+
+
+def _service_argv(v) -> bool:
+    """v0.51.0 (B-076) — a service command as BOB proposes it."""
+    from bob.service_control import Command
+    return Command.from_argv(v) is not None
+
+
 #: v0.46.0 (B-055 step 4, bloc A — designed with the user, 3 December 2026) —
 #: the team's screens. The child sends an intention (the words of ``--team``,
 #: a notepad's name and an account's rights); root loads the declaration
@@ -407,6 +449,22 @@ _SCREENS: "dict[str, Op]" = {
     # to the holders of "secret" it reads itself from the declaration (no
     # argument), and writes what a screen ran through pass. Root runs no pass.
     "secret.sync": Op("bob.secret", "sync_served", {}, sites=(("bob.secret", "sync_served"),), dialog=True),
+    # v0.51.0 (B-076) — a service command: the team's perimeter asked by root
+    # before it, and once the screen ran it through the person's own sudo or
+    # doas, written to the admin journal with the effect root reads itself.
+    # Root runs no command here.
+    "service_control.asked": Op("bob.service_control", "asked", {"verb": _service_verb, "unit": _service_unit},
+                                sites=(("bob.service_control", "asked"),), dialog=True),
+    "service_control.ran": Op("bob.service_control", "ran", {"command": _service_argv, "code": _exit_code},
+                              sites=(("bob.service_control", "ran"),), dialog=True),
+    # v0.51.0 — a kernel's removal: the perimeter asked by root before it, and
+    # once the screen ran it through the person's own sudo or doas, written
+    # to the admin journal with the effect root reads. Root runs no command.
+    "kernels.asked": Op("bob.kernels", "asked", {"release": _kernel_release},
+                        sites=(("bob.kernels", "asked"),), dialog=True),
+    "kernels.ran": Op("bob.kernels", "ran", {"command": _kernel_argv, "release": _kernel_release,
+                                             "code": _exit_code},
+                      sites=(("bob.kernels", "ran"),), dialog=True),
     "secret.ran": Op("bob.secret", "ran", {"action": _secret_action, "entry": _secret_entry, "code": _exit_code},
                      sites=(("bob.secret", "ran"),), dialog=True),
     "journals.set_categories": Op("bob.journals", "set_categories",

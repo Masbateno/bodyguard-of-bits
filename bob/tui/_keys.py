@@ -156,6 +156,24 @@ NEW_ACCOUNT = "new_account"
 #: keys (a master; not r, which relaunches with root), m declares your key.
 REENCRYPT = "reencrypt"
 MY_KEY = "my_key"
+#: v0.51.0 (B-076, decided with the user, 12 December 2026) — bob
+#: --manage-services: on a service's sheet, Space starts or stops it (the switch the
+#: user asked for), r restarts it, c reloads its configuration, b enables or
+#: disables it at boot. r is the sheet's own there: the relaunch with root is
+#: not offered on it (sudo or doas runs each command already).
+#: The same day (asked by the user: "an option to show only the installed
+#: services", then "one key only to switch between the views"): v goes
+#: round the list's views — the installed services (the default), those one
+#: enables, disables or masks and whatever runs, every unit — its label the
+#: view it leads to; v, "vue" and "view" alike. Then ("a view one
+#: customises"): * adds the service under the cursor to the person's own
+#: selection, or removes it — ★ marks it, as the key's glyph recalls.
+SVC_VIEW = "svc_view"
+SVC_PICK = "svc_pick"
+SVC_SWITCH = "svc_switch"
+SVC_RESTART = "svc_restart"
+SVC_RELOAD = "svc_reload"
+SVC_BOOT = "svc_boot"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -217,7 +235,7 @@ class SwitchScreen(Exception):
 #: The wizard each function key opens. Ctrl+G (7) opens the selector.
 #: v0.45.0 (the user, 29 November 2026) — the menu's order, the keys following it.
 SWITCH_KEYS = (("KEY_F2", "team"), ("KEY_F3", "cron"), ("KEY_F4", "logs"), ("KEY_F5", "config"),
-               ("KEY_F6", "explain"), ("KEY_F7", "audit"))
+               ("KEY_F6", "explain"), ("KEY_F7", "audit"), ("KEY_F8", "services"))
 CTRL_G = 7
 
 
@@ -356,6 +374,12 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     NEW_ACCOUNT: (ord("+"),),
     REENCRYPT: (ord("c"), ord("C")),
     MY_KEY: (ord("m"), ord("M")),
+    SVC_VIEW: (ord("v"), ord("V")),
+    SVC_PICK: (ord("*"),),
+    SVC_SWITCH: (ord(" "),),
+    SVC_RESTART: (ord("r"), ord("R")),
+    SVC_RELOAD: (ord("c"), ord("C")),
+    SVC_BOOT: (ord("b"), ord("B")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -370,7 +394,7 @@ _GLYPH = {
     NOTES: "n", ANNOTATE: "a", COMPARE: "c", HISTORY: "i", NUMBERS: "#",
     NOTE_ADD: "a", NOTE_EDIT: "e", NOTE_WITHDRAW: "r", NOTE_PURGE: "p", NOTE_JOURNAL: "v",
     COMPLETE: "Tab", REMOVED: "r", BREAKDOWN: "b", EXPAND: "t", CEILING: "p",
-    SCREENS: "F2-F7 ^G",
+    SCREENS: "F2-F8 ^G",
     HOME: "Esc",
     ROOT: "r",
     NOTEPAD_EDIT: "e",
@@ -398,6 +422,12 @@ _GLYPH = {
     NEW_ACCOUNT: "+",
     REENCRYPT: "c",
     MY_KEY: "m",
+    SVC_VIEW: "v",
+    SVC_PICK: "*",
+    SVC_SWITCH: "Spc",
+    SVC_RESTART: "r",
+    SVC_RELOAD: "c",
+    SVC_BOOT: "b",
 }
 
 

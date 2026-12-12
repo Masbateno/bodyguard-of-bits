@@ -98,6 +98,11 @@ def _command(stdscr, curses, t, args: "list[str]") -> str:
         lines = team.command(args, t, ask=ctx.ask, say=ctx.say)
     except team.TeamError as exc:
         return _chrome.refused(_team_err(t, exc))
+    except OSError as exc:
+        # v0.51.0 — a refusal of root's side under sudo (CollectionFailed, an
+        # OSError) said on the status line: it stopped the screen with "Fatal
+        # error" (seen by the user, 12 December 2026).
+        return _chrome.refused(exc.strerror or str(exc))
     return ctx.status(lines, t("team_wizard.cancelled"))
 
 
@@ -372,6 +377,22 @@ def _remove(stdscr, curses, t, chosen: "list[str]") -> str:
     return " — ".join(_command(stdscr, curses, t, ["remove", a]) for a in chosen)
 
 
+def _held(t, decl, account: str) -> str:
+    """A member's attributes as the list shows them: every one of them said
+    "all attributes" (v0.51.0, asked by the user, 12 December 2026: the
+    eighteen names in a row read as nothing); some, named; none, said."""
+    from bob import team
+    held = team.perimeter(decl, account)
+    if held == list(team.ATTRIBUTES):
+        return t("team_tui.all_attributes")
+    return ", ".join(held) or t("team.no_attributes")
+
+
+#: v0.51.0 — the row of every member, above the first one (not an account).
+_ALL = object()
+_ALL_ICON = "\U0001f465"
+
+
 def _team(stdscr, curses, t, has_color) -> None:
     from bob import team
     from bob.selection import SelectionError, parse_selection
@@ -444,23 +465,33 @@ def _team(stdscr, curses, t, has_color) -> None:
         body += [(f"  ★ {_names.cell(m, width)}   {t('team_tui.master_all')}", "ok") for m in masters] \
             + [("", "body")]
         first = len(body)                        # where the members' rows start
+        # v0.51.0 (asked by the user, 12 December 2026: "une ligne placée avant
+        # le premier utilisateur appelée tous les utilisateurs, pour pouvoir
+        # attribuer les mêmes attributs à tout le monde en un seul coup") —
+        # Enter on it: the attributes of every member at once (_member).
+        who: list = ([_ALL] if members else []) + members
+        if members:
+            every = set(members) <= marked
+            body.append((f"{' ✔' if every else '  '}{_ALL_ICON}  " + t("team_tui.all_members", count=len(members)),
+                         "marked" if every else "info"))
         # Numbered, a mark before the number: the convention of every list.
         # v0.49.0 (B-074) — a marked row: ✔ and the marks' colour.
-        body += [(f"{' ✔' if m in marked else '  '}{i:>2}  {_names.cell(m, width)}  "
-                  f"{', '.join(team.perimeter(decl, m)) or t('team.no_attributes')}",
+        body += [(f"{' ✔' if m in marked else '  '}{i:>2}  {_names.cell(m, width)}  {_held(t, decl, m)}",
                   "marked" if m in marked else "body")
                  for i, m in enumerate(members, 1)]
         if not members:
             body.append(("  " + t("team_wizard.no_members"), "body"))
         if not gap.get("personal"):
             body += [("", "body")] + said
-        rows = list(range(first, first + len(members)))
+        rows = list(range(first, first + len(who)))
         # v0.43.0 — the selection stays on the member just left (by name, the
         # list may have changed); a member removed leaves it at the same rank.
-        if anchor in members:
-            cursor = rows[members.index(anchor)]
+        # v0.51.0 — the first member first, the row of all just above it.
+        if anchor in who:
+            cursor = rows[who.index(anchor)]
         elif rows:
-            cursor = min(cursor if cursor in rows or (cursor or 0) > rows[-1] else rows[0], rows[-1])
+            start = rows[1] if members else rows[0]
+            cursor = min(cursor if cursor in rows or (cursor or 0) > rows[-1] else start, rows[-1])
         else:
             cursor = None
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
@@ -480,18 +511,23 @@ def _team(stdscr, curses, t, has_color) -> None:
         from bob.tui import _help
         if _help.handled(act, stdscr, curses, t, has_color, 'team'):
             continue
-        current = members[rows.index(cursor)] if cursor is not None else None
+        current = who[rows.index(cursor)] if cursor is not None else None
         if act == _keys.BACK:
             return
         if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE) and cursor is not None:
             cursor = _fl._move(curses, act, ch, cursor, rows, body_h)
-            anchor = members[rows.index(cursor)]
+            anchor = who[rows.index(cursor)]
+        elif act == _keys.TOGGLE and current is _ALL:
+            marked = set() if set(members) <= marked else set(members)
         elif act == _keys.TOGGLE and current:
             marked.symmetric_difference_update({current})
         elif act == _keys.ALL:
             marked = set(members)
         elif act == _keys.UNMARK:
             marked.clear()
+        elif act == _keys.SELECT and current is _ALL:
+            anchor = current
+            status = _member(stdscr, curses, t, has_color, list(members))
         elif act == _keys.SELECT and current:
             anchor = current
             status = _member(stdscr, curses, t, has_color, current)
@@ -734,7 +770,7 @@ def _run_group(stdscr, curses, t, has_color, commands, prefix: "list[str]") -> s
     ctx = _Context(stdscr, curses, t)
     ran: "list[tuple]" = []
     for c in chosen:
-        code, last = switch._as_root(stdscr, prefix + c.argv())
+        code, last = switch.run_command(stdscr, prefix + c.argv())
         done = team.group_effect(c)
         try:
             team.group_ran(c.argv(), code, t=t, say=ctx.say)

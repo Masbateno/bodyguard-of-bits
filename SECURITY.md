@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.50.x         | ✅ current          |
+| 0.51.x         | ✅ current          |
+| 0.50.x         | ❌ end of life      |
 | 0.49.x         | ❌ end of life      |
 | 0.48.x         | ❌ end of life      |
 | 0.47.x         | ❌ end of life      |
@@ -175,15 +176,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.50.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.51.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.51.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.52.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.49.x is end-of-life as of the day 0.50.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.49.x
-must `pipx upgrade bodyguard-of-bits` to v0.50.x.
+**v0.50.x is end-of-life as of the day 0.51.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.50.x
+must `pipx upgrade bodyguard-of-bits` to v0.51.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -406,7 +407,24 @@ BOB makes three assumptions about its operating environment:
      as the caller, never as root, on the terminal: BOB captures none of
      their output and writes no clear text, and reads no passphrase. Limits written on the screen: root, who can read any
      member's memory, is not kept out; a member taken out keeps what they read; entry names are in
-     clear. Still run as root: `--install-completion`,
+     clear. **Since 0.51.0**, the assisted edits of CUPS, the kernel and
+     GRUB take that same path, root checking the text as before (`cupsd -t`;
+     the sysctl.d syntax by BOB; `modprobe -C`; `sh -n`, and
+     `grub-script-check` on what a GRUB script prints into grub.cfg); the
+     files of BOB's own root may create are `/etc/sysctl.d/99-hardening.conf`
+     and `/etc/modprobe.d/bob-blacklist.conf` (0644) and
+     `/etc/grub.d/01_bob_password` (root's alone, 0700). The GRUB password is
+     typed in the calling account's process, never shown, and given to
+     `grub-mkpasswd-pbkdf2` on its standard input, never on a command line;
+     only its digest goes up to root, inside the script's text, and the
+     former script is kept as a copy in root's own folder (0700) like any
+     file edited. grub.cfg is made again by root (`update-grub`, or
+     `grub-mkconfig -o` on the grub.cfg the audit reads), only the command
+     root works out itself, only once confirmed. An old kernel is removed,
+     and a service started, stopped, enabled or disabled from
+     `--manage-services`, through the calling account's own sudo or doas,
+     each command shown and confirmed first; root reads the effect itself and
+     writes it to the admin journal. Still run as root: `--install-completion`,
      `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
      reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused

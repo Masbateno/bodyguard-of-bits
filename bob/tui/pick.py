@@ -34,12 +34,13 @@ _MANY_MARKED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.TOGGLE, _keys.UNMARK
 
 
 def rows(items: "list[str]", marked: "set[int]", unavailable: "set[int]",
-         other: str, numbered: bool = True) -> "list[tuple[str, str]]":
+         other: str, numbered: bool = True, kinds: "dict[int, str] | None" = None) -> "list[tuple[str, str]]":
     """The list's rows: number, ✔ when marked, the item; *other* last.
-    Not *numbered*: the items carry their own (a file's line numbers)."""
+    Not *numbered*: the items carry their own (a file's line numbers).
+    *kinds*: an item's colour when neither marked nor unavailable."""
     out = []
     for i, text in enumerate(items):
-        kind = "marked" if i in marked else ("info" if i in unavailable else "body")
+        kind = "marked" if i in marked else ("info" if i in unavailable else (kinds or {}).get(i, "body"))
         number = f"{i + 1:>3}  " if numbered else ""
         out.append((f"{' ✔' if i in marked else '  '}{number}{text}", kind))
     if other:
@@ -50,7 +51,8 @@ def rows(items: "list[str]", marked: "set[int]", unavailable: "set[int]",
 def choose(stdscr, curses, t, has_color: bool, title: str, head: str, items: "list[str]", *,
            many: bool = False, other: str = "", current: "tuple[int, ...]" = (),
            unavailable: "tuple[int, ...] | set[int]" = (), tail: "list[tuple[str, str]] | None" = None,
-           numbered: bool = True, status: str = "", topic: str) -> "list[int] | str | None":
+           numbered: bool = True, status: str = "", kinds: "dict[int, str] | None" = None,
+           topic: str) -> "list[int] | str | None":
     """The indexes of *items* chosen (one unless *many*), :data:`OTHER` for
     the last row, None on Esc. *current*: marked at the start when *many*,
     else the row the cursor starts on."""
@@ -70,7 +72,7 @@ def choose(stdscr, curses, t, has_color: bool, title: str, head: str, items: "li
     while True:
         h, w = stdscr.getmaxyx()
         keys = (_MANY_MARKED_KEYS if marked else _MANY_KEYS) if many else _ONE_KEYS
-        body = [("  " + head, "body"), ("", "body")] + rows(items, marked, unavailable, other, numbered)
+        body = [("  " + head, "body"), ("", "body")] + rows(items, marked, unavailable, other, numbered, kinds)
         if tail:
             body += [("", "body")] + _fl._wrap(tail, w)
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
@@ -117,27 +119,41 @@ def value(stdscr, curses, t, has_color: bool, title: str, name: str, values, cur
 
 
 def line(stdscr, curses, t, has_color: bool, title: str, text: str, *, comments: str = "#",
-         current: int = 0, status: str = "", topic: str = "pick_line") -> "int | None":
+         current: int = 0, status: str = "", tones: "dict[int, str] | None" = None,
+         topic: str = "pick_line") -> "int | None":
     """The number of a line of *text* chosen among those that say something
     (neither blank nor a comment starting with one of *comments*); None on
     Esc, 0 when there is none. Shown as the file holds it (no colour inside,
-    bob/_names.as_is), after its own number."""
+    bob/_names.as_is), after its own number.
+
+    v0.51.0 (asked by the user, 12 December 2026: "il serait bien de signaler
+    les lignes qui comportent un warning") — *tones* {number: "warn" |
+    "alert"}: those lines drawn in that colour, ⚠ or ✖ after the number, as
+    in the file's view."""
     from bob import _names
     lines = text.splitlines()
     numbers = [n for n, ln in enumerate(lines, 1) if ln.strip() and ln.strip()[0] not in comments]
     if not numbers:
         return 0
     width = len(str(numbers[-1]))
-    items = [f"{n:>{width}}  {_names.as_is(lines[n - 1].rstrip())}" for n in numbers]
+    tones = tones or {}
+    glyph = {"alert": "✖", "warn": "⚠"}
+    if tones:
+        items = [f"{n:>{width}} {glyph.get(tones.get(n), ' ')} {_names.as_is(lines[n - 1].rstrip())}"
+                 for n in numbers]
+    else:
+        items = [f"{n:>{width}}  {_names.as_is(lines[n - 1].rstrip())}" for n in numbers]
+    kinds = {i: tones[n] for i, n in enumerate(numbers) if tones.get(n) in glyph}
     got = choose(stdscr, curses, t, has_color, title, t("pick.line_head"), items, numbered=False,
-                 current=tuple(i for i, n in enumerate(numbers) if n == current), status=status, topic=topic)
+                 current=tuple(i for i, n in enumerate(numbers) if n == current), status=status, kinds=kinds,
+                 topic=topic)
     if got is None or got == OTHER:
         return None
     return numbers[got[0]]
 
 
 def browse(stdscr, curses, t, has_color: bool, title: str, text, opened, *, comments: str = "#",
-           topic: str = "pick_line") -> str:
+           tones=None, topic: str = "pick_line") -> str:
     """``i`` (or ``a``) on a file: the list of its lines, then *opened*
     (number, text) → the panel (or form) of the line chosen. Esc on the panel comes back to the list, its
     cursor on that line, to open another (asked by the user, 11 December
@@ -148,7 +164,9 @@ def browse(stdscr, curses, t, has_color: bool, title: str, text, opened, *, comm
 
     *text*: the file's text, or a function that reads it again before each
     list — after ``a``'s form has written, the lines offered are the file's
-    as it is now, never as it was. *opened* gets (number, that text)."""
+    as it is now, never as it was. *opened* gets (number, that text).
+    *tones*: that text → {line number: "warn" | "alert"}, the lines a finding
+    of BOB concerns, marked as the file's view marks them (v0.51.0)."""
     from bob.tui import _chrome
     at, status = 0, ""
     while True:
@@ -157,7 +175,7 @@ def browse(stdscr, curses, t, has_color: bool, title: str, text, opened, *, comm
         except Exception as exc:     # the file gone or refused since: said, back to its view
             return _chrome.refused(t("pick.reread_failed", error=getattr(exc, "key", "") or str(exc)))
         number = line(stdscr, curses, t, has_color, title, now, comments=comments, current=at,
-                      status=status, topic=topic)
+                      status=status, tones=tones(now) if tones else None, topic=topic)
         if number is None:
             return ""
         if not number:
