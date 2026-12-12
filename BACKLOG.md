@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-12-06.
+Last updated: 2026-12-12.
 
 ## Severity
 
@@ -25,10 +25,9 @@ Last updated: 2026-12-06.
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
 | 🟡 LOW | B-068 | Before running a plugin, the parent reads its file again by name (following a link) for its static check; to read through a descriptor, as the rest does since 0.44.0. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
-| 🟢 ENHANCEMENT | B-047 | A secret team notepad through a plugin to a proven tool (pass). | 0.50.0 |
-| 🟢 ENHANCEMENT | B-064 | Create an account from BOB, as smoothly as possible; how the password is handled is still to be defined. | 0.50.0 |
+| 🟢 ENHANCEMENT | B-076 | A screen listing the installed services and whether they run, with a simple switch to start, stop or restart them; systemd first, then its counterparts (OpenRC…). | 0.51.0 |
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | pending |
-| 🟢 ENHANCEMENT | B-076 | A screen listing the installed services and whether they run, with a simple switch to start, stop or restart them; systemd first, then its counterparts (OpenRC…). | pending |
+| 🟢 ENHANCEMENT | B-081 | Add to the SSH knowledge base the directives that open an access or set a destination, missing from the 62 current entries (socket forwarding, permitted ports, accepted variables, host key sources, proxy command, agent). | pending |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.

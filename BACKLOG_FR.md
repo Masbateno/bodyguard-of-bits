@@ -4,7 +4,7 @@
 
 Ce qui est prévu ou en attente, trié par gravité. Chaque ligne est un point du backlog du mainteneur ; son identifiant ne change jamais (les numéros absents sont des points déjà traités : voir le [journal des modifications](CHANGELOG_FR.md)). **Prévu** donne la version visée, ou `pending` quand aucune n'est fixée.
 
-Dernière mise à jour : 6 décembre 2026.
+Dernière mise à jour : 12 décembre 2026.
 
 ## Gravité
 
@@ -25,10 +25,9 @@ Dernière mise à jour : 6 décembre 2026.
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | B-047 | Bloc-notes secret d'équipe par un greffon vers un outil éprouvé (pass). | 0.50.0 |
-| 🟢 ÉVOLUTION | B-064 | Créer un compte depuis BOB, de la façon la plus fluide possible ; la gestion du mot de passe est à définir. | 0.50.0 |
+| 🟢 ÉVOLUTION | B-076 | Un écran qui liste les services installés et dit s'ils tournent, avec une bascule simple pour les démarrer, les arrêter ou les redémarrer ; systemd d'abord, puis ses équivalents (OpenRC…). | 0.51.0 |
 | 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | pending |
-| 🟢 ÉVOLUTION | B-076 | Un écran qui liste les services installés et dit s'ils tournent, avec une bascule simple pour les démarrer, les arrêter ou les redémarrer ; systemd d'abord, puis ses équivalents (OpenRC…). | pending |
+| 🟢 ÉVOLUTION | B-081 | Ajouter à la base de connaissances SSH les directives qui ouvrent un accès ou fixent une destination, absentes des 62 fiches actuelles (redirections de sockets, ports permis, variables acceptées, sources de clés d'hôte, commande de proxy, agent). | pending |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
