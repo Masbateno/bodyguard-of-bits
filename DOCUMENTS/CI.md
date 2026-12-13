@@ -16,15 +16,20 @@ release step.
 
 | Workflow | Runs on | Jobs | Token |
 |---|---|---|---|
-| `tests.yml` | every push and pull request | `lint` (ruff over `bob/`), `build-backend-pin` (the setuptools pin must bite), `mutation` (every guard must still fail when its defect returns), `pytest` on Python 3.10 – 3.14 | read |
+| `tests.yml` | every push and pull request | `lint` (ruff over `bob/`), `build-backend-pin` (the setuptools pin must bite), `mutation` in four slices side by side (every guard must still fail when its defect returns), `pytest` on Python 3.10 – 3.14 | read |
 | `integration.yml` | a push to `main`, `unstable` or a `v*.x` branch, a pull request to `main`, by hand | `smoke` in a container of each distribution below, `arm64` under QEMU | read |
 | `publish.yml` | a tag `X.Y.Z` | `test` (3.10 – 3.14) and `ci-green` → `build` → `publish` (PyPI) → `github-release` | read; `ci-green` reads Actions, `publish` asks `id-token: write`, `github-release` asks `contents: write` |
 
 - **Rights**: each workflow says `contents: read`; only the two jobs above ask
   for more. The repository default is read as well.
-- **Timeouts**: every job has one, 10 to 60 minutes — above the longest
-  run measured (15 minutes, for the mutations, on 12 November 2026); the 60
-  is `ci-green`'s, which waits for the tagged commit's runs.
+- **Timeouts**: every job has one, 10 to 60 minutes. Until 0.51.0 the
+  mutations ran in one job: 33 to 35 minutes, and on 13 December 2026 one
+  runner went past its 45-minute limit. Pytest starting once per mutation is
+  most of that time, so they now run in four slices side by side
+  (`scripts/mutate.py --shard K/4`), each with 60 minutes;
+  `tests/test_v0520_mutation_shards.py` holds the slices to the whole table,
+  each mutation once, and the matrix to every slice. `ci-green` has 60 as
+  well: it waits for the tagged commit's runs.
 - **Concurrency**: a newer push to the same ref cancels the older `tests` and
   `integration` runs; two publications never run at once and none is
   cancelled.

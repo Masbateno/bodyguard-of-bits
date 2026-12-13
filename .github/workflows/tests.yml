@@ -81,9 +81,17 @@ jobs:
           echo "the tampered constraint was refused (exit $rc): the pin bites"
 
   mutation:
-    name: mutation — every guard must still bite
+    name: mutation ${{ matrix.shard }}/4 — every guard must still bite
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # v0.52.0 — four runners, each every fourth mutation (scripts/mutate.py
+    # --shard). In one job they took 33 to 35 minutes, and one runner ran past
+    # the 45-minute limit at 3219 of 3651. Every slice from 1 to 4 must be in
+    # the list, and SHARD must come from it: tests/test_v0520_mutation_shards.py.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -110,7 +118,9 @@ jobs:
       # space inside a docstring — must survive. Both failures this bench has
       # actually had were of the second kind, a clean table describing nothing.
       - name: The guards must bite
-        run: python3 scripts/mutate.py
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 scripts/mutate.py --shard "$SHARD/4"
 
       - name: The tree must be exactly as it was
         run: git diff --exit-code

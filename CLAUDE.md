@@ -21,6 +21,7 @@ python -m pytest tests/                  # whole suite (~27 000 tests, a few min
 python -m pytest tests/test_ntp.py::test_name   # one test
 python3 scripts/mutate.py --only <id-part>      # mutations whose id contains <id-part>
 python3 scripts/mutate.py                # every mutation (~30 min); must end N/N killed
+python3 scripts/mutate.py --shard 2/4    # one slice of four (the CI runs the four side by side)
 python3 scripts/lint_locales.py          # en/fr locale checks
 python3 scripts/regen_loc.py --dry-run   # line counts quoted in SNAPSHOT / README_DEV
 sudo bob                                 # an audit (root for a full one); bob --help

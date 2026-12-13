@@ -31,6 +31,7 @@ something:
 Usage:
     python3 scripts/mutate.py              # every mutation
     python3 scripts/mutate.py --only tui   # those whose id contains "tui"
+    python3 scripts/mutate.py --shard 2/4  # the second of four slices
     python3 scripts/mutate.py --list
 
 Exit code is 0 only when every mutation killed its guard.
@@ -87,6 +88,33 @@ def _lock_tree():
 
 class MutationError(RuntimeError):
     """The bench could not do its job — never confused with 'guard is inert'."""
+
+
+def parse_shard(spec: str) -> "tuple[int, int]":
+    """``K/N`` → (K, N), with 1 <= K <= N; anything else raises ValueError."""
+    k, sep, n = spec.partition("/")
+    if not sep or not k.isdigit() or not n.isdigit():
+        raise ValueError(f"--shard wants K/N, got {spec!r}")
+    k_, n_ = int(k), int(n)
+    if not 1 <= k_ <= n_:
+        raise ValueError(f"--shard {spec}: K must be between 1 and N")
+    return k_, n_
+
+
+def shard(mutations: "list[Mutation]", k: int, n: int) -> "list[Mutation]":
+    """Slice *k* of *n*: every n-th mutation, starting at the k-th.
+
+    v0.52.0 (13 December 2026) — one job ran all 3651 mutations in 33 to 35
+    minutes, and one runner ran past its 45-minute limit at 3219. The time is
+    pytest starting once per mutation (about 0.7 s each, measured on 153 of
+    them; stopping at the first failure saved 5 %), so the CI splits the table
+    over several runners. Taking every n-th one rather than a block spreads the
+    heavy test files over the slices. The N slices together are the table, each
+    mutation once: tests/test_v0520_mutation_shards.py holds that, and holds
+    the CI matrix to every slice from 1 to N — a slice left out would be a
+    quarter of the guards never broken, under a green tick.
+    """
+    return mutations[k - 1::n]
 
 
 def _recover_leftovers() -> None:
@@ -258,8 +286,33 @@ def run(selected: "list[Mutation]") -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", help="run mutations whose id contains this substring")
+    ap.add_argument("--shard", metavar="K/N",
+                    help="run only slice K of N (every N-th mutation, from the K-th)")
     ap.add_argument("--list", action="store_true", help="list them and exit")
     args = ap.parse_args()
+    try:
+        slice_ = parse_shard(args.shard) if args.shard else None
+    except ValueError as exc:
+        ap.error(str(exc))
+
+    selected = [m for m in MUTATIONS if not args.only or args.only in m.id]
+    if not selected:
+        print(f"  no mutation matches {args.only!r}", file=sys.stderr)
+        return 2
+    if slice_ is not None:
+        print(f"  shard {slice_[0]}/{slice_[1]} of {len(selected)} mutation(s)")
+        selected = shard(selected, *slice_)
+        if not selected:        # a slice that measures nothing is no verdict
+            print("  this shard is empty: nothing would be broken", file=sys.stderr)
+            return 2
+
+    # Listing writes nothing: it needs neither the lock nor a recovery, so a
+    # test can list a slice while a bench holds this tree.
+    if args.list:
+        for m in selected:
+            print(f"  {m.id:<44} {m.file}")
+            print(f"    {m.reason}")
+        return 0
 
     lock = _lock_tree()
     if lock is None:
@@ -267,17 +320,6 @@ def main() -> int:
               file=sys.stderr)
         return 2
     _recover_leftovers()
-
-    selected = [m for m in MUTATIONS if not args.only or args.only in m.id]
-    if not selected:
-        print(f"  no mutation matches {args.only!r}", file=sys.stderr)
-        return 2
-
-    if args.list:
-        for m in selected:
-            print(f"  {m.id:<44} {m.file}")
-            print(f"    {m.reason}")
-        return 0
 
     try:
         return run(selected)

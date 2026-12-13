@@ -16,16 +16,21 @@ build, en Release brouillon pour l'étape de Release.
 
 | Workflow | Déclenché par | Jobs | Jeton |
 |---|---|---|---|
-| `tests.yml` | chaque push et pull request | `lint` (ruff sur `bob/`), `build-backend-pin` (l'épinglage de setuptools doit mordre), `mutation` (chaque garde doit encore échouer quand son défaut revient), `pytest` sur Python 3.10 – 3.14 | lecture |
+| `tests.yml` | chaque push et pull request | `lint` (ruff sur `bob/`), `build-backend-pin` (l'épinglage de setuptools doit mordre), `mutation` en quatre tranches côte à côte (chaque garde doit encore échouer quand son défaut revient), `pytest` sur Python 3.10 – 3.14 | lecture |
 | `integration.yml` | un push sur `main`, `unstable` ou une branche `v*.x`, une pull request vers `main`, à la main | `smoke` dans un conteneur de chaque distribution ci-dessous, `arm64` sous QEMU | lecture |
 | `publish.yml` | un tag `X.Y.Z` | `test` (3.10 – 3.14) et `ci-green` → `build` → `publish` (PyPI) → `github-release` | lecture ; `ci-green` lit les Actions, `publish` demande `id-token: write`, `github-release` demande `contents: write` |
 
 - **Droits** : chaque workflow déclare `contents: read` ; seuls les deux jobs
   ci-dessus demandent davantage. Le réglage par défaut du dépôt est aussi en
   lecture.
-- **Délais** : chaque job en a un, de 10 à 60 minutes — au-dessus du run le
-  plus long mesuré (15 minutes, pour les mutations, le 12 novembre 2026) ; les
-  60 sont ceux de `ci-green`, qui attend les runs du commit tagué.
+- **Délais** : chaque job en a un, de 10 à 60 minutes. Jusqu'à la 0.51.0,
+  les mutations tournaient en un seul job : 33 à 35 minutes, et le 13 décembre
+  2026 un runner a dépassé sa limite de 45 minutes. Le démarrage de pytest à
+  chaque mutation fait l'essentiel de ce temps : elles tournent désormais en
+  quatre tranches côte à côte (`scripts/mutate.py --shard K/4`), avec
+  60 minutes chacune ; `tests/test_v0520_mutation_shards.py` tient les tranches
+  à la table entière, chaque mutation une fois, et la matrice à chaque tranche.
+  `ci-green` a aussi 60 minutes : il attend les runs du commit tagué.
 - **Concurrence** : un push plus récent sur la même référence annule les runs
   `tests` et `integration` plus anciens ; deux publications ne tournent jamais
   en même temps et aucune n'est annulée.
