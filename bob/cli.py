@@ -849,6 +849,13 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
     # Validate
     if config.check_only and config.skip_checks:
         raise CLIError("--check and --skip cannot be used together")
+    # v0.52.0 (B-086) — a gate is about the host, not a part of it: with
+    # --check or --skip the score averages only the domains read, and
+    # `--check=ssh --target=8` could exit 0 on one domain (read in the code;
+    # the history marked the same run partial). Refused before anything runs; the profile stays a
+    # scope one chose, not a filter.
+    if config.target and (config.check_only or config.skip_checks):
+        raise CLIError("--target needs a full audit: it cannot be used with --check or --skip")
 
     if config.webhook_format not in ("auto", "generic", "slack"):
         raise CLIError(

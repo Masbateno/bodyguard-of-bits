@@ -28,7 +28,9 @@ release step.
   most of that time, so they now run in four slices side by side
   (`scripts/mutate.py --shard K/4`), each with 60 minutes;
   `tests/test_v0520_mutation_shards.py` holds the slices to the whole table,
-  each mutation once, and the matrix to every slice. `ci-green` has 60 as
+  each mutation once, and the matrix to every slice. Measured on 13 December
+  2026: each slice took 9 min 27 s to 15 min 27 s, setup included, and the
+  whole `tests` run 15 min 27 s. `ci-green` has 60 as
   well: it waits for the tagged commit's runs.
 - **Concurrency**: a newer push to the same ref cancels the older `tests` and
   `integration` runs; two publications never run at once and none is

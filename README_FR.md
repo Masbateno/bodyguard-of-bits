@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.51.0-brightgreen)
+![Release](https://img.shields.io/badge/version-0.52.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -64,6 +64,8 @@ Si vous utilisez déjà Lynis, BOB n'est pas un remplacement — c'est un autre 
 - Un constat marqué `improvement` au lieu de `action` reflète le contexte réseau (ex. l'authentification SSH par mot de passe est une hygiène acceptable sur un hôte LAN-only, mais à durcir avant d'exposer l'hôte directement sur internet).
 - Le profil d'audit (`server` / `desktop` / `workstation` / `container`) encode le modèle de menace. Changer de profil change le verdict — c'est par design.
 - La détection de contexte réseau (NAT / IP publique / état des interfaces) est **heuristique**, pas un probing actif de joignabilité. Elle indique ce que BOB infère depuis le système local, pas ce qu'un attaquant observerait de l'extérieur.
+- La note est un indice construit par les règles de BOB (points par constat, plafonds, moyenne des six domaines), pas une probabilité mesurée de compromission : deux notes ne se comparent qu'à profil et périmètre égaux. `--check` et `--skip` réduisent le périmètre, et `--target` les refuse.
+- Les corrélations signalent les combinaisons de constats que BOB connaît (six règles, listées dans [README_TECH](DOCUMENTS/README_TECH_FR.md)), pas toutes les attaques qui combinent plusieurs faiblesses.
 
 Un mode CIS strict (sans modulation contextuelle) est prévu sur la roadmap.
 
@@ -366,7 +368,8 @@ Le code reflète les *constats*, pas le score :
 | `4` | `EXIT_TARGET_MISSED` | `--target N` spécifié et score < N, **ou quelque chose n'a pas pu être lu** (v0.16.2, élargi depuis « borne supérieure ») : un score que rien n'a vérifié ne peut pas satisfaire un portail, il échoue fermé |
 
 Notez que `3` est une **erreur technique**, pas un mauvais score : un audit qui
-échoue ne sort jamais en 3. Utilisez `--target N` pour poser un seuil de score en CI.
+échoue ne sort jamais en 3. Utilisez `--target N` pour poser un seuil de score en CI. Il
+demande un audit complet : `--target` avec `--check` ou `--skip` est refusé avant tout lancement (v0.52.0).
 
 ---
 

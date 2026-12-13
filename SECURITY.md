@@ -131,8 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.51.x         | ✅ current          |
-| 0.50.x         | ❌ end of life      |
+| 0.52.x         | ✅ current          |
+| 0.51.x         | ❌ end of life      |
 | 0.49.x         | ❌ end of life      |
 | 0.48.x         | ❌ end of life      |
 | 0.47.x         | ❌ end of life      |
@@ -176,15 +176,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.51.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.52.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.52.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.53.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.50.x is end-of-life as of the day 0.51.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.50.x
-must `pipx upgrade bodyguard-of-bits` to v0.51.x.
+**v0.51.x is end-of-life as of the day 0.52.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.51.x
+must `pipx upgrade bodyguard-of-bits` to v0.52.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -421,7 +421,7 @@ BOB makes three assumptions about its operating environment:
      file edited. grub.cfg is made again by root (`update-grub`, or
      `grub-mkconfig -o` on the grub.cfg the audit reads), only the command
      root works out itself, only once confirmed. An old kernel is removed,
-     and a service started, stopped, enabled or disabled from
+     and a service (systemd's, or since 0.52.0 OpenRC's) started, stopped, enabled or disabled from
      `--manage-services`, through the calling account's own sudo or doas,
      each command shown and confirmed first; root reads the effect itself and
      writes it to the admin journal. Still run as root: `--install-completion`,

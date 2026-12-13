@@ -135,6 +135,56 @@ def _team_mail_out_of_the_host(_host_dirs_root, monkeypatch):
     monkeypatch.setattr(team_mail, "_binary", lambda: ("/usr/local/bin/bob", True))
 
 
+class _SilentHost:
+    """v0.52.0 — bob/host_summary.py's host in every test: nothing of the
+    machine running the suite is read (every file refused, every tool absent,
+    one fixed uname); a test of the summary gives its own host."""
+
+    def read(self, path):
+        raise PermissionError(13, "not read in tests", path)
+
+    read_bytes = read
+
+    def listdir(self, path):
+        raise PermissionError(13, "not read in tests", path)
+
+    def exists(self, path):
+        return False
+
+    def which(self, name):
+        return None
+
+    def run(self, argv, timeout=10):
+        return 127, "not run in tests"
+
+    def statvfs(self, path):
+        raise PermissionError(13, "not read in tests", path)
+
+    def uname(self):
+        import collections
+        return collections.namedtuple("uname", "sysname nodename release version machine")(
+            "Linux", "testhost", "6.0.0-test", "#1", "x86_64")
+
+    def baseline(self):
+        return None
+
+    def manager(self):
+        return ""
+
+    def package_tool(self):
+        return ""
+
+
+@pytest.fixture(autouse=True)
+def _host_summary_out_of_the_host(monkeypatch):
+    """v0.52.0 — --bob-tui's menu reads this host's summary once a session:
+    in a test, through :class:`_SilentHost`, and read again by each test."""
+    from bob import host_summary
+    from bob.tui import switch
+    monkeypatch.setattr(host_summary, "Host", _SilentHost)
+    monkeypatch.setattr(switch, "_SUMMARY", None)
+
+
 @pytest.fixture(autouse=True)
 def _no_live_ssh_session_for_fail2ban(monkeypatch):
     """v0.26.0 — ``Fail2banSnapshot.from_system`` reads the host's live SSH

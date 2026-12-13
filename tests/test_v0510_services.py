@@ -370,6 +370,7 @@ def host(monkeypatch):
                                                             ExecStop="{ argv[]=/usr/lib/ufw/ufw-init stop ; }"),
               "cron.service": dict(SSH, Id="cron.service", Names="cron.service", CanReload="no")})
     monkeypatch.setattr(S, "manager", lambda: "systemd")
+    monkeypatch.setattr(S, "runs", lambda which: which == "systemd")
     monkeypatch.setattr(S, "_run", h.run)
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/bin/" + n if n in ("dpkg-query", "systemctl") else None)
     monkeypatch.setattr(S, "_realpath", no_dev_null)
@@ -397,8 +398,15 @@ def host(monkeypatch):
 
 
 def drive(*items):
-    scr = _Screen(keys(*items))
+    """The systemd list, opened from F8's menu (v0.52.0): Enter on its first
+    entry, the keys given, then Esc back to the menu before a final q. The
+    menu's first frame is left out."""
+    items = list(items)
+    if items and items[-1] == "q":
+        items[-1:] = [ESC, "q"]
+    scr = _Screen(keys(ENTER, *items))
     assert screen.run(scr, None, i18n.t) == 0
+    scr.frames = scr.frames[1:-1] if items[-1:] == ["q"] else scr.frames[1:]
     return scr
 
 
@@ -428,7 +436,9 @@ def test_the_list_opens_on_the_installed_services_and_v_goes_round_the_views(hos
     assert "Every unit systemd knows" in every and "getty@.service" in every
     assert scr.frames[3].splitlines()[0] == first.splitlines()[0]        # back on the installed ones
     assert "Installed: a package other than systemd owns" in scr.frames[3]
-    assert "F2-F8" in first
+    # v0.52.0 — the list sits under F8's menu: Esc goes back to it; the
+    # screens' keys (F2-F8) are the menu's.
+    assert "Esc back" in first and "F2-F8" not in first
 
 
 def test_the_title_names_the_view_shown_and_v_the_view_it_leads_to(host):
@@ -436,11 +446,11 @@ def test_the_title_names_the_view_shown_and_v_the_view_it_leads_to(host):
     glance; the key on the banner names the view it calls — one key only."""
     scr = drive("v", "v", "q")
     installed, services, every = scr.frames[0], scr.frames[1], scr.frames[2]
-    assert "Services  ›  Installed" in installed.splitlines()[0]
+    assert "Services  ›  systemd  ›  Installed" in installed.splitlines()[0]
     assert "v view: enabled/running" in installed
-    assert "Services  ›  Enabled, disabled, running" in services.splitlines()[0]
+    assert "Services  ›  systemd  ›  Enabled, disabled, running" in services.splitlines()[0]
     assert "v view: all units" in services
-    assert "Services  ›  All units" in every.splitlines()[0]
+    assert "Services  ›  systemd  ›  All units" in every.splitlines()[0]
     assert "v view: installed" in every
     for frame in (installed, services, every):
         assert frame.count("view:") == 1                                   # one switch on the banner
@@ -449,7 +459,7 @@ def test_the_title_names_the_view_shown_and_v_the_view_it_leads_to(host):
 def test_s_and_a_switch_nothing_any_more(host):
     """The former two keys are gone: they are not announced, they do nothing."""
     scr = drive("s", "a", "q")
-    assert all("Services  ›  Installed" in f.splitlines()[0] for f in scr.frames)
+    assert all("Services  ›  systemd  ›  Installed" in f.splitlines()[0] for f in scr.frames)
     assert " s " not in scr.frames[0].splitlines()[-1] and " a " not in scr.frames[0].splitlines()[-1]
 
 
@@ -482,23 +492,23 @@ def test_star_adds_the_row_to_the_selection_written_at_once(host):
     assert "apt-daily.service added to your selection" in after
     assert any("★ apt-daily.service" in line for line in after.splitlines())
     assert "* remove from my selection" in after
-    assert "Services  ›  Installed" in after.splitlines()[0]          # the view does not move
+    assert "Services  ›  systemd  ›  Installed" in after.splitlines()[0]          # the view does not move
 
 
 def test_the_selection_opens_first_and_v_goes_round_four_views(host):
     S.SELECTION.write_text("ssh.service\ngone.service\n")
     scr = drive("v", "v", "v", "v", "q")
     mine = scr.frames[0]
-    assert "Services  ›  My selection" in mine.splitlines()[0]
+    assert "Services  ›  systemd  ›  My selection" in mine.splitlines()[0]
     assert "v view: installed" in mine and "— 1 of them absent here" in mine
     rows = [line for line in mine.splitlines() if line.strip()[:1].isdigit() and ".service" in line]
     assert len(rows) == 2 and "★ gone.service" in rows[0] and "absent here" in rows[0]
     assert "★ ssh.service" in rows[1] and "running" in rows[1]
-    assert "Services  ›  Installed" in scr.frames[1].splitlines()[0]
+    assert "Services  ›  systemd  ›  Installed" in scr.frames[1].splitlines()[0]
     assert any("★ ssh.service" in line for line in scr.frames[1].splitlines())
-    assert "Services  ›  Enabled, disabled, running" in scr.frames[2].splitlines()[0]
-    assert "Services  ›  All units" in scr.frames[3].splitlines()[0] and "v view: my selection" in scr.frames[3]
-    assert "Services  ›  My selection" in scr.frames[4].splitlines()[0]
+    assert "Services  ›  systemd  ›  Enabled, disabled, running" in scr.frames[2].splitlines()[0]
+    assert "Services  ›  systemd  ›  All units" in scr.frames[3].splitlines()[0] and "v view: my selection" in scr.frames[3]
+    assert "Services  ›  systemd  ›  My selection" in scr.frames[4].splitlines()[0]
 
 
 def test_star_in_the_selection_removes_and_the_empty_view_says_how(host):
@@ -509,7 +519,7 @@ def test_star_in_the_selection_removes_and_the_empty_view_says_how(host):
     assert "* add to" not in emptied and "* remove" not in emptied     # no row: * is not offered
     assert "v view: installed" in emptied
     assert S.SELECTION.read_text() == ""
-    assert "Services  ›  Installed" in scr.frames[2].splitlines()[0]
+    assert "Services  ›  systemd  ›  Installed" in scr.frames[2].splitlines()[0]
     assert "view: my selection" not in scr.frames[2]                   # an empty selection leaves the round
 
 
@@ -517,7 +527,7 @@ def test_an_unreadable_selection_is_said_left_alone_and_star_not_offered(host):
     S.SELECTION.write_bytes(b"\xff\xfe not text")
     scr = drive("*", "q")
     assert "could not be read" in scr.frames[0] and "* add to" not in scr.frames[0]
-    assert "Services  ›  Installed" in scr.frames[0].splitlines()[0]
+    assert "Services  ›  systemd  ›  Installed" in scr.frames[0].splitlines()[0]
     assert S.SELECTION.read_bytes() == b"\xff\xfe not text"
 
 
@@ -560,12 +570,6 @@ def test_without_a_terminal_the_selection_is_printed_first(host):
     lines = screen.text_report(i18n.t)
     assert lines[1].startswith("My selection:")
     assert any("★ cron.service" in line for line in lines) and not any("ssh.service" in line for line in lines)
-
-
-def test_openrc_is_said_not_read_yet(host, monkeypatch):
-    monkeypatch.setattr(S, "manager", lambda: "openrc")
-    scr = drive("q")
-    assert "OpenRC" in scr.frames[0] and "0.52.0" in scr.frames[0]
 
 
 def _to(scr_keys_name):
@@ -697,7 +701,7 @@ def test_every_view_acts_on_the_row_under_the_cursor_as_its_sheet_does(host):
     assert host.ran == [["sudo", "systemctl", "disable", "cron.service"]]
     host.ran.clear()
     scr = drive("v", "v", "v", "r", "y", "q")      # v keeps the cursor on cron.service, up to every unit
-    assert "Services  ›  All units" in scr.frames[3].splitlines()[0] and "r restart" in scr.frames[3]
+    assert "Services  ›  systemd  ›  All units" in scr.frames[3].splitlines()[0] and "r restart" in scr.frames[3]
     assert host.ran == [["sudo", "systemctl", "restart", "cron.service"]]
 
 
@@ -708,7 +712,7 @@ def test_stopping_ssh_from_the_list_arms_the_timer_and_the_row_offers_start_afte
     assert arm[:2] == ["sudo", "systemd-run"] and stop == ["sudo", "systemctl", "stop", "ssh.service"]
     assert keep[:3] == ["sudo", "systemctl", "stop"] and keep[3].endswith(".timer")
     back = scr.frames[-1]
-    assert "Services  ›  Installed" in back.splitlines()[0]
+    assert "Services  ›  systemd  ›  Installed" in back.splitlines()[0]
     assert "Spc start" in back and "Spc stop" not in back              # read again after the command
     assert any("ssh.service" in line and "stopped" in line for line in back.splitlines())
 

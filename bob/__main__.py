@@ -73,6 +73,7 @@ from bob.recurrence import load_recurrence, save_recurrence, update_recurrence
 from bob.runner import (
     _ALL_SECTIONS, _section_enabled as _se, init_report, run_checks,
     validate_check_filters,
+    sections_left_out,
     sections_run,
 )
 from bob.scoring import ScoreEngine
@@ -1100,6 +1101,7 @@ def _run(argv=None) -> int:
 
             curr_baseline = build_baseline(engine, ports_snapshot, snapshots,
                                            exhaustive=config.exhaustive,
+                                           partial=bool(sections_left_out(config)),
                                            sections=sections_run(config, active_profile))
             save_baseline(curr_baseline)
 

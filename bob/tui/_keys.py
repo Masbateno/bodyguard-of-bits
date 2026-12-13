@@ -174,6 +174,11 @@ SVC_SWITCH = "svc_switch"
 SVC_RESTART = "svc_restart"
 SVC_RELOAD = "svc_reload"
 SVC_BOOT = "svc_boot"
+#: v0.52.0 (decided with the user, 13 December 2026) — the menu of --bob-tui
+#: beside this host's summary: Tab gives the arrows to the other column
+#: (labelled with the column it leads to), r reads the summary again.
+FOCUS = "focus"
+REREAD = "reread"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -380,6 +385,8 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     SVC_RESTART: (ord("r"), ord("R")),
     SVC_RELOAD: (ord("c"), ord("C")),
     SVC_BOOT: (ord("b"), ord("B")),
+    FOCUS: (9,),
+    REREAD: (ord("r"), ord("R")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -428,6 +435,8 @@ _GLYPH = {
     SVC_RESTART: "r",
     SVC_RELOAD: "c",
     SVC_BOOT: "b",
+    FOCUS: "Tab",
+    REREAD: "r",
 }
 
 

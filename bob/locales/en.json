@@ -827,6 +827,8 @@
       "svc_view_services": "view: enabled/running",
       "svc_view_installed": "view: installed",
       "svc_view_all": "view: all units",
+      "svc_view_openrc_services": "view: in a runlevel/running",
+      "svc_view_openrc_all": "view: all scripts",
       "svc_pick": "my selection",
       "svc_pick_add": "add to my selection",
       "svc_pick_remove": "remove from my selection",
@@ -838,7 +840,11 @@
       "toggle_rights": "next rights",
       "assist_param": "add / take out",
       "assist_superuser": "set password",
-      "field_remove_superuser": "take superuser out"
+      "field_remove_superuser": "take superuser out",
+      "focus_summary": "summary",
+      "focus_menu": "menu",
+      "reread": "read again",
+      "focus": "switch column"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "This question does not fit on this screen whole: nothing done. Widen or heighten the terminal, then ask again."
@@ -1406,7 +1412,7 @@
       "watch": "Re-run audit every N seconds (default: 60) — Ctrl+C to quit",
       "offline": "Skip external IP lookup (no HTTP calls)",
       "exhaustive": "Also run slow checks (package integrity, world-writable sweep)",
-      "target": "Score target (1–10): gap, success or ceiling; exit 4 if unmet",
+      "target": "Score target (1–10; not with --check/--skip); exit 4 if unmet",
       "check": "Run only these checks (comma-separated)",
       "check_list": "  --check=list shows every available name",
       "skip": "Skip these checks (comma-separated; mutually exclusive with --check)",
@@ -1556,6 +1562,7 @@
       "check_no_match": "--check {tok} matches no known section — {suggestion}",
       "check_no_match_fatal": "--check matched no known sections. Run 'bob --check=list' to see available checks.",
       "skip_no_effect": "--skip {tok} has no effect (always-on section)",
+      "skip_partly": "--skip {tok}: that section is always read; it still leaves out {sections}",
       "skip_no_match": "--skip {tok} matches no known section — {suggestion}",
       "suggest_did_you_mean": "Did you mean: {matches}",
       "suggest_run_list": "Run 'bob --check=list' to see all check names.",
@@ -5744,7 +5751,7 @@
     "title": "help — {screen}",
     "hub": {
       "title": "BOB's wizards",
-      "body": "The seven entries, one menu, in this order (F2 to F8):\n- The team (--manage-team): who may do what with BOB, its masters and their mail, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): BOB's audit reports, the journal of its fixes, the journals of what was done.\n- Configuration files (--manage-config): SSH, Bash, APT, Samba — every file, server and client, edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n- Run an audit: the command line's audit, run from here, then the fixes chosen from its report.\n- Services (--manage-services): the services systemd knows, started, stopped, restarted, at boot or not — each command shown, then asked.\n\nFrom a wizard's first screen, F2 to F8 open another and Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it, and r relaunches this menu through sudo or doas.\n\nt: every key of every screen, in one table."
+      "body": "The seven entries, in this order (F2 to F8):\n- The team (--manage-team): who may do what with BOB, its masters, the notepads.\n- Scheduled audits (--manage-cron): audits BOB runs on its own, and who receives their report.\n- Reports and journals (--manage-logs): the audit reports, the journals of fixes and of what was done.\n- Configuration files (--manage-config): every file edited, checked before written, kept as copies.\n- What the findings mean (--explain): every finding explained, offline.\n- Run an audit: the command line's audit, then the fixes chosen from its report.\n- Services (--manage-services): systemd's or OpenRC's, each command shown, then asked.\n\nOn the right, this host — system and software, hardware, network, security — read as you, without root, once a session; r reads it again; Tab gives the arrows to it, Tab again to the menu. What could not be read is said \"not read\", with why. The firewall's rules and the pending updates are an audit's (F7, as root): only the last audit's figures, dated. Too narrow for two columns: the summary under the menu.\n\nFrom a wizard's first screen, F2 to F8 open another; Esc or Ctrl+G comes back here. Without root, the scheduled audits and the reports say they need it; r, on that screen, relaunches this menu through sudo or doas.\n\nt: every key of every screen, in one table."
     },
     "needs_root": {
       "title": "This wizard needs root",
@@ -6100,15 +6107,15 @@
     },
     "services": {
       "title": "Services",
-      "body": "The services systemd knows on this host (F8), read as you, without root.\n- Each row: ● running, ○ stopped, ✖ failed; ★ in your selection; whether it starts at boot; what BOB knows of it (\"security\": the audit expects it running).\n- v: the next view, named on the banner; the title names the one shown. Your selection (when not empty), the installed services (their unit file belongs to a package other than systemd's own, or to none: laid by hand), those one enables, disables or masks and whatever runs or failed, every unit.\n- *: adds the service under the cursor to your selection, or removes it. Kept for your account in ~/.config/bob/services.conf; a service of it unknown here is said \"absent here\".\n- Space, r, c, b: start or stop, restart, reload, enable or disable at boot the service under the cursor, in every view, as on its sheet; only what can be done is announced, each command shown and asked first.\n- Enter opens a service's sheet: what can be done, and what cannot, with why.\n\nOpenRC is not read yet (planned for 0.52.0)."
+      "body": "The services systemd or OpenRC manages on this host, read as you, without root.\n- Each row: ● running, ○ stopped, ✖ failed; ★ in your selection; whether it starts at boot; what BOB knows of it (\"security\": the audit expects it running).\n- v: the next view, named on the banner; the title names the one shown. Your selection (when not empty), the installed services (their unit file belongs to a package other than systemd's own, or to none: laid by hand), those one enables, disables or masks and whatever runs or failed, every unit. Under OpenRC: the installed scripts (a package other than OpenRC's own, or none), those in a runlevel and whatever runs or crashed, every script; the boot column names their runlevels.\n- *: adds the service under the cursor to your selection, or removes it. Kept for your account in ~/.config/bob/services.conf; a service of it unknown here is said \"absent here\".\n- Space, r, c, b: start or stop, restart, reload, enable or disable at boot the service under the cursor, in every view, as on its sheet; only what can be done is announced, each command shown and asked first.\n- Enter opens a service's sheet: what can be done, and what cannot, with why.\nEsc comes back to the menu of the service managers."
     },
     "service": {
       "title": "A service",
-      "body": "What systemd says of this service, as systemctl status heads it (its words, its colours), and what BOB knows of it.\n- One button a verb: Start, Stop, Restart, Reload configuration, Enable or Disable at boot. ↑↓ goes from one that can act to the next, Enter presses it; Space, r, c and b are their shortcuts. A button that cannot act is greyed, with why. Masking is never proposed.\n- Each command is shown in full, then asked (y); it runs through your own sudo or doas — on BOB's screen when it asks nothing, on the terminal when it asks your password —, and the admin journal keeps it, with what root reads after it.\n- ssh and the network: before a stop, a timer is armed that starts the service again after the timed rollback's delay (--manage-config), unless you keep the stop.\n- A firewall, a display manager, journald, D-Bus, logind: what may follow is said on a page of its own, then x, then y.\n\nThe result is read again from systemd: a code 0 proves nothing."
+      "body": "What systemd says of this service, as systemctl status heads it (its words, its colours) — under OpenRC, its script, its runlevels and its status, as rc-service and rc-update say them —, and what BOB knows of it.\n- One button a verb: Start, Stop, Restart, Reload configuration, Enable or Disable at boot. ↑↓ goes from one that can act to the next, Enter presses it; Space, r, c and b are their shortcuts. A button that cannot act is greyed, with why. Masking is never proposed.\n- Each command is shown in full, then asked (y); it runs through your own sudo or doas — on BOB's screen when it asks nothing, on the terminal when it asks your password —, and the admin journal keeps it, with what root reads after it.\n- ssh and the network: before a stop, a timer is armed that starts the service again after the timed rollback's delay (--manage-config), unless you keep the stop. Under OpenRC, that net is a process of its own session (start-stop-daemon). b adds a script to the default runlevel, or takes it out of every runlevel it is in.\n- A firewall, a display manager, journald, D-Bus, logind, an OpenRC script of sysinit or boot: what may follow is said on a page of its own, then x, then y.\n\nThe result is read again from systemd or OpenRC: a code 0 proves nothing."
     },
     "service_keep": {
       "title": "Keep the stop?",
-      "body": "The service is stopped, and a timer (systemd's, outside this session) starts it again at the time shown.\n- From a new connection, check that what you need still works.\n- y keeps the stop: the timer is stopped.\n- n starts the service again now, and stops the timer.\n- Esc leaves this screen: the timer starts the service again at its time."
+      "body": "The service is stopped, and a timer (systemd's) or a net (OpenRC: start-stop-daemon's process), outside this session, starts it again at the time shown.\n- From a new connection, check that what you need still works.\n- y keeps the stop: the timer is stopped — under OpenRC, the net's process group ended, once BOB checked it still holds the net's token.\n- n starts the service again now, and stops the timer.\n- Esc leaves this screen: the timer starts the service again at its time."
     },
     "cups_menu": {
       "title": "CUPS",
@@ -6205,6 +6212,10 @@
     "grub_password_review": {
       "title": "The superuser script",
       "body": "What BOB will write in its script, the digest in place of the password, and what it changes at boot. y writes it (sh -n and grub-script-check first); then the making of grub.cfg is proposed, run only if you confirm."
+    },
+    "services_menu": {
+      "title": "Services",
+      "body": "The service managers BOB reads (F8): systemd and OpenRC, one entry each.\n- Each says whether it manages this host's services: systemd when it runs as PID 1 (/run/systemd/system) and systemctl is there; OpenRC when it ran this boot (/run/openrc) and rc-service is there.\n- Enter or 1-2 opens the services of the one under the cursor; one absent here says so, and lists nothing.\nBoth are read as you, without root; each command is shown, then asked, and runs through your own sudo or doas."
     }
   },
   "team_mail": {
@@ -8614,6 +8625,12 @@
     "reread_failed": "The file could not be read again ({error}): its list is not shown."
   },
   "services_tui": {
+    "loading": {
+      "head": "Reading this machine's services…",
+      "units": "systemctl list-unit-files, list-units — the services systemd knows, and their state",
+      "files": "systemctl show — the file of each service",
+      "owners": "{tool} — the package that installed each file"
+    },
     "title": "Services",
     "count": "{shown} services shown of the {total} systemd knows",
     "unread": "systemd's services could not be listed: {reason}",
@@ -8641,8 +8658,9 @@
     },
     "mark_security": "security",
     "manager": {
-      "openrc": "This host runs OpenRC: BOB does not read its services yet (planned for 0.52.0). rc-status lists them; rc-service NAME start, stop or restart acts on one.",
-      "none": "No service manager BOB reads was found here (systemd: /run/systemd/system and systemctl)."
+      "none": "No service manager BOB reads was found here (systemd: /run/systemd/system and systemctl).",
+      "absent_systemd": "systemd does not manage this host's services: no /run/systemd/system, or no systemctl. There is nothing of it to list here.",
+      "absent_openrc": "OpenRC does not manage this host's services: no /run/openrc, or no rc-service. There is nothing of it to list here."
     },
     "sheet_unread": "systemd says nothing of {unit} (systemctl show failed).",
     "field": {
@@ -8723,7 +8741,7 @@
       "all": "Every unit systemd knows: static ones, templates, aliases too.",
       "mine": "My selection: the services you chose with *, kept for your account in ~/.config/bob/services.conf."
     },
-    "no_package_tool": "Which package owns each service could not be read (no dpkg-query, rpm or pacman answered): the installed ones cannot be told apart.",
+    "no_package_tool": "Which package owns each service could not be read (no dpkg-query, rpm, pacman or apk answered): the installed ones cannot be told apart.",
     "by_hand": "none: laid by hand (no package owns its file)",
     "confirm_again": "Answered late, the timer's command is written again:",
     "view_name": {
@@ -8758,6 +8776,52 @@
       "boot_state": "{state}: not set by enabling it",
       "unavailable": "nothing can be done: see below",
       "no_privilege": "neither sudo nor doas"
+    },
+    "menu": {
+      "intro": "One entry a service manager: Enter or 1-2 opens the services it manages on this host.",
+      "runs": "manages this host's services",
+      "absent": "not on this host"
+    },
+    "follows_early": {
+      "stop": "Started early (the sysinit or boot runlevel): other services may need it, and stopping it may disturb them.",
+      "disable": "Started early (the sysinit or boot runlevel): it will not start at the next boot, and what needs it may not work then."
+    },
+    "openrc": {
+      "count": "{shown} services shown of the {total} OpenRC knows",
+      "unread": "OpenRC's services could not be listed: {reason}",
+      "sheet_unread": "OpenRC says nothing of {unit} (rc-service {unit} describe failed).",
+      "view": {
+        "installed": "Installed: a package other than OpenRC's own owns their script in /etc/init.d, or none (laid by hand).",
+        "services": "In a runlevel, and whatever runs or crashed — OpenRC's own included.",
+        "all": "Every script OpenRC knows (/etc/init.d)."
+      },
+      "view_name": {
+        "services": "In a runlevel, running",
+        "all": "All scripts"
+      },
+      "loading": {
+        "units": "rc-status --servicelist, rc-update show — the services OpenRC knows, their state and runlevels",
+        "owners": "{tool} — the package that installed each script"
+      },
+      "field": {
+        "script": "Script",
+        "runlevels": "Runlevels",
+        "status": "Status"
+      },
+      "no_runlevel": "none",
+      "follows_armed": "May cut your access (ssh, the network). A net is armed first (start-stop-daemon, a process of its own session): in {seconds} s it starts {unit} again, unless you keep the stop — from a new connection, check that what you need still works.",
+      "arm_failed": "The net could not be armed (code {code}: {last}): {unit} was not stopped.",
+      "effect": {
+        "done": "{unit}: {verb} — done (read again from OpenRC).",
+        "not_done": "{unit}: {verb} — the command ended with code 0, and OpenRC does not show it done."
+      },
+      "keep_ask": "At {deadline}, the net starts {unit} again. From a new connection, check that what you need still works: y keeps the stop, n starts it again now, Esc leaves the net to do it.",
+      "keep_how": "The net: process group {pid} (start-stop-daemon's; it outlives this session). Keeping the stop ends that group, once BOB has checked it is still the net.",
+      "keep_gone": "The net is no longer running ({unit} was started again by it, or it was stopped): nothing to keep.",
+      "kept": "{unit} stays stopped: its net is stopped.",
+      "started_again": "{unit} started again; its net is stopped.",
+      "left_armed": "{unit} starts again at {deadline} unless its net is stopped.",
+      "in_no_runlevel": "in no runlevel"
     }
   },
   "grub_kb": {
@@ -8974,5 +9038,126 @@
     "review_asks": "With a superuser, these scripts' entries ask the password at every boot (no --unrestricted): {scripts}. An unattended reboot then waits at the console.",
     "review_keep_it": "Keep the password: without it, the menu's entries can no longer be edited, nor the restricted ones booted, short of a rescue medium.",
     "set_by_shell": "{name} is set by the shell, or inside a block, at {where}: BOB does not change it — e edits the file."
+  },
+  "host_summary": {
+    "head": "This host — read at {at}",
+    "more": "↓ {count} more rows — Tab, then the arrows",
+    "not_read": "not read ({why})",
+    "not_read_bare": "not read",
+    "none": "none",
+    "none_known": "neither systemd nor OpenRC",
+    "on": "on",
+    "off": "off",
+    "loading": {
+      "head": "Reading this host…",
+      "files": "/etc/os-release, /proc, /sys — the system, the processor, the memory, the disks",
+      "packages": "{tool} — the packages installed",
+      "no_packages": "no package tool here (dpkg-query, rpm, pacman, apk)",
+      "pci": "lspci -mm — the graphics, network, sound and storage controllers",
+      "network": "ip addr, /proc/net — the interfaces, routes, name servers and ports",
+      "firewall_systemd": "systemctl is-active — the firewall services",
+      "firewall_openrc": "rc-status --servicelist — the firewall services",
+      "firewall_none": "the firewall services — no service manager BOB reads"
+    },
+    "block": {
+      "system": "System and software",
+      "hardware": "Hardware",
+      "network": "Network",
+      "security": "Security"
+    },
+    "label": {
+      "os": "System:",
+      "kernel": "Kernel:",
+      "hostname": "Host:",
+      "manager": "Services:",
+      "uptime": "Up for:",
+      "packages": "Packages:",
+      "virt": "Virtualisation:",
+      "python": "Python:",
+      "bob": "BOB:",
+      "machine": "Machine:",
+      "firmware": "Firmware:",
+      "cpu": "Processor:",
+      "memory": "Memory:",
+      "swap": "Swap:",
+      "disks": "Disks:",
+      "filesystems": "File systems:",
+      "pci": "Controllers:",
+      "interfaces": "Interfaces:",
+      "gateway": "Gateway:",
+      "gateway6": "IPv6 gateway:",
+      "dns": "Name servers:",
+      "listening": "Ports listened on:",
+      "audit": "Last audit:",
+      "firewall": "Firewall:",
+      "mac": "Access control:",
+      "secure_boot": "Secure Boot:",
+      "updates": "Updates:"
+    },
+    "unit": {
+      "0": "B",
+      "1": "KiB",
+      "2": "MiB",
+      "3": "GiB",
+      "4": "TiB",
+      "5": "PiB"
+    },
+    "uptime_days": "{days} d {hours} h",
+    "uptime_hours": "{hours} h {minutes} min",
+    "packages": "{count} ({tool})",
+    "no_package_tool": "no package tool here",
+    "virt": {
+      "none": "none",
+      "none_seen": "none seen (without systemd-detect-virt: the processor's flags and the containers' marks only)",
+      "vm": "a virtual machine (the processor's hypervisor flag; which one is not said)"
+    },
+    "firmware": {
+      "uefi": "UEFI",
+      "bios": "BIOS"
+    },
+    "cpu_cores": "cores: {cores} · threads: {threads}",
+    "cpu_threads": "threads: {threads}",
+    "used_of": "{used} used of {total}",
+    "used_of_share": "{used} of {total} ({share} %)",
+    "disk": {
+      "hdd": "spinning",
+      "ssd": "solid-state",
+      "unknown": "kind not said",
+      "removable": "removable"
+    },
+    "pci": {
+      "display": "Graphics:",
+      "network": "Network:",
+      "audio": "Sound:",
+      "usb": "USB:",
+      "storage": "Storage:"
+    },
+    "listening": "TCP: {tcp} · UDP: {udp}",
+    "no_audit": "none yet — F7 runs one",
+    "audit": "{score}/10 — {date}",
+    "findings": "alerts: {alerts} · warnings: {warnings}",
+    "open_ports": "Ports open to the network: {ports}",
+    "audit_other_host": "That audit ran on {host}, not on this host.",
+    "audit_partial": "That audit was narrowed by --check or --skip: its score is of the domains it read.",
+    "firewall_none": "no firewall service running",
+    "firewall_no_manager": "not read (no service manager BOB reads)",
+    "firewall_rules": "Its rules are read by an audit, as root (F7): a service running does not prove them loaded.",
+    "secure_boot_bios": "not applicable (BIOS boot)",
+    "updates_unread": "not counted here — an audit counts them (F7)",
+    "link": {
+      "UP": "up",
+      "DOWN": "down",
+      "UNKNOWN": "up (state not said)",
+      "LOWERLAYERDOWN": "down (no carrier)",
+      "DORMANT": "dormant"
+    },
+    "mac": {
+      "enforcing": "enforcing",
+      "permissive": "permissive (logs, blocks nothing)",
+      "enabled": "enabled",
+      "disabled": "disabled"
+    },
+    "firmware_version": "version {version}",
+    "pci_no_lspci": "{count} PCI devices; their names need lspci (pciutils), absent here"
   }
 }

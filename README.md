@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.51.0-brightgreen)
+![Release](https://img.shields.io/badge/version-0.52.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -64,6 +64,8 @@ If you already run Lynis, BOB is not a replacement — it's a different lens, on
 - A finding flagged as `improvement` rather than `action` reflects the network context (e.g. SSH password auth is acceptable hygiene on a LAN-only host, but should be tightened before exposing the host directly to the internet).
 - The audit profile (`server` / `desktop` / `workstation` / `container`) encodes the threat model. Changing profile changes the verdict — that is the design.
 - BOB's network-context detection (NAT / public IP / interface state) is **heuristic**, not active reachability probing. It tells you what BOB infers from the local system, not what an attacker would observe from outside.
+- The score is an index built from BOB's rules (points per finding, ceilings, the six domains averaged), not a measured probability of compromise: two scores compare only at the same profile and the same scope. `--check` and `--skip` narrow the scope, and `--target` refuses them.
+- The correlations flag the combinations of findings BOB knows (six rules, listed in [README_TECH](DOCUMENTS/README_TECH.md)), not every attack that combines several weaknesses.
 
 A pure CIS-strict mode (no contextual modulation) is on the roadmap.
 
@@ -364,7 +366,8 @@ The code reflects the *findings*, not the score:
 | `4` | `EXIT_TARGET_MISSED` | `--target N` specified and score < N, **or anything could not be read** (v0.16.2, widened from "is an upper bound"): a score nothing verified cannot satisfy a gate, so it fails closed |
 
 Note that `3` is a **technical error**, not a bad score: a failing audit never
-exits 3. Use `--target N` if you want a score threshold to gate CI.
+exits 3. Use `--target N` if you want a score threshold to gate CI. It needs a full
+audit: `--target` with `--check` or `--skip` is refused before anything runs (v0.52.0).
 
 ---
 

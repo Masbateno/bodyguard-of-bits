@@ -4,6 +4,11 @@ started, stopped, restarted, reloaded, enabled at boot or not.
 Decided with the user (12 December 2026) — bob/service_control.py says
 what and why. The screens:
 
+- **The menu** (v0.52.0, asked by the user on 13 December 2026: "OpenRC in a
+  sub-menu of F8, as systemd"): one entry a service manager — systemd,
+  OpenRC —, each saying whether it manages this host's services. Enter or
+  its number opens its list; one absent here says so.
+
 - **The list** (the landing screen): one service a row — ● running, ○
   stopped, ✖ failed —, whether it starts at boot, and what BOB knows of it
   (the catalogue's name, "security" for a service the audit expects
@@ -45,10 +50,14 @@ from bob.tui import _keys
 #: or removes it, labelled with what it does on that row.
 
 
-def _list(next_view: str, pick: "str | None", verbs: "tuple[str, ...]" = ()) -> "tuple[str, ...]":
+def _list(next_view: str, pick: "str | None", verbs: "tuple[str, ...]" = (),
+          manager: str = "systemd") -> "tuple[str, ...]":
     picking = (_keys.labelled(_keys.SVC_PICK, pick),) if pick else ()
+    # v0.52.0 — OpenRC's views have their own words (runlevels, scripts).
+    if manager == "openrc" and next_view in ("services", "all"):
+        next_view = f"openrc_{next_view}"
     return _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.SVC_VIEW, next_view)) + picking \
-        + (verb_keys(verbs) if verbs else ()) + (_keys.HELP,) + _keys.LANDING_EXIT
+        + (verb_keys(verbs) if verbs else ()) + (_keys.HELP,) + _keys.NESTED_EXIT
 
 
 #: The views, in the order v goes round them; without a package tool the
@@ -62,6 +71,8 @@ _LIST_SERVICES_KEYS = _list("all", "add")
 _LIST_ALL_KEYS = _list("mine", "remove")
 _LIST_MINE_KEYS = _list("installed", "remove")
 _LIST_EMPTY_KEYS = _list("installed", None)
+_LIST_RC_SERVICES_KEYS = _list("services", "add", manager="openrc")
+_LIST_RC_ALL_KEYS = _list("all", "add", manager="openrc")
 
 
 def next_view(view: str, tool: str, mine: bool = False) -> str:
@@ -72,15 +83,17 @@ def next_view(view: str, tool: str, mine: bool = False) -> str:
 
 
 def list_keys(view: str, tool: str, mine: bool = False, pick: "str | None" = None,
-              verbs: "list[str] | tuple[str, ...]" = ()) -> "tuple[str, ...]":
+              verbs: "list[str] | tuple[str, ...]" = (), manager: str = "systemd") -> "tuple[str, ...]":
     """The list's keys in *view*: v named after the view it leads to, *
     after what it does on the row under the cursor (none without a row), and
     the keys of the *verbs* that row's service offers."""
-    return _list(next_view(view, tool, mine), pick, tuple(verbs))
+    return _list(next_view(view, tool, mine), pick, tuple(verbs), manager)
 
 
-#: A host whose services BOB does not read (OpenRC, none): only help and the exits.
-_NONE_KEYS = (_keys.HELP,) + _keys.LANDING_EXIT
+#: A manager absent here: only help and the way back.
+_NONE_KEYS = (_keys.HELP,) + _keys.NESTED_EXIT
+#: v0.52.0 — F8's menu: one entry a service manager.
+_MENU_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(2), _keys.HELP) + _keys.LANDING_EXIT
 #: Every key a service's sheet may announce: each one only when it can act
 #: (:func:`sheet_keys`).
 #: Enter on a sheet: the button under the cursor pressed.
@@ -143,6 +156,82 @@ def prefix() -> "list[str] | None":
     return team.run_prefix() if OFFER_RUN else None
 
 
+def said(t, key: str, **kw) -> "str | None":
+    """*key*'s text, or None when the locales have none.
+
+    v0.52.0 — ``t`` answers a missing key with ``[key]`` (bob/i18n.py); the
+    tests of 0.51.0 compared it with the bare key, which it never is: a state
+    systemd names and BOB has no word for (``linked``, ``maintenance``) was
+    drawn as ``[services_tui.boot.linked]`` instead of systemd's own word."""
+    text = t(key, **kw)
+    return None if text in (key, f"[{key}]") else text
+
+
+def text(t, manager: str, key: str, **kw) -> str:
+    """``services_tui.<key>`` — OpenRC's own text (``services_tui.openrc.<key>``)
+    when the list is OpenRC's and it has one."""
+    if manager == "openrc":
+        own = said(t, f"services_tui.openrc.{key}", **kw)
+        if own is not None:
+            return own
+    return t(f"services_tui.{key}", **kw)
+
+
+# ── the menu ─────────────────────────────────────────────────────────────────
+
+_MANAGER_NAME = {"systemd": "systemd", "openrc": "OpenRC"}
+
+
+def menu_rows(t) -> "list[tuple[str, str]]":
+    """One row a service manager, and whether it manages this host's services."""
+    from bob import service_control as S
+    rows = [("  " + t("services_tui.menu.intro"), "info"), ("", "body")]
+    for i, which in enumerate(S.MANAGERS, 1):
+        here = S.runs(which)
+        rows.append((f"  {i}  {_MANAGER_NAME[which]} — " + t("services_tui.menu." + ("runs" if here else "absent")),
+                     "body" if here else "info"))
+    return rows
+
+
+def run(stdscr, config, t, run=None) -> int:
+    """F8's menu, the landing screen, until q (Esc: the menu of every wizard)."""
+    import curses
+    from bob import manage_logs as ml
+    from bob import service_control as S
+    from bob.tui import _help
+    from bob.tui import fixlog as _fl
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    has_color = ml._init_colors_ml()
+    title = "  bob --manage-services    " + t("services_tui.title")
+    cursor, status = 0, ""
+    while True:
+        rows = menu_rows(t)
+        first = 2          # the intro and a blank line above the entries
+        _fl._draw(stdscr, curses, t, title, rows, _MENU_KEYS, has_color, 0, first + cursor, status)
+        status = ""
+        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
+        act = _keys.resolve(curses, ch, _MENU_KEYS)
+        if _help.handled(act, stdscr, curses, t, has_color, "services_menu"):
+            continue
+        if act == _keys.QUIT:
+            return 0
+        if act == _keys.LANG:
+            _keys.toggle_language(config)
+        elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+            cursor = _fl._move(curses, act, ch, cursor, list(range(len(S.MANAGERS))), len(S.MANAGERS))
+        elif act == _keys.SELECT or (act and act.startswith("pick:")):
+            cursor = cursor if act == _keys.SELECT else ch - ord("1")
+            which = S.MANAGERS[cursor]
+            sub_title = title + "  ›  " + _MANAGER_NAME[which]
+            if S.runs(which):
+                status = listing(stdscr, curses, t, has_color, sub_title, which, run)
+            else:
+                _no_manager(stdscr, curses, t, has_color, sub_title, which)
+
+
 # ── the list ─────────────────────────────────────────────────────────────────
 
 def _active(unit) -> str:
@@ -158,28 +247,24 @@ def glyph(unit) -> str:
 def state_text(t, active: str, sub: str = "") -> str:
     """The state in words: running, stopped, failed… (systemd's own word
     when BOB has none for it)."""
-    key = f"services_tui.state.{active or 'unloaded'}"
-    text = t(key)
-    if text == key:
-        text = active
-    return f"{text} ({sub})" if sub and sub not in ("running", "dead", "exited", "failed") else text
+    words = said(t, f"services_tui.state.{active or 'unloaded'}") or active
+    return f"{words} ({sub})" if sub and sub not in ("running", "dead", "exited", "failed") else words
 
 
 def boot_text(t, file_state: str) -> str:
     """Whether it starts at boot, in words (systemd's own word otherwise)."""
     if not file_state:
         return t("services_tui.boot.none")
-    key = f"services_tui.boot.{file_state}"
-    text = t(key)
-    return file_state if text == key else text
+    return said(t, f"services_tui.boot.{file_state}") or file_state
 
 
 def count_text(t, shown, units) -> str:
     """How many are shown, of how many systemd knows — and how many of the
     person's selection it does not know here (shown, not among its own)."""
     absent = sum(1 for u in shown if u.absent)
-    text = t("services_tui.count", shown=len(shown), total=len(units))
-    return text + " — " + t("services_tui.absent_count", count=absent) if absent else text
+    manager = next((u.manager for u in units), "systemd")
+    said = text(t, manager, "count", shown=len(shown), total=len(units))
+    return said + " — " + t("services_tui.absent_count", count=absent) if absent else said
 
 
 def _row_state(t, unit) -> str:
@@ -187,7 +272,13 @@ def _row_state(t, unit) -> str:
 
 
 def _row_boot(t, unit) -> str:
-    return "" if unit.absent else boot_text(t, unit.file_state)
+    if unit.absent:
+        return ""
+    if unit.manager == "openrc":
+        # Not "not at boot": a script in no runlevel may still start at boot,
+        # needed by another (fsck, localmount: measured on Alpine 3.24).
+        return unit.runlevels or t("services_tui.openrc.in_no_runlevel")
+    return boot_text(t, unit.file_state)
 
 
 def list_rows(t, units, by_name, width: int, mine=()) -> "list[tuple[str, str]]":
@@ -216,25 +307,68 @@ def list_rows(t, units, by_name, width: int, mine=()) -> "list[tuple[str, str]]"
     return rows
 
 
-def run(stdscr, config, t, run=None) -> int:
-    """The landing screen, until q (Esc: the menu of every wizard)."""
-    import curses
-    from bob import manage_logs as ml
+def loading_steps(t, tool: str, manager: str = "systemd") -> "list[str]":
+    """What the list reads before it can be drawn, one line a step: the
+    services and their state, then — with a package tool — each one's file
+    and the package that installed it (OpenRC: its script, whose path is
+    known — no step to read it)."""
+    if manager == "openrc":
+        steps = [t("services_tui.openrc.loading.units")]
+        return steps + ([t("services_tui.openrc.loading.owners", tool=tool)] if tool else [])
+    steps = [t("services_tui.loading.units")]
+    if tool:
+        steps += [t("services_tui.loading.files"), t("services_tui.loading.owners", tool=tool)]
+    return steps
+
+
+def loading(stdscr, curses, t, has_color, title: str, steps: "list[str]", current: int) -> None:
+    """v0.52.0 — what BOB is reading, drawn before each step of it.
+
+    Asked by the user (13 December 2026): the list opened on about five
+    seconds of a black screen. Measured the same day on the user's machine
+    (343 units): systemctl's two lists 1.2 s, systemctl show of each file
+    1.5 s, dpkg-query 2.3 s. Each step is named by the command that runs it,
+    ✔ once done, ▸ while it runs. No key is announced and none is read: the
+    screen goes on by itself."""
+    from bob.tui import fixlog as _fl
+    body = [("", "body"), ("  " + t("services_tui.loading.head"), "info"), ("", "body")]
+    for i, text in enumerate(steps):
+        mark = "✔" if i < current else ("▸" if i == current else " ")
+        body.append((f"  {mark} {text}", "body" if i <= current else "info"))
+    _fl._draw(stdscr, curses, t, title, body, (), has_color, 0, None, "")
+
+
+def _read(S, manager: str, run, draw=None):
+    """The list and its owners: (units, error, packages, tool). *draw(step)*
+    draws the loading screen before each step."""
+    draw = draw or (lambda step: None)
+    draw(0)
+    if manager == "openrc":
+        units, error = S.rc_listing(run)
+        if error or not S.package_tool():
+            return units, error, {}, ""
+        draw(1)
+        packages, tool = S.rc_installed(units, run)
+        return units, error, packages, tool
+    units, error = S.listing(run)
+    # Without a package tool, installed() would read every unit's file for
+    # nothing (systemctl show, 1.5 s measured) and answer ({}, ""): not asked.
+    if not error and S.package_tool():
+        draw(1)
+        packages, tool = S.installed(units, run, step=lambda: draw(2))
+        return units, error, packages, tool
+    return units, error, {}, ""
+
+
+def listing(stdscr, curses, t, has_color, title: str, manager: str = "systemd", run=None) -> str:
+    """The services *manager* manages here, until Esc (back to F8's menu)."""
     from bob import service_control as S
     from bob.tui import fixlog as _fl
-    try:
-        curses.curs_set(0)
-    except curses.error:
-        pass
-    has_color = ml._init_colors_ml()
-    title = "  bob --manage-services    " + t("services_tui.title")
-    which = S.manager()
-    if which != "systemd":
-        return _no_manager(stdscr, curses, t, has_color, title, which, config)
     by_name = S.catalogue()
     cursor, scroll, status = 0, 0, ""
-    units, error = S.listing(run)
-    packages, tool = S.installed(units, run) if not error else ({}, "")
+    steps = loading_steps(t, S.package_tool(), manager)
+    units, error, packages, tool = _read(
+        S, manager, run, lambda step: loading(stdscr, curses, t, has_color, title, steps, step))
     selection = S.load_selection()
     home = "mine" if selection.names else ("installed" if tool else "services")
     view = home
@@ -252,12 +386,12 @@ def run(stdscr, config, t, run=None) -> int:
         unit = shown[cursor] if shown else None
         d: "dict[str, str]" = {}
         if unit is not None and not unit.absent and words is not None:
-            d = said_of.setdefault(unit.name, S.details(unit.name, run))
+            d = said_of.setdefault(unit.name, S.details_of(manager, unit.name, run))
         verbs = S.offered(d, unit.name) if d else []
-        keys = list_keys(view, tool, bool(selection.names), pick, verbs)
+        keys = list_keys(view, tool, bool(selection.names), pick, verbs, manager)
         h, w = stdscr.getmaxyx()
         head = [("  " + count_text(t, shown, units), "info"),
-                ("  " + t(f"services_tui.view.{view}"), "info")]
+                ("  " + text(t, manager, f"view.{view}"), "info")]
         if not tool and not error:
             head.append(("  " + t("services_tui.no_package_tool"), "warn"))
         if selection.error:
@@ -269,7 +403,7 @@ def run(stdscr, config, t, run=None) -> int:
         if view == "mine" and not shown:
             head.append(("  " + t("services_tui.mine_empty"), "info"))
         if error:
-            head = [("  " + t("services_tui.unread", reason=error), "alert")]
+            head = [("  " + text(t, manager, "unread", reason=error), "alert")]
         head = _fl._wrap(head, w) + [("", "body")]
         rows = list_rows(t, shown, by_name, w, selection.names)
         body = head + rows
@@ -278,7 +412,7 @@ def run(stdscr, config, t, run=None) -> int:
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
         scroll = _fl._follow(len(head) + cursor, scroll, body_h) if rows else 0
         # The view shown, named in the title: seen at a glance (asked by the user).
-        _fl._draw(stdscr, curses, t, title + "  ›  " + t(f"services_tui.view_name.{view}"), body, keys,
+        _fl._draw(stdscr, curses, t, title + "  ›  " + text(t, manager, f"view_name.{view}"), body, keys,
                   has_color, scroll, len(head) + cursor if rows else None, status)
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
@@ -286,11 +420,9 @@ def run(stdscr, config, t, run=None) -> int:
         from bob.tui import _help
         if _help.handled(act, stdscr, curses, t, has_color, "services"):
             continue
-        if act == _keys.QUIT:
-            return 0
-        if act == _keys.LANG:
-            _keys.toggle_language(config)
-        elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+        if act == _keys.BACK:
+            return ""
+        if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
             cursor = _fl._move(curses, act, ch, cursor, list(range(len(rows))), body_h)
         elif act == _keys.SVC_VIEW:
             # Where v leads: the view its label names (list_keys).
@@ -302,24 +434,24 @@ def run(stdscr, config, t, run=None) -> int:
             selection, status = _picked(t, selection, shown[cursor].name)
         elif act == _keys.SELECT and shown:
             status = sheet(stdscr, curses, t, has_color, shown[cursor].name, by_name, run,
-                           package=packages.get(shown[cursor].name) if tool else None)
-            units, error = _read_again(S, run, packages, tool)
+                           package=packages.get(shown[cursor].name) if tool else None, manager=manager)
+            units, error = _read_again(S, run, packages, tool, manager)
             said_of.clear()
         elif _verb(act, verbs):
             # The row's service, acted on as from its sheet: the same page,
             # question, timer and journal (act_on).
             status = act_on(stdscr, curses, t, has_color, unit.name, _verb(act, verbs), d, words or [], run)
-            units, error = _read_again(S, run, packages, tool)
+            units, error = _read_again(S, run, packages, tool, manager)
             said_of.clear()
 
 
-def _read_again(S, run, packages: "dict[str, str]", tool: str):
+def _read_again(S, run, packages: "dict[str, str]", tool: str, manager: str = "systemd"):
     """The list read again after a sheet or a command; the owners of the
     units new to it asked (*packages* updated in place)."""
-    units, error = S.listing(run)
+    units, error = S.rc_listing(run) if manager == "openrc" else S.listing(run)
     missing = [u for u in units if u.name not in packages]
     if tool and missing and not error:
-        more, _tool = S.installed(missing, run)
+        more, _tool = S.rc_installed(missing, run) if manager == "openrc" else S.installed(missing, run)
         packages.update(more)
     return units, error
 
@@ -339,21 +471,19 @@ def _picked(t, selection, name: str):
     return new, _chrome.done(t(key, unit=name))
 
 
-def _no_manager(stdscr, curses, t, has_color, title, which: str, config) -> int:
-    """OpenRC (not read yet) or no service manager found: said, until q."""
+def _no_manager(stdscr, curses, t, has_color, title, which: str) -> None:
+    """A service manager absent here: said, until Esc."""
     from bob.tui import _help
     from bob.tui import fixlog as _fl
-    body = _fl._wrap([("  " + t(f"services_tui.manager.{which or 'none'}"), "warn")], stdscr.getmaxyx()[1])
+    body = _fl._wrap([("  " + t(f"services_tui.manager.absent_{which}"), "warn")], stdscr.getmaxyx()[1])
     while True:
         _fl._draw(stdscr, curses, t, title, body, _NONE_KEYS, has_color, 0, None, "")
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _NONE_KEYS)
-        if _help.handled(act, stdscr, curses, t, has_color, "services"):
+        if _help.handled(act, stdscr, curses, t, has_color, "services_menu"):
             continue
-        if act == _keys.QUIT:
-            return 0
-        if act == _keys.LANG:
-            _keys.toggle_language(config)
+        if act == _keys.BACK:
+            return
 
 
 # ── a service ────────────────────────────────────────────────────────────────
@@ -373,8 +503,17 @@ _ACTIVE_KIND = {"active": "ok", "reloading": "ok", "failed": "alert"}
 
 def status_lines(t, unit: str, d: "dict[str, str]") -> "list[tuple[str, str]]":
     """The state as ``systemctl status`` heads it: its own words, untranslated
-    (what a person compares with the command's output)."""
+    (what a person compares with the command's output) — under OpenRC, as
+    rc-service and rc-update say it."""
     active = d.get("ActiveState", "")
+    if d.get("Manager") == "openrc":
+        return [(f"  {glyph(_as_unit(d, unit))} {unit} - {d.get('Description', '') or '—'}",
+                 _ACTIVE_KIND.get(active, "body")),
+                (f"  {t('services_tui.openrc.field.script') + ':':<12} {d.get('FragmentPath', '')}", "body"),
+                (f"  {t('services_tui.openrc.field.runlevels') + ':':<12} "
+                 + (d.get("Runlevels") or t("services_tui.openrc.no_runlevel")), _FILE_KIND.get(d.get("UnitFileState", ""), "body")),
+                (f"  {t('services_tui.openrc.field.status') + ':':<12} {d.get('SubState', '') or '—'}",
+                 _ACTIVE_KIND.get(active, "body"))]
     loaded = d.get("LoadState", "") or "—"
     where = [d.get("FragmentPath", "")] if d.get("FragmentPath") else []
     if d.get("UnitFileState"):
@@ -458,7 +597,8 @@ def sheet_parts(t, unit: str, d: "dict[str, str]", by_name, verbs: "list[str]",
     from bob import service_control as S
     from bob.registry import shown_label
     if not d:
-        return [("  " + t("services_tui.sheet_unread", unit=unit), "alert")], [], []
+        manager = "systemd" if unit.endswith(".service") else "openrc"
+        return [("  " + text(t, manager, "sheet_unread", unit=unit), "alert")], [], []
 
     def row(label: str, value: str, kind: str = "body") -> "tuple[str, str]":
         return (f"  {t('services_tui.field.' + label) + ':':<22} {value}", kind)
@@ -468,7 +608,9 @@ def sheet_parts(t, unit: str, d: "dict[str, str]", by_name, verbs: "list[str]",
         lines.append(row("package", package))
     elif package == "":
         lines.append(row("package", t("services_tui.by_hand")))
-    other = sorted(S.names(d, unit) - {unit[: -len(".service")]})
+    # OpenRC: a script has no other name (its own was shown "sshd.service" —
+    # the alias rule of systemd's units, read on the real Alpine).
+    other = [] if d.get("Manager") == "openrc" else sorted(S.names(d, unit) - {unit[: -len(".service")]})
     if other:
         lines.append(row("names", ", ".join(n + ".service" for n in other)))
     if d.get("TriggeredBy"):
@@ -508,7 +650,8 @@ def _cannot(t, unit: str, d: "dict[str, str]", verbs: "list[str]",
     return out
 
 
-def sheet(stdscr, curses, t, has_color, unit: str, by_name, run=None, package: "str | None" = None) -> str:
+def sheet(stdscr, curses, t, has_color, unit: str, by_name, run=None, package: "str | None" = None,
+          manager: str = "systemd") -> str:
     """One service's sheet, until Esc; the status it leaves the list. ↑↓
     goes from one button that can act to the next, Enter presses it; Space,
     r, c and b stay their shortcuts."""
@@ -518,7 +661,7 @@ def sheet(stdscr, curses, t, has_color, unit: str, by_name, run=None, package: "
     title = "  bob --manage-services    " + unit
     status, scroll, chosen = "", 0, ""
     while True:
-        d = S.details(unit, run)
+        d = S.details_of(manager, unit, run)
         words = prefix()
         verbs = S.offered(d, unit) if words is not None else []
         head, buttons, foot = sheet_parts(t, unit, d, by_name, S.offered(d, unit), words, package)
@@ -589,9 +732,13 @@ def what_follows(t, unit: str, verb: str, d: "dict[str, str]", run=None) -> "lis
     from bob import service_control as S
     k = S.kind(d, unit)
     lines = [("  " + t(f"services_tui.does.{verb}", unit=unit), "body")]
+    manager = d.get("Manager", "systemd")
     if S.armed(k, verb):
-        lines.append(("  " + t("services_tui.follows.armed", unit=unit, seconds=S.rollback_seconds()), "warn"))
-    if S.warned(k, verb):
+        key = "openrc.follows_armed" if manager == "openrc" else "follows.armed"
+        lines.append(("  " + t(f"services_tui.{key}", unit=unit, seconds=S.rollback_seconds()), "warn"))
+    if S.warned(k, verb) and k == "early":
+        lines.append(("  " + t(f"services_tui.follows_early.{verb}"), "warn"))
+    elif S.warned(k, verb):
         lines.append(("  " + t(f"services_tui.follows.{k}_{verb}", unit=unit), "warn"))
         if k == "firewall" and verb == "stop" and S.exec_stop(d):
             lines.append(("  " + t("services_tui.follows.exec_stop", command=S.exec_stop(d)), "info"))
@@ -619,12 +766,13 @@ def act_on(stdscr, curses, t, has_color, unit: str, verb: str, d: "dict[str, str
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
     k = S.kind(d, unit)
-    command = S.Command(verb, unit)
+    command = S.command(verb, unit, d)
     guarded = S.armed(k, verb)
     seconds = S.rollback_seconds()
+    arm = S.rc_arm_command if command.manager == "openrc" else S.arm_command
 
     def built() -> "list":
-        return [S.arm_command(unit, seconds), command] if guarded else [command]
+        return [arm(unit, seconds), command] if guarded else [command]
     if guarded or S.warned(k, verb):
         w = stdscr.getmaxyx()[1]
         body = _fl._wrap(what_follows(t, unit, verb, d, run), w) + [("", "body")]
@@ -696,14 +844,22 @@ def _after(stdscr, curses, t, has_color, unit, command, steps, results, before, 
     from bob.tui import _chrome
     extra = _unique(said)
     last_step, code, last = results[-1]
+    m = command.manager
     if code != 0:
-        key = "services_tui.arm_failed" if last_step.verb == "arm" else "services_tui.failed"
-        return _chrome.refused(" — ".join([t(key, unit=unit, code=code, last=last or "—")] + extra))
-    got = S.effect(command, S.details(unit, run), before)
-    text = t(f"services_tui.effect.{got}", unit=unit, verb=t(f"services_tui.verb.{command.verb}"))
+        said = text(t, m, "arm_failed", unit=unit, code=code, last=last or "—") if last_step.verb == "arm" \
+            else t("services_tui.failed", unit=unit, code=code, last=last or "—")
+        if len(results) == 2 and results[0][0].verb == "arm":
+            # v0.52.0 — the stop failed after the timer or net was armed: it
+            # stays armed and starts the service at its deadline (a start of
+            # a running service changes nothing). Said, not left to surprise.
+            at = time.strftime("%H:%M:%S", time.localtime(deadline or time.time() + S.rollback_seconds()))
+            said += " — " + text(t, m, "left_armed", unit=unit, deadline=at)
+        return _chrome.refused(" — ".join([said] + extra))
+    got = S.effect(command, S.details_of(m, unit, run), before)
+    done = text(t, m, f"effect.{got}", unit=unit, verb=t(f"services_tui.verb.{command.verb}"))
     if len(steps) == 2 and got == "done":
-        return keep_screen(stdscr, curses, t, has_color, unit, steps[0], words, text, run, deadline)
-    line = " — ".join([text] + extra)
+        return keep_screen(stdscr, curses, t, has_color, unit, steps[0], words, done, run, deadline)
+    line = " — ".join([done] + extra)
     return _chrome.done(line) if got != "not_done" else _chrome.refused(line)
 
 
@@ -716,9 +872,11 @@ def keep_screen(stdscr, curses, t, has_color, unit: str, arm, words: "list[str]"
     from bob.tui import fixlog as _fl
     # The deadline the timer's command was written with (when the question was asked).
     deadline = time.strftime("%H:%M:%S", time.localtime(deadline or time.time() + S.rollback_seconds()))
+    m = arm.manager
+    how = text(t, m, "keep_how", timer=arm.timer() + ".timer", pid=S.undo_pid(arm.token) if m == "openrc" else "")
     body = _fl._wrap([("  " + done, "ok"), ("", "body"),
-                      ("  " + t("services_tui.keep_ask", unit=unit, deadline=deadline), "warn"),
-                      ("", "body"), ("  " + t("services_tui.keep_how", timer=arm.timer() + ".timer"), "info")],
+                      ("  " + text(t, m, "keep_ask", unit=unit, deadline=deadline), "warn"),
+                      ("", "body"), ("  " + how, "info")],
                      stdscr.getmaxyx()[1])
     title = "  bob --manage-services    " + unit + "  ›  " + t("services_tui.keep_title")
     while True:
@@ -728,37 +886,40 @@ def keep_screen(stdscr, curses, t, has_color, unit: str, arm, words: "list[str]"
         if _help.handled(act, stdscr, curses, t, has_color, "service_keep"):
             continue
         if act == _keys.BACK:
-            return _chrome.info(t("services_tui.left_armed", unit=unit, deadline=deadline))
+            return _chrome.info(text(t, m, "left_armed", unit=unit, deadline=deadline))
         if act not in (_keys.CONFIRM, _keys.ROLLBACK_NOW):
             continue
         said: "list[str]" = []
-        steps = [S.Command("keep", token=arm.token)]
+        # OpenRC: the net's group, once checked to be still the net's (None: gone).
+        keep = S.keep_command(arm)
+        if keep is None:
+            return _chrome.info(t("services_tui.openrc.keep_gone", unit=unit))
+        steps = [keep]
         if act == _keys.ROLLBACK_NOW:
-            steps.insert(0, S.Command("start", unit))
+            steps.insert(0, S.Command("start", unit, manager=m))
         for step in steps:
             code, last = _run_step(stdscr, words + step.argv())
             _journal(t, step, code, said)
             if code != 0:
                 return _chrome.refused(" — ".join([t("services_tui.failed", unit=unit, code=code, last=last or "—")]
                                                   + _unique(said)))
-        key = "services_tui.kept" if act == _keys.CONFIRM else "services_tui.started_again"
-        return _chrome.done(" — ".join([t(key, unit=unit)] + _unique(said)))
+        key = "kept" if act == _keys.CONFIRM else "started_again"
+        return _chrome.done(" — ".join([text(t, m, key, unit=unit)] + _unique(said)))
 
 
 def text_report(t, run=None) -> "list[str]":
     """Without a terminal: the default list, one service a line."""
     from bob import service_control as S
     which = S.manager()
-    if which != "systemd":
-        return [t(f"services_tui.manager.{which or 'none'}")]
-    units, error = S.listing(run)
+    if not which:
+        return [t("services_tui.manager.none")]
+    units, error, packages, tool = _read(S, which, run)
     if error:
-        return [t("services_tui.unread", reason=error)]
-    packages, tool = S.installed(units, run)
+        return [text(t, which, "unread", reason=error)]
     selection = S.load_selection()
     view = "mine" if selection.names else ("installed" if tool else "services")
     shown = S.visible(units, view, packages, selection.names)
-    lines = [count_text(t, shown, units), t(f"services_tui.view.{view}")]
+    lines = [count_text(t, shown, units), text(t, which, f"view.{view}")]
     if not tool:
         lines.append(t("services_tui.no_package_tool"))
     if selection.error:

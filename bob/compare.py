@@ -98,6 +98,10 @@ class AuditBaseline:
     # v0.28.0 — the filterable sections this run read (--check, --skip and the
     # profile decide). None marks a baseline written before the field existed.
     sections: list[str] | None = None
+    # v0.52.0 — whether --check or --skip took sections out of this run (the
+    # summary beside --bob-tui's menu says such a score is of a part). None
+    # marks a baseline written before the field existed: unknown, not whole.
+    partial: bool | None = None
 
 
 #: v0.26.1 — the sections only an --exhaustive run reads (the keys of
@@ -182,6 +186,7 @@ def build_baseline(
     snapshots: "list[ServiceSnapshot]",
     exhaustive: bool | None = None,
     sections: "list[str] | None" = None,
+    partial: "bool | None" = None,
 ) -> AuditBaseline:
     """
     Build an AuditBaseline from the current audit results.
@@ -251,6 +256,7 @@ def build_baseline(
         deduction_breakdown=deduction_breakdown,
         exhaustive=exhaustive,
         sections=sorted(sections) if sections is not None else None,
+        partial=partial,
     )
 
 
@@ -441,6 +447,7 @@ def load_baseline(path: Path | None = None, *, strict: bool = False) -> AuditBas
             deduction_breakdown=deduction_breakdown,
             exhaustive=(raw["exhaustive"] if isinstance(raw.get("exhaustive"), bool) else None),
             sections=(list(raw["sections"]) if isinstance(raw.get("sections"), list) else None),
+            partial=(raw["partial"] if isinstance(raw.get("partial"), bool) else None),
         )
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         if strict:

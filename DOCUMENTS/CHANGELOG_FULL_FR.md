@@ -6,6 +6,252 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.52.0] — 13-12-2026
+
+**Mineure — OpenRC sur F8 ; un récapitulatif de l'hôte à côté du menu de `--bob-tui` ; `--target` demande un audit complet.**
+
+Ce qui change, pour quel hôte :
+
+- **Votre CI s'arrête sur `--target N` avec `--check` ou `--skip`** :
+  BREAKING — BOB refuse désormais la commande, avant tout lancement, avec le
+  code de sortie 3 (section 1). `--target` seul, ou avec `--profile`, ne
+  change pas.
+- **Vous lisez le JSON de BOB** : une nouvelle clé, `scope` (section 2).
+  Rien de retiré, rien de renommé ; `schema_version` reste "3".
+- **Vous passez `--skip=firewall`, `--skip=services` ou `--skip=docker`** :
+  l'avertissement nomme désormais la section que le filtre écarte (Corrigé).
+- **Votre hôte tourne sous OpenRC** : F8 (`bob --manage-services`) lit et
+  pilote ses services (section 3 ; mesuré sur Alpine).
+- **Vous ouvrez `bob --bob-tui`** : la première page montre un récapitulatif
+  de l'hôte à côté du menu (section 4).
+- **Vous ouvrez `bob --manage-services`** : un écran de chargement au lieu
+  de quelques secondes d'écran noir (section 3).
+- En dehors de ce que cette liste nomme : aucun changement de score, de clé
+  de constat, de niveau, de points, de colonne CSV ni de sens d'un code de
+  sortie.
+
+### 1. `--target` demande un audit complet (BREAKING, ligne de commande)
+
+`--target N` demande si l'hôte atteint N. Avec `--check` ou `--skip`, la
+note ne fait la moyenne que des domaines lus, alors que la condition du
+seuil (`score < N`, ou quoi que ce soit d'illisible) ne regardait rien
+d'autre. Mesuré sur 0.51.0 (un conteneur Debian 13, root, toutes les
+entrées lues) : `--check=umask --target=1` a donné `target_met: true` sur
+3 domaines sur 6 — le seuil s'ouvrait ; le code de sortie y était 2, à cause
+des alertes, et aurait été 0 sans elles. L'historique marquait déjà un tel
+audit `partial` ; le seuil, non.
+
+- `--target` avec `--check` ou `--skip` est refusé par la ligne de commande,
+  à côté du refus de `--check` avec `--skip` : « --target needs a full
+  audit: it cannot be used with --check or --skip », code de sortie 3 (une
+  erreur technique ; rien n'a tourné). Les codes gardent leur sens ; c'est
+  la commande qui devient invalide.
+- `--target` seul, `--check` ou `--skip` seuls, et `--target` avec
+  `--profile` sont acceptés comme avant : un profil est le périmètre qu'on
+  choisit, pas un filtre.
+- `--help` (« pas avec --check/--skip ») et `man bob` le disent.
+
+Une tâche de CI qui lançait `bob --check=ssh --target=8` sort en 3 à partir
+de cette version. Lancez l'audit complet avec `--target`, ou retirez
+`--target` de l'audit limité et lisez son JSON.
+
+### 2. JSON : `scope`
+
+Un script devait déduire un audit limité des domaines laissés sans note. Le
+JSON (schéma 3, `-j` et `-J` ; la charge du webhook, de son propre format,
+ne le porte pas) le dit désormais :
+
+    "scope": {"partial": true, "check": ["kernel"], "skip": [],
+              "sections_left_out": ["clamav", "cpu_security", …]}
+
+- `check` et `skip` : les filtres tels que donnés, triés. Ce sont des
+  préfixes — `kernel` vaut `kernel_hardening` et `kernel_modules` — et un
+  filtre peut ne rien désigner.
+- `sections_left_out` : les sections que les filtres ont retirées, par leur
+  nom, triées. Les choix du profil ne sont pas des filtres (`domain_scores`
+  les donne).
+- `partial` : vrai quand cette liste n'est pas vide. `--skip=ports` désigne
+  une section toujours lue et ne retire rien : `partial` reste faux.
+
+Compatibilité : la règle du schéma 3 ne change pas — de nouvelles clés de
+premier niveau peuvent être ajoutées dans toute version et les clients
+ignorent celles qu'ils ne connaissent pas (README_TECH, *Schéma JSON*).
+`scope` fait désormais partie des clés que le schéma 3 émet toujours. Un
+consommateur qui exige un ensemble exact de clés cassait déjà aux ajouts
+précédents (`profile` en 0.14.1, `duration_seconds` en 0.17.1).
+
+Le baseline qu'un audit laisse (`~/.config/bob`) garde aussi si l'audit
+était limité, pour le récapitulatif de la section 4.
+
+### 3. Services : OpenRC, et un écran de chargement (B-083, B-084)
+
+Demandé par l'utilisateur (le 13 décembre 2026 : « OpenRC sera dans un
+sous-menu de "F8 Services (--manage-services)" tout comme systemd »). Conçu
+pour OpenRC ; mesuré sur Alpine seulement.
+
+- **F8 ouvre un menu** : systemd, OpenRC, chacun dit gérer les services de
+  cet hôte ou être « absent de cet hôte » ; ouvrir un gestionnaire absent
+  dit ce qui manque (`/run/openrc` ou `rc-service`).
+- **La liste d'OpenRC**, lue sans root (`rc-status --servicelist`,
+  `rc-update show -v`) : par défaut les scripts installés — ceux d'un paquet
+  autre que celui d'OpenRC (`apk info --who-owns`) ou d'aucun — ; `v` passe
+  aux scripts d'un runlevel ou qui tournent, puis à tous les scripts. `*` et
+  votre propre sélection fonctionnent comme pour systemd.
+- **La fiche d'un script** : son état, ses runlevels, sa description et ses
+  commandes en plus (`rc-service NOM describe`), son paquet ; puis démarrer,
+  arrêter, redémarrer, recharger (quand le script le permet), activer,
+  désactiver.
+- **Au démarrage** : activer ajoute le script à `default` ; désactiver le
+  retire de chaque runlevel que `rc-update show -v` nomme pour lui, chacun
+  sur la page de la commande. Un script de `sysinit` ou de `boot` (devfs,
+  hostname, networking…) est averti avant un arrêt ou une désactivation, et
+  demandé à part.
+- **Chaque commande** est montrée, demandée et lancée par votre propre sudo
+  ou doas, comme pour systemd ; refusée, rien ne tourne. Une commande qui
+  échoue est dite avec son code ; sinon root relit l'effet auprès d'OpenRC
+  — une désactivation n'est faite que lorsqu'aucun runlevel ne nomme plus le
+  script — et l'écrit au journal d'administration.
+- **Avant d'arrêter ssh ou le réseau** (les mêmes noms que pour systemd :
+  sshd, networking, dhcpcd, iwd…), un filet est armé : OpenRC n'a pas de
+  minuteur, alors `start-stop-daemon --background` lance un shell de sa
+  propre session qui attend, puis redémarre le service.
+  - Un filet qui ne peut pas être armé n'arrête rien : c'est dit, le service
+    continue de tourner.
+  - Un arrêt qui échoue après l'armement du filet est dit, avec le filet
+    toujours armé et son échéance (il démarre un service qui tourne : rien
+    ne change). Vaut aussi pour le minuteur de systemd.
+  - Garder l'arrêt ne fait jamais confiance au fichier pid :
+    `start-stop-daemon --stop --pidfile` signale le pid du fichier même
+    quand ce n'est plus le filet (mesuré) ; BOB vérifie donc le jeton du
+    filet dans sa ligne de commande, puis arrête son groupe de processus. Un
+    filet déjà parti est dit ; rien n'est alors tué.
+  - Le filet protège d'une session perdue, pas de toute panne : il redémarre
+    le service ; que l'accès revienne dépend du service.
+  - Le fichier pid, `/run/bob-service-undo-<jeton>.pid`, reste dans `/run`
+    après le déclenchement du filet (start-stop-daemon ne le retire pas ;
+    `/run` est vidé au démarrage).
+- **Chargement** (demandé par l'utilisateur le 13 décembre 2026 : « à
+  l'ouverture de --manage-services il y a un temps de latence, donc un écran
+  noir d'environ 5 secondes ») : pendant la lecture de la liste, un écran
+  nomme chaque étape — la commande qu'elle lance — avant qu'elle tourne. Sur
+  un hôte sans outil de paquets, BOB ne cherche plus le fichier de chaque
+  unité (`systemctl show`, 1,5 s des 5 sur la Mint) pour demander des
+  paquets qu'aucun outil ne peut nommer.
+
+### 4. `--bob-tui` : un récapitulatif de l'hôte (B-085)
+
+Demandé par l'utilisateur (le 13 décembre 2026) : sous le logo, « garder les
+menus à gauche et afficher sur la partie droite un récapitulatif général du
+système, on y mettra une liste assez exhaustive du système, logiciel et
+matériel ». Ce qu'il montre est ce que le compte appelant peut lire.
+
+- **Quatre blocs** : système et logiciels (système, noyau, hôte,
+  gestionnaire de services, en marche depuis, paquets, virtualisation,
+  Python, BOB), matériel (machine, micrologiciel, processeur, mémoire, swap,
+  disques, systèmes de fichiers, contrôleurs), réseau (interfaces,
+  passerelles, serveurs de noms, ports en écoute), sécurité (dernier audit,
+  pare-feu, contrôle d'accès, Secure Boot, mises à jour).
+- **Lu sous le compte appelant, jamais en root** : des fichiers sous `/etc`,
+  `/proc`, `/sys`, et des outils qui répondent sans root (`ip`, `lspci`,
+  l'outil de paquets, `systemctl is-active` ou `rc-status`). Les numéros de
+  série ne sont pas lus. Ce qui ne se lit pas est dit « non lu », avec la
+  raison — une erreur ou un outil absent (pas de `lspci` sur une Alpine
+  minimale) —, jamais omis.
+- **Ce qu'un audit lit, le récapitulatif ne le lit pas** : un service de
+  pare-feu qui tourne ne prouve pas ses règles chargées — c'est dit, avec F7
+  nommé ; les mises à jour en attente se comptent par un audit. Le dernier
+  audit est le baseline du compte (`~/.config/bob`) : sa note et ses
+  comptes datés ; dit venir d'un autre hôte quand le nom d'hôte qu'il a
+  enregistré n'est pas celui-ci (un home partagé entre machines) ; dit
+  porter sur une partie quand `--check` ou `--skip` l'a limité (un baseline
+  d'un BOB antérieur ne l'enregistre pas).
+- **Touches** : Tab passe du menu au récapitulatif et inversement ; ↑↓
+  PgUp/PgDn font défiler la colonne active ; `r` relit l'hôte ; `l` le relit
+  dans l'autre langue. Lu une fois par session, derrière un écran de
+  chargement qui nomme chaque étape ; le retour d'un assistant le garde.
+- **Mise en page** (demandée par l'utilisateur le même jour : « il
+  faudrait aligner le texte après les ":" » ; « empile le récapitulatif
+  sous le menu en terminal étroit ») : les valeurs alignées après leurs
+  libellés ; une valeur longue reprend sous sa valeur. Quand le terminal est
+  trop étroit pour deux colonnes, le récapitulatif passe sous le menu.
+
+### 5. CI : mutations en quatre tranches (B-082)
+
+`scripts/mutate.py --shard K/N` lance une mutation sur N ; le travail de
+mutations de la CI est une matrice de quatre tranches sous une limite de
+60 minutes. Mesuré sur les machines de la CI (le 13 décembre 2026) : chaque
+tranche a pris de 9 min 27 s à 15 min 27 s ; l'exécution Tests entière a
+pris 15 min 27 s au mur (sa tranche la plus longue), là où le travail de
+mutations unique prenait de 33 à 35 minutes et a une fois dépassé sa limite
+de 45 minutes.
+
+### Corrigé
+
+Présent dans les versions précédentes :
+
+- `--skip=firewall` avertissait « sans effet (section toujours active) »
+  alors que l'audit retirait `firewall_iptables` — le filtre en est aussi le
+  préfixe ; de même pour `services` (`services_health`) et `docker`
+  (`docker_hardening`). L'avertissement nomme désormais ce qui est retiré ;
+  `--skip=ports` dit toujours « sans effet ».
+- `--manage-services` dessinait un état pour lequel BOB n'a pas de mot —
+  `linked`, `maintenance` de systemd — par sa clé,
+  `[services_tui.boot.linked]` ; il montre désormais le mot de systemd.
+
+### Documentation
+
+- README : la note est un indice construit par les règles de BOB,
+  comparable seulement à profil et périmètre égaux ; les corrélations
+  signalent les combinaisons que BOB connaît (six règles), pas toutes les
+  attaques qui combinent des faiblesses.
+- README_TECH : les corrélations sont des scénarios que BOB reconnaît, pas
+  une analyse des chemins d'attaque.
+
+### Mesuré
+
+- **`--target`** : 0.51.0 dans un conteneur Debian 13 en root, avec
+  nftables et `CAP_NET_ADMIN` pour que chaque entrée soit lue :
+  `--check=umask --target=1` et `--check=root_path --target=1` ont donné
+  `target_met: true` avec 3 domaines notés sur 6 (sortie 2, à cause des
+  alertes). Cette version refuse les deux (sortie 3), là et sur une vraie
+  Alpine 3.24.2 en root (où 0.51.0 échouait déjà au seuil, une entrée
+  restant illisible).
+- **`scope`** : sur la vraie Alpine, un audit complet donne
+  `partial: false`, `--skip=clamav` `partial: true`.
+- **OpenRC** : la vraie Alpine 3.24.2 (OpenRC 0.63.2, le 13 décembre 2026),
+  par doas, trois passages : un arrêt et un démarrage de crond ; un script de
+  `boot` averti ; sshd arrêté, la session SSH tuée, les connexions refusées,
+  sshd redémarré par le filet à son échéance ; sshd arrêté puis gardé (resté
+  arrêté après l'échéance) ; `start-stop-daemon --stop --pidfile` signalant
+  un pid qui n'était pas celui du filet (avec `--test`). Les échecs d'un
+  filet ou d'un arrêt : tests seulement.
+- **Chargement** : la Mint de l'utilisateur (343 unités) : les listes de
+  systemctl 1,2 s, `systemctl show` 1,5 s, `dpkg-query` 2,3 s.
+- **Récapitulatif** : la Mint de l'utilisateur, 0,3 s en tout ; la vraie
+  Alpine (le `ip` de busybox, ni `lspci` ni `lsblk`, DMI non renseigné),
+  deux colonnes, Tab, `r`, `l`.
+
+Non mesuré : OpenRC sur une autre distribution qu'Alpine ; le récapitulatif
+sous le menu sur un vrai terminal étroit (tests seulement).
+
+### Ce qui n'a pas changé
+
+- Aucun changement de score, de clé de constat, de niveau, de points, de
+  colonne CSV ni de sens d'un code de sortie ; `EXPLAIN_KEYS` inchangé ;
+  aucune nouvelle opération de root (OpenRC passe par les opérations de
+  service de 0.51.0), aucun attribut d'équipe ni catégorie de journal.
+- Changé : la ligne de commande refuse `--target` avec `--check` ou
+  `--skip` (section 1) ; le JSON gagne `scope` ; le baseline gagne
+  `partial`.
+- Sorties qui changent : `--help` et `man bob` (`--target` ; `scope` dans
+  les clés JSON) ; l'avertissement de `--skip` pour `firewall`, `services`,
+  `docker` ; la première page de `--bob-tui` et son aide ; F8 (un menu
+  d'abord).
+
+**Tests** 32134 → **32510** (nouveaux : `test_v0520_*`), mutations 3651 → **3717**, toutes tuées.
+
+---
+
 ## [0.51.0] — 13-12-2026
 
 **Mineure — les services sur F8 ; CUPS, le noyau et GRUB dans `--manage-config` ; les droits de l'équipe pour tous d'un coup.**

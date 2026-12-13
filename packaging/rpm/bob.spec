@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.51.0
+Version:        0.52.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -95,6 +95,21 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sun Dec 13 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.52.0-1
+- BREAKING (command line): --target with --check or --skip is refused
+  before anything runs (exit 3): a narrowed audit's score averages only
+  the domains it read.
+- JSON: a new key, scope (the filters given, the sections they took out,
+  partial); schema_version stays 3.
+- --manage-services (F8): a menu picks systemd or OpenRC; OpenRC's scripts
+  listed and driven with the same screens (measured on Alpine), a net
+  started by start-stop-daemon before ssh or the network is stopped.
+  A loading screen names each step while the list is read.
+- --bob-tui: a summary of the host beside the menu (system and software,
+  hardware, network, security), read without root.
+- Fixed: --skip=firewall, services or docker said "no effect" while it
+  left a section out.
+
 * Sun Dec 13 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.51.0-1
 - bob --manage-services, F8 in --bob-tui: systemd's services listed (the
   installed ones by default), started, stopped, restarted, reloaded,

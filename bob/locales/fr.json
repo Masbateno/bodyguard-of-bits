@@ -827,6 +827,8 @@
       "svc_view_services": "vue : activés/en marche",
       "svc_view_installed": "vue : installés",
       "svc_view_all": "vue : toutes les unités",
+      "svc_view_openrc_services": "vue : dans un runlevel/en marche",
+      "svc_view_openrc_all": "vue : tous les scripts",
       "svc_pick": "ma sélection",
       "svc_pick_add": "ajouter à ma sélection",
       "svc_pick_remove": "retirer de ma sélection",
@@ -838,7 +840,11 @@
       "toggle_rights": "droits suivants",
       "assist_param": "ajouter / retirer",
       "assist_superuser": "poser le mot de passe",
-      "field_remove_superuser": "retirer le superutilisateur"
+      "field_remove_superuser": "retirer le superutilisateur",
+      "focus_summary": "récapitulatif",
+      "focus_menu": "menu",
+      "reread": "relire",
+      "focus": "changer de colonne"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "Cette question ne tient pas entière sur cet écran : rien de fait. Agrandissez le terminal, puis redemandez."
@@ -1406,7 +1412,7 @@
       "watch": "Relance l'audit toutes les N s (défaut : 60) — Ctrl+C pour quitter",
       "offline": "Ignore la recherche d'IP externe (aucun appel HTTP)",
       "exhaustive": "Lance aussi les checks lents (intégrité paquets, world-writable)",
-      "target": "Score visé (1–10) : écart, réussite ou plafond ; sortie 4 sinon",
+      "target": "Score visé (1–10 ; pas avec --check/--skip) ; sortie 4 sinon",
       "check": "N'exécute que ces contrôles (séparés par des virgules)",
       "check_list": "  --check=list affiche tous les noms disponibles",
       "skip": "Ignore ces contrôles (liste ; exclusif avec --check)",
@@ -1556,6 +1562,7 @@
       "check_no_match": "--check {tok} ne correspond à aucune section connue — {suggestion}",
       "check_no_match_fatal": "--check ne correspond à aucune section connue. Exécutez 'bob --check=list' pour voir les checks disponibles.",
       "skip_no_effect": "--skip {tok} sans effet (section toujours active)",
+      "skip_partly": "--skip {tok} : cette section est toujours lue ; il écarte quand même {sections}",
       "skip_no_match": "--skip {tok} ne correspond à aucune section connue — {suggestion}",
       "suggest_did_you_mean": "Vouliez-vous dire : {matches}",
       "suggest_run_list": "Exécutez 'bob --check=list' pour voir tous les noms de check.",
@@ -5744,7 +5751,7 @@
     "title": "aide — {screen}",
     "hub": {
       "title": "Les assistants de BOB",
-      "body": "Les sept entrées, un seul menu, dans cet ordre (F2 à F8) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres et leurs courriels, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit de BOB, le journal de ses correctifs, les journaux de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : SSH, Bash, APT, Samba — tous les fichiers, serveur et client, modifiés, vérifiés avant d'être écrits, gardés en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n- Lancer un audit : l'audit de la ligne de commande, lancé d'ici, puis les correctifs choisis dans son rapport.\n- Services (--manage-services) : les services que systemd connaît, démarrés, arrêtés, redémarrés, au démarrage ou non — chaque commande montrée, puis demandée.\n\nDepuis le premier écran d'un assistant, F2 à F8 en ouvrent un autre et Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent, et r relance ce menu par sudo ou doas.\n\nt : toutes les touches de tous les écrans, en un tableau."
+      "body": "Les sept entrées, dans cet ordre (F2 à F8) :\n- L'équipe (--manage-team) : qui peut faire quoi avec BOB, ses maîtres, les blocs-notes.\n- Audits programmés (--manage-cron) : les audits que BOB lance seul, et qui reçoit leur rapport.\n- Rapports et journaux (--manage-logs) : les rapports d'audit, les journaux des correctifs et de ce qui a été fait.\n- Fichiers de configuration (--manage-config) : chaque fichier modifié, vérifié avant d'être écrit, gardé en copies.\n- Ce que disent les constats (--explain) : chaque constat expliqué, hors ligne.\n- Lancer un audit : l'audit de la ligne de commande, puis les correctifs choisis dans son rapport.\n- Services (--manage-services) : ceux de systemd ou d'OpenRC, chaque commande montrée, puis demandée.\n\nÀ droite, cet hôte — système et logiciels, matériel, réseau, sécurité — lu en tant que vous, sans root, une fois par session ; r le relit ; Tab lui donne les flèches, Tab à nouveau au menu. Ce qui n'a pas pu être lu est dit « non lu », avec pourquoi. Les règles du pare-feu et les mises à jour en attente sont l'affaire d'un audit (F7, en root) : seulement les chiffres du dernier, datés. Trop étroit pour deux colonnes : le récapitulatif sous le menu.\n\nDepuis le premier écran d'un assistant, F2 à F8 en ouvrent un autre ; Échap ou Ctrl+G revient ici. Sans root, les audits programmés et les rapports disent qu'ils le demandent ; r, sur cet écran-là, relance ce menu par sudo ou doas.\n\nt : toutes les touches de tous les écrans, en un tableau."
     },
     "needs_root": {
       "title": "Cet assistant demande root",
@@ -6100,15 +6107,15 @@
     },
     "services": {
       "title": "Services",
-      "body": "Les services que systemd connaît sur cet hôte (F8), lus en tant que vous, sans root.\n- Chaque ligne : ● en marche, ○ arrêté, ✖ en échec ; ★ dans votre sélection ; s'il démarre avec la machine ; ce que BOB en sait (« sécurité » : l'audit l'attend en marche).\n- v : la vue suivante, nommée au bandeau ; le titre nomme celle affichée. Votre sélection (si elle n'est pas vide), les services installés (leur fichier d'unité appartient à un paquet autre que systemd lui-même, ou à aucun : posé à la main), ceux qu'on active, désactive ou masque et tout ce qui tourne ou a échoué, toutes les unités.\n- * : ajoute le service sous le curseur à votre sélection, ou l'en retire. Gardée pour votre compte dans ~/.config/bob/services.conf ; un de ses services inconnu ici est dit « absent ici ».\n- Espace, r, c, b : démarrer ou arrêter, redémarrer, recharger, activer ou désactiver au démarrage le service sous le curseur, dans toutes les vues, comme sur sa fiche ; seul ce qui peut être fait est annoncé, chaque commande montrée et demandée d'abord.\n- Entrée ouvre la fiche d'un service : ce qui peut être fait, et ce qui ne le peut pas, avec pourquoi.\n\nOpenRC n'est pas encore lu (prévu en 0.52.0)."
+      "body": "Les services que systemd ou OpenRC gère sur cet hôte, lus en tant que vous, sans root.\n- Chaque ligne : ● en marche, ○ arrêté, ✖ en échec ; ★ dans votre sélection ; s'il démarre avec la machine ; ce que BOB en sait (« sécurité » : l'audit l'attend en marche).\n- v : la vue suivante, nommée au bandeau ; le titre nomme celle affichée. Votre sélection (si elle n'est pas vide), les services installés (leur fichier d'unité appartient à un paquet autre que systemd lui-même, ou à aucun : posé à la main), ceux qu'on active, désactive ou masque et tout ce qui tourne ou a échoué, toutes les unités. Sous OpenRC : les scripts installés (un paquet autre que ceux d'OpenRC, ou aucun), ceux d'un runlevel et tout ce qui tourne ou a planté, tous les scripts ; la colonne du démarrage nomme leurs runlevels.\n- * : ajoute le service sous le curseur à votre sélection, ou l'en retire. Gardée pour votre compte dans ~/.config/bob/services.conf ; un de ses services inconnu ici est dit « absent ici ».\n- Espace, r, c, b : démarrer ou arrêter, redémarrer, recharger, activer ou désactiver au démarrage le service sous le curseur, dans toutes les vues, comme sur sa fiche ; seul ce qui peut être fait est annoncé, chaque commande montrée et demandée d'abord.\n- Entrée ouvre la fiche d'un service : ce qui peut être fait, et ce qui ne le peut pas, avec pourquoi.\nÉchap revient au menu des gestionnaires de services."
     },
     "service": {
       "title": "Un service",
-      "body": "Ce que systemd dit de ce service, comme l'en-tête de systemctl status (ses mots, ses couleurs), et ce que BOB en sait.\n- Un bouton par action : Démarrer, Arrêter, Redémarrer, Recharger la configuration, Activer ou Désactiver au démarrage. ↑↓ passe d'un bouton utilisable au suivant, Entrée l'actionne ; Espace, r, c et b en sont les raccourcis. Un bouton qui ne peut pas agir est grisé, avec pourquoi. Le masquer n'est jamais proposé.\n- Chaque commande est montrée en entier, puis demandée (y) ; elle passe par votre propre sudo ou doas — sur l'écran de BOB quand il ne demande rien, sur le terminal quand il demande votre mot de passe —, et le journal admin la garde, avec ce que root lit après elle.\n- ssh et le réseau : avant un arrêt, un minuteur est armé qui redémarre le service après le délai du retour minuté (--manage-config), sauf si vous gardez l'arrêt.\n- Un pare-feu, un gestionnaire d'affichage, journald, D-Bus, logind : ce qui peut suivre est dit sur une page à part, puis x, puis y.\n\nLe résultat est relu dans systemd : un code 0 ne prouve rien."
+      "body": "Ce que systemd dit de ce service, comme l'en-tête de systemctl status (ses mots, ses couleurs) — sous OpenRC, son script, ses runlevels et son état, comme rc-service et rc-update les disent —, et ce que BOB en sait.\n- Un bouton par action : Démarrer, Arrêter, Redémarrer, Recharger la configuration, Activer ou Désactiver au démarrage. ↑↓ passe d'un bouton utilisable au suivant, Entrée l'actionne ; Espace, r, c et b en sont les raccourcis. Un bouton qui ne peut pas agir est grisé, avec pourquoi. Le masquer n'est jamais proposé.\n- Chaque commande est montrée en entier, puis demandée (y) ; elle passe par votre propre sudo ou doas — sur l'écran de BOB quand il ne demande rien, sur le terminal quand il demande votre mot de passe —, et le journal admin la garde, avec ce que root lit après elle.\n- ssh et le réseau : avant un arrêt, un minuteur est armé qui redémarre le service après le délai du retour minuté (--manage-config), sauf si vous gardez l'arrêt. Sous OpenRC, ce filet est un processus de sa propre session (start-stop-daemon). b ajoute un script au runlevel default, ou le retire de chaque runlevel où il est.\n- Un pare-feu, un gestionnaire d'affichage, journald, D-Bus, logind, un script OpenRC de sysinit ou boot : ce qui peut suivre est dit sur une page à part, puis x, puis y.\n\nLe résultat est relu dans systemd ou OpenRC : un code 0 ne prouve rien."
     },
     "service_keep": {
       "title": "Garder l'arrêt ?",
-      "body": "Le service est arrêté, et un minuteur (celui de systemd, hors de cette session) le redémarre à l'heure affichée.\n- Depuis une nouvelle connexion, vérifiez que ce dont vous avez besoin marche encore.\n- y garde l'arrêt : le minuteur est arrêté.\n- n redémarre le service maintenant, et arrête le minuteur.\n- Échap quitte cet écran : le minuteur redémarre le service à son heure."
+      "body": "Le service est arrêté, et un minuteur (celui de systemd) ou un filet (OpenRC : le processus de start-stop-daemon), hors de cette session, le redémarre à l'heure affichée.\n- Depuis une nouvelle connexion, vérifiez que ce dont vous avez besoin marche encore.\n- y garde l'arrêt : le minuteur est arrêté — sous OpenRC, le groupe de processus du filet prend fin, une fois que BOB a vérifié qu'il porte encore le jeton du filet.\n- n redémarre le service maintenant, et arrête le minuteur.\n- Échap quitte cet écran : le minuteur redémarre le service à son heure."
     },
     "cups_menu": {
       "title": "CUPS",
@@ -6205,6 +6212,10 @@
     "grub_password_review": {
       "title": "Le script du superutilisateur",
       "body": "Ce que BOB va écrire dans son script, l'empreinte à la place du mot de passe, et ce que cela change au démarrage. y l'écrit (sh -n et grub-script-check d'abord) ; puis la fabrication de grub.cfg est proposée, lancée seulement si vous confirmez."
+    },
+    "services_menu": {
+      "title": "Services",
+      "body": "Les gestionnaires de services que BOB lit (F8) : systemd et OpenRC, une entrée chacun.\n- Chacun dit s'il gère les services de cet hôte : systemd quand il tourne en PID 1 (/run/systemd/system) et que systemctl est là ; OpenRC quand il a tourné à ce démarrage (/run/openrc) et que rc-service est là.\n- Entrée ou 1-2 ouvre les services de celui sous le curseur ; un absent ici le dit, et ne liste rien.\nLes deux sont lus en tant que vous, sans root ; chaque commande est montrée, puis demandée, et passe par votre propre sudo ou doas."
     }
   },
   "team_mail": {
@@ -8614,6 +8625,12 @@
     "reread_failed": "Le fichier n'a pas pu être relu ({error}) : sa liste n'est pas montrée."
   },
   "services_tui": {
+    "loading": {
+      "head": "Lecture des services de cette machine…",
+      "units": "systemctl list-unit-files, list-units — les services que systemd connaît, et leur état",
+      "files": "systemctl show — le fichier de chaque service",
+      "owners": "{tool} — le paquet qui a installé chaque fichier"
+    },
     "title": "Services",
     "count": "{shown} services affichés sur les {total} que systemd connaît",
     "unread": "Les services de systemd n'ont pas pu être listés : {reason}",
@@ -8641,8 +8658,9 @@
     },
     "mark_security": "sécurité",
     "manager": {
-      "openrc": "Cet hôte tourne sous OpenRC : BOB ne lit pas encore ses services (prévu en 0.52.0). rc-status les liste ; rc-service NOM start, stop ou restart agit sur l'un d'eux.",
-      "none": "Aucun gestionnaire de services que BOB lit n'a été trouvé ici (systemd : /run/systemd/system et systemctl)."
+      "none": "Aucun gestionnaire de services que BOB lit n'a été trouvé ici (systemd : /run/systemd/system et systemctl).",
+      "absent_systemd": "systemd ne gère pas les services de cet hôte : pas de /run/systemd/system, ou pas de systemctl. Il n'y a rien de lui à lister ici.",
+      "absent_openrc": "OpenRC ne gère pas les services de cet hôte : pas de /run/openrc, ou pas de rc-service. Il n'y a rien de lui à lister ici."
     },
     "sheet_unread": "systemd ne dit rien de {unit} (systemctl show a échoué).",
     "field": {
@@ -8723,7 +8741,7 @@
       "all": "Toutes les unités que systemd connaît : statiques, gabarits, alias aussi.",
       "mine": "Ma sélection : les services choisis avec *, gardés pour votre compte dans ~/.config/bob/services.conf."
     },
-    "no_package_tool": "Le paquet de chaque service n'a pas pu être lu (ni dpkg-query, ni rpm, ni pacman n'a répondu) : les installés ne peuvent pas être distingués.",
+    "no_package_tool": "Le paquet de chaque service n'a pas pu être lu (ni dpkg-query, ni rpm, ni pacman, ni apk n'a répondu) : les installés ne peuvent pas être distingués.",
     "by_hand": "aucun : posé à la main (aucun paquet ne possède son fichier)",
     "confirm_again": "Réponse tardive, la commande du minuteur est réécrite :",
     "view_name": {
@@ -8758,6 +8776,52 @@
       "boot_state": "{state} : ne se règle pas en l'activant",
       "unavailable": "rien à faire : voir plus bas",
       "no_privilege": "ni sudo ni doas"
+    },
+    "menu": {
+      "intro": "Une entrée par gestionnaire de services : Entrée ou 1-2 ouvre les services qu'il gère sur cet hôte.",
+      "runs": "gère les services de cet hôte",
+      "absent": "absent de cet hôte"
+    },
+    "follows_early": {
+      "stop": "Démarré tôt (le runlevel sysinit ou boot) : d'autres services peuvent en avoir besoin, et l'arrêter peut les perturber.",
+      "disable": "Démarré tôt (le runlevel sysinit ou boot) : il ne démarrera pas au prochain démarrage, et ce qui en a besoin peut alors ne pas marcher."
+    },
+    "openrc": {
+      "count": "{shown} services affichés sur les {total} qu'OpenRC connaît",
+      "unread": "Les services d'OpenRC n'ont pas pu être listés : {reason}",
+      "sheet_unread": "OpenRC ne dit rien de {unit} (rc-service {unit} describe a échoué).",
+      "view": {
+        "installed": "Installés : un paquet autre que ceux d'OpenRC possède leur script dans /etc/init.d, ou aucun (posé à la main).",
+        "services": "Dans un runlevel, et tout ce qui tourne ou a planté — ceux d'OpenRC compris.",
+        "all": "Tous les scripts qu'OpenRC connaît (/etc/init.d)."
+      },
+      "view_name": {
+        "services": "Dans un runlevel, en marche",
+        "all": "Tous les scripts"
+      },
+      "loading": {
+        "units": "rc-status --servicelist, rc-update show — les services qu'OpenRC connaît, leur état et leurs runlevels",
+        "owners": "{tool} — le paquet qui a installé chaque script"
+      },
+      "field": {
+        "script": "Script",
+        "runlevels": "Runlevels",
+        "status": "État"
+      },
+      "no_runlevel": "aucun",
+      "follows_armed": "Peut couper votre accès (ssh, le réseau). Un filet est armé d'abord (start-stop-daemon, un processus de sa propre session) : dans {seconds} s il redémarre {unit}, sauf si vous gardez l'arrêt — depuis une nouvelle connexion, vérifiez que ce dont vous avez besoin marche encore.",
+      "arm_failed": "Le filet n'a pas pu être armé (code {code} : {last}) : {unit} n'a pas été arrêté.",
+      "effect": {
+        "done": "{unit} : {verb} — fait (relu dans OpenRC).",
+        "not_done": "{unit} : {verb} — la commande s'est terminée avec le code 0, et OpenRC ne le montre pas fait."
+      },
+      "keep_ask": "À {deadline}, le filet redémarre {unit}. Depuis une nouvelle connexion, vérifiez que ce dont vous avez besoin marche encore : y garde l'arrêt, n le redémarre maintenant, Échap laisse le filet le faire.",
+      "keep_how": "Le filet : le groupe de processus {pid} (celui de start-stop-daemon ; il survit à cette session). Garder l'arrêt met fin à ce groupe, une fois que BOB a vérifié que c'est encore le filet.",
+      "keep_gone": "Le filet ne tourne plus ({unit} a été redémarré par lui, ou il a été arrêté) : rien à garder.",
+      "kept": "{unit} reste arrêté : son filet est arrêté.",
+      "started_again": "{unit} redémarré ; son filet est arrêté.",
+      "left_armed": "{unit} redémarre à {deadline} sauf si son filet est arrêté.",
+      "in_no_runlevel": "dans aucun runlevel"
     }
   },
   "grub_kb": {
@@ -8974,5 +9038,126 @@
     "review_asks": "Avec un superutilisateur, les entrées de ces scripts demandent le mot de passe à chaque démarrage (pas de --unrestricted) : {scripts}. Un redémarrage sans personne attend alors à la console.",
     "review_keep_it": "Gardez le mot de passe : sans lui, les entrées du menu ne peuvent plus être modifiées, ni les entrées restreintes démarrées, sauf par un support de secours.",
     "set_by_shell": "{name} est posé par le shell, ou dans un bloc, en {where} : BOB ne le change pas — e modifie le fichier."
+  },
+  "host_summary": {
+    "head": "Cet hôte — lu à {at}",
+    "more": "↓ {count} lignes de plus — Tab, puis les flèches",
+    "not_read": "non lu ({why})",
+    "not_read_bare": "non lu",
+    "none": "aucun",
+    "none_known": "ni systemd ni OpenRC",
+    "on": "activé",
+    "off": "désactivé",
+    "loading": {
+      "head": "Lecture de cet hôte…",
+      "files": "/etc/os-release, /proc, /sys — le système, le processeur, la mémoire, les disques",
+      "packages": "{tool} — les paquets installés",
+      "no_packages": "aucun outil de paquets ici (dpkg-query, rpm, pacman, apk)",
+      "pci": "lspci -mm — les contrôleurs graphiques, réseau, son et stockage",
+      "network": "ip addr, /proc/net — les interfaces, routes, serveurs de noms et ports",
+      "firewall_systemd": "systemctl is-active — les services de pare-feu",
+      "firewall_openrc": "rc-status --servicelist — les services de pare-feu",
+      "firewall_none": "les services de pare-feu — aucun gestionnaire de services que BOB lit"
+    },
+    "block": {
+      "system": "Système et logiciels",
+      "hardware": "Matériel",
+      "network": "Réseau",
+      "security": "Sécurité"
+    },
+    "label": {
+      "os": "Système :",
+      "kernel": "Noyau :",
+      "hostname": "Hôte :",
+      "manager": "Services :",
+      "uptime": "Allumé depuis :",
+      "packages": "Paquets :",
+      "virt": "Virtualisation :",
+      "python": "Python :",
+      "bob": "BOB :",
+      "machine": "Machine :",
+      "firmware": "Micrologiciel :",
+      "cpu": "Processeur :",
+      "memory": "Mémoire :",
+      "swap": "Swap :",
+      "disks": "Disques :",
+      "filesystems": "Systèmes de fichiers :",
+      "pci": "Contrôleurs :",
+      "interfaces": "Interfaces :",
+      "gateway": "Passerelle :",
+      "gateway6": "Passerelle IPv6 :",
+      "dns": "Serveurs de noms :",
+      "listening": "Ports en écoute :",
+      "audit": "Dernier audit :",
+      "firewall": "Pare-feu :",
+      "mac": "Contrôle d'accès :",
+      "secure_boot": "Secure Boot :",
+      "updates": "Mises à jour :"
+    },
+    "unit": {
+      "0": "o",
+      "1": "Kio",
+      "2": "Mio",
+      "3": "Gio",
+      "4": "Tio",
+      "5": "Pio"
+    },
+    "uptime_days": "{days} j {hours} h",
+    "uptime_hours": "{hours} h {minutes} min",
+    "packages": "{count} ({tool})",
+    "no_package_tool": "aucun outil de paquets ici",
+    "virt": {
+      "none": "aucune",
+      "none_seen": "aucune vue (sans systemd-detect-virt : seulement les drapeaux du processeur et les marques des conteneurs)",
+      "vm": "une machine virtuelle (drapeau hypervisor du processeur ; laquelle n'est pas dit)"
+    },
+    "firmware": {
+      "uefi": "UEFI",
+      "bios": "BIOS"
+    },
+    "cpu_cores": "cœurs : {cores} · threads : {threads}",
+    "cpu_threads": "threads : {threads}",
+    "used_of": "{used} utilisés sur {total}",
+    "used_of_share": "{used} sur {total} ({share} %)",
+    "disk": {
+      "hdd": "à plateaux",
+      "ssd": "SSD",
+      "unknown": "type non dit",
+      "removable": "amovible"
+    },
+    "pci": {
+      "display": "Graphique :",
+      "network": "Réseau :",
+      "audio": "Son :",
+      "usb": "USB :",
+      "storage": "Stockage :"
+    },
+    "listening": "TCP : {tcp} · UDP : {udp}",
+    "no_audit": "aucun pour l'instant — F7 en lance un",
+    "audit": "{score}/10 — {date}",
+    "findings": "alertes : {alerts} · avertissements : {warnings}",
+    "open_ports": "Ports ouverts au réseau : {ports}",
+    "audit_other_host": "Cet audit a tourné sur {host}, pas sur cet hôte.",
+    "audit_partial": "Cet audit était limité par --check ou --skip : sa note ne porte que sur les domaines lus.",
+    "firewall_none": "aucun service de pare-feu en marche",
+    "firewall_no_manager": "non lu (aucun gestionnaire de services que BOB lit)",
+    "firewall_rules": "Ses règles se lisent par un audit, en root (F7) : un service en marche ne prouve pas qu'elles sont chargées.",
+    "secure_boot_bios": "sans objet (démarrage BIOS)",
+    "updates_unread": "non comptées ici — un audit les compte (F7)",
+    "link": {
+      "UP": "active",
+      "DOWN": "inactive",
+      "UNKNOWN": "active (état non dit)",
+      "LOWERLAYERDOWN": "inactive (pas de porteuse)",
+      "DORMANT": "en veille"
+    },
+    "mac": {
+      "enforcing": "appliqué",
+      "permissive": "permissif (journalise, ne bloque rien)",
+      "enabled": "activé",
+      "disabled": "désactivé"
+    },
+    "firmware_version": "version {version}",
+    "pci_no_lspci": "{count} périphériques PCI ; leurs noms demandent lspci (pciutils), absent ici"
   }
 }

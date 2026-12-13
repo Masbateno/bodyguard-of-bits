@@ -30,6 +30,8 @@ build, en Release brouillon pour l'étape de Release.
   quatre tranches côte à côte (`scripts/mutate.py --shard K/4`), avec
   60 minutes chacune ; `tests/test_v0520_mutation_shards.py` tient les tranches
   à la table entière, chaque mutation une fois, et la matrice à chaque tranche.
+  Mesuré le 13 décembre 2026 : chaque tranche a pris de 9 min 27 s à 15 min 27 s,
+  mise en place comprise, et l'exécution `tests` entière 15 min 27 s.
   `ci-green` a aussi 60 minutes : il attend les runs du commit tagué.
 - **Concurrence** : un push plus récent sur la même référence annule les runs
   `tests` et `integration` plus anciens ; deux publications ne tournent jamais

@@ -268,6 +268,14 @@ def sections_run(config: "AuditConfig", profile: "AuditProfile | None") -> "list
                   and (s not in _REQUIRES_EXHAUSTIVE or config.exhaustive))
 
 
+def sections_left_out(config: "AuditConfig") -> "list[str]":
+    """v0.52.0 — the filterable sections --check and --skip take out of this
+    run, by name (filters are prefixes): the profile's own choices are not
+    filters. Empty for a whole run — ``--skip=ports`` names a section always
+    read and takes nothing out."""
+    return sorted(s for s in _ALL_SECTIONS if not _section_enabled(s, config, None))
+
+
 def validate_check_filters(config: "AuditConfig") -> str | None:
     """Validate --check / --skip tokens against known sections.
 
@@ -369,9 +377,15 @@ def validate_check_filters(config: "AuditConfig") -> str | None:
             if tok in _ALWAYS_ON_SECTIONS:
                 # --skip on an always-on section is a no-op: warn the user
                 # rather than silently swallow their intent.
+                # v0.52.0 — not always: the token is also a prefix, and
+                # `--skip=firewall` leaves out firewall_iptables (services:
+                # services_health; docker: docker_hardening) while this said
+                # "no effect". Say what it does leave out.
+                left = [s for s in _ALL_SECTIONS if s.startswith(tok)]
                 print(
                     f"{i18n.t('cli.error.warning_prefix')}"
-                    + i18n.t("cli.runner.skip_no_effect", tok=repr(tok)),
+                    + (i18n.t("cli.runner.skip_partly", tok=repr(tok), sections=", ".join(left)) if left
+                       else i18n.t("cli.runner.skip_no_effect", tok=repr(tok))),
                     file=sys.stderr,
                 )
                 continue

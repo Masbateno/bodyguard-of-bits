@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-12-13" "BOB 0.51.0" "User Commands"
+.TH BOB 1 "2026-12-13" "BOB 0.52.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -92,7 +92,14 @@ exits with code
 .B 4
 (see
 .B EXIT CODES
-below). Useful in CI.
+below). Useful in CI. It needs a full audit: with
+.B \-\-check
+or
+.B \-\-skip
+the score averages only the domains read, so the combination is refused
+before anything runs (exit code
+.BR 3 ;
+v0.52.0).
 .TP
 .B \-\-log\-days=\fIN\fR
 Analyse UFW logs over the past
@@ -452,6 +459,11 @@ does not run says why (an access that can be cut, a shell needed, a part a
 shell would expand, an editor, quoting that cannot be read as bash reads it);
 since 0.51.0 a seventh on F8,
 .BR \-\-manage\-services .
+Since 0.52.0, under the art, the menu on the left and on the right a summary of
+the host (system and software, hardware, network, security), read as the calling
+account, what cannot be read said so, the last audit's score dated (said when it
+was narrowed or came from another host); Tab moves between the two columns, r
+reads the host again; too narrow for two columns, the summary comes below the menu.
 Chosen with the arrows and Enter, a digit, or F2 to F8; t (0.49.0) shows every
 key of every screen, under its wizard. From a wizard's
 first page, F2 to F8 open another, Ctrl+G this menu, and Esc comes back to
@@ -650,7 +662,23 @@ unless the stop is kept (y), started again now (n), or left to the timer
 follow is said on a page of its own (for ufw, what was measured; the unit's own
 stop command), then x and y. Team attribute
 .BR services .
-OpenRC is not read yet. Without a terminal, the installed services are listed only.
+Since 0.52.0, F8 opens a menu, systemd or OpenRC, each said to manage this host
+or not. OpenRC's scripts take the same screens, read without root
+.RB ( "rc\-status \-\-servicelist" ,
+.BR "rc\-update show \-v" ,
+.BR "rc\-service \fINAME\fR describe" ;
+the installed ones are those of a package other than OpenRC's own,
+.BR "apk info \-\-who\-owns" ):
+b enables in the default runlevel, disable takes the script out of every runlevel
+it is in; a script of sysinit or boot is warned apart. Before a stop of ssh or
+of the network, a net is armed instead of the timer:
+.B start\-stop\-daemon \-\-background
+starts a shell of its own session that sleeps, then starts the service again;
+keeping the stop ends that shell's process group once BOB has found its token in
+its command line (the pidfile alone is never trusted). A net that cannot be armed
+stops nothing; a stop that fails leaves the timer or net armed, said with its
+deadline. While the list is read, a screen names each step. Measured on Alpine.
+Without a terminal, the installed services are listed only.
 .TP
 .B \-\-manage\-team
 The team on a full screen, like
@@ -997,6 +1025,7 @@ Always-present top-level keys:
 .IR unverified ,
 .IR target ,
 .IR target_met ,
+.IR scope ,
 .IR risk ,
 .IR network_context ,
 .IR public_ip ,

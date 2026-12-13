@@ -663,13 +663,15 @@ class TestValidateCheckFiltersAlwaysOn:
         assert capsys.readouterr().err == ""
 
     def test_skip_always_on_warns_but_returns_none(self, capsys):
-        """--skip on always-on must warn (no effect) but not error."""
+        """--skip on always-on must warn but not error.
+
+        v0.52.0 — "firewall" is also the prefix of firewall_iptables, which it
+        does leave out: the warning says so (it said "no effect")."""
         from bob.runner import validate_check_filters
         config = AuditConfig(skip_checks=frozenset({"firewall"}))
         assert validate_check_filters(config) is None
         captured = capsys.readouterr()
-        assert "firewall" in captured.err
-        assert "no effect" in captured.err or "always-on" in captured.err
+        assert "always read" in captured.err and "firewall_iptables" in captured.err
 
     def test_skip_always_on_plus_filterable(self, capsys):
         from bob.runner import validate_check_filters

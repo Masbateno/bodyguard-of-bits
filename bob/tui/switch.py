@@ -56,8 +56,15 @@ _COMMAND = {"logs": "bob --manage-logs", "cron": "bob --manage-cron",
             "audit": "bob --bob-tui=audit", "services": "bob --manage-services"}
 #: As their own commands: these two pass the audit's root gate (bob/__main__.py).
 NEEDS_ROOT = frozenset({"logs", "cron"})
-_HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)), _keys.KEY_TABLE,
-                                 _keys.HELP, _keys.SCREENS, _keys.LANG, _keys.QUIT)
+#: v0.52.0 (decided with the user, 13 December 2026) — the menu on the left,
+#: this host's summary on the right (bob/host_summary.py): Tab moves between
+#: the two columns, the arrows move in the one that has the focus, r reads the
+#: summary again. Too narrow for both, the summary goes under the menu.
+_HUB_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(TARGETS)), _keys.labelled(_keys.FOCUS, "summary"),
+                                 _keys.REREAD, _keys.KEY_TABLE, _keys.HELP, _keys.SCREENS, _keys.LANG, _keys.QUIT)
+_HUB_SUMMARY_KEYS = _keys.NAVIGATION + (_keys.pick(len(TARGETS)), _keys.labelled(_keys.FOCUS, "menu"),
+                                         _keys.REREAD, _keys.KEY_TABLE, _keys.HELP, _keys.SCREENS, _keys.LANG,
+                                         _keys.QUIT)
 _SAID_KEYS = (_keys.HELP, _keys.BACK)
 #: v0.45.0 (B-058) — the same screen, when the menu can be relaunched as root.
 _SAID_ROOT_KEYS = (_keys.ROOT, _keys.HELP, _keys.BACK)
@@ -429,32 +436,150 @@ def logo_rows(width: int) -> "list[tuple[str, str]]":
     return [((" " * ((width - len(line)) // 2) + line) if line else "", "logo") for line in art]
 
 
+#: The summary's column: narrower than this, it goes under the menu.
+SUMMARY_MIN_WIDTH = 34
+_GAP = " │ "
+#: v0.52.0 — the summary, read once a session (decided with the user): (rows, when).
+_SUMMARY: "tuple[list[tuple[str, str]], str] | None" = None
+
+
+def _summary_loading(stdscr, curses, t, has_color, title: str, logo, steps: "list[str]", current: int) -> None:
+    """What is being read, each step drawn before it runs (as --manage-services)."""
+    from bob.tui import fixlog as _fl
+    body = list(logo) + [("", "body"), ("  " + t("host_summary.loading.head"), "info"), ("", "body")]
+    for i, text in enumerate(steps):
+        mark = "✔" if i < current else ("▸" if i == current else " ")
+        body.append((f"  {mark} {text}", "body" if i <= current else "info"))
+    _fl._draw(stdscr, curses, t, title, body, (), has_color, 0, None, "")
+
+
+def read_summary(stdscr, curses, t, has_color, title: str, logo) -> "tuple[list[tuple[str, str]], str]":
+    """This host's summary, read now behind its loading screen: (rows, when)."""
+    from bob import host_summary as HS
+    from bob.fixlog import clock
+    host = HS.Host()
+    steps = HS.step_texts(t, host)
+    summary = HS.collect(host, step=lambda i: _summary_loading(stdscr, curses, t, has_color, title, logo, steps, i))
+    return HS.lines(summary, t), clock(summary.at)
+
+
+def _columns(w: int, left: "list[tuple[str, str]]") -> "tuple[int, int]":
+    """(the menu's width, the summary's) — the summary's 0 when it does not fit."""
+    left_w = max(len(text) for text, _k in left) + 2
+    right_w = w - 1 - left_w - len(_GAP)
+    return (left_w, right_w) if right_w >= SUMMARY_MIN_WIDTH else (w, 0)
+
+
+def _put(stdscr, curses, row: int, col: int, text: str, width: int, attr: int) -> None:
+    from bob import _names
+    try:
+        stdscr.addstr(row, col, _names.plain(text)[:width], attr)
+    except curses.error:
+        pass
+
+
+def _draw_hub(stdscr, curses, t, title: str, top, left, right, keys, has_color: bool, left_w: int,
+              cursor: "int | None", rcursor: "int | None", rscroll: int) -> int:
+    """The menu, and the summary beside it from *rscroll*; returns the rows
+    the summary has on screen."""
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    from bob.tui._palette import SELECTION
+    h, w = stdscr.getmaxyx()
+    body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w))
+    attrs = _fl._attrs(curses, has_color)
+    selected = (curses.color_pair(SELECTION) | curses.A_BOLD) if has_color else curses.A_REVERSE
+    stdscr.erase()
+    _chrome.draw_header(stdscr, curses, title, has_color)
+    for i, (text, kind) in enumerate(top[:body_h]):
+        _put(stdscr, curses, _chrome.BODY_TOP + i, 0, text, w - 1, attrs.get(kind, curses.A_NORMAL))
+    first = _chrome.BODY_TOP + len(top)
+    room = max(1, body_h - len(top))
+    right_w = w - 1 - left_w - len(_GAP)
+    for i in range(room):
+        if i < len(left):
+            text, kind = left[i]
+            on = i == cursor
+            _put(stdscr, curses, first + i, 0, text.ljust(left_w) if on else text, left_w,
+                 selected if on else attrs.get(kind, curses.A_NORMAL))
+        _put(stdscr, curses, first + i, left_w, _GAP, len(_GAP), attrs.get("info", curses.A_NORMAL))
+        j = rscroll + i
+        if j < len(right):
+            text, kind = right[j]
+            on = j == rcursor
+            _put(stdscr, curses, first + i, left_w + len(_GAP), text.ljust(right_w) if on else text, right_w,
+                 selected if on else attrs.get(kind, curses.A_NORMAL))
+    _chrome.draw(stdscr, curses, t, keys, has_color, context="")
+    stdscr.refresh()
+    return room
+
+
 def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
     """``bob --bob-tui``: every wizard, numbered with its function key. Arrows
     and Enter, a digit, or F2-F5 (which ``resolve`` raises from here as from
     anywhere) open one; the wizard just left is marked and selected (coming
     back, the selection stays on it — CONVENTIONS.md). ``q`` leaves BOB:
     returns None. Esc is not announced here and does nothing — it quit BOB
-    too until the user found it a duplicate of ``q`` (27 November 2026)."""
+    too until the user found it a duplicate of ``q`` (27 November 2026).
+
+    v0.52.0 (decided with the user, 13 December 2026) — under the art, the
+    menu on the left and this host's summary on the right, read once a
+    session behind a loading screen; Tab gives the arrows to the other
+    column, r reads the summary again. Too narrow for two columns, the
+    summary goes under the menu (asked by the user the same day)."""
     import curses
+    global _SUMMARY
     from bob.tui import fixlog as _fl
     from bob.tui import _palette
     has_color = _palette.init_palette(curses)
     title = "  bob --bob-tui    " + t("switch.title")
     cursor = TARGETS.index(came_from) if came_from in TARGETS else 0
+    focus, rcursor, rscroll = "menu", 0, 0
     from bob.tui import _chrome
     while True:
         h, w = stdscr.getmaxyx()
         logo = logo_rows(w)
+        entries = _entries(t, came_from)
+        left_w, right_w = _columns(w, entries)
+        # Too narrow for two columns, the summary goes under the menu (asked
+        # by the user, 13 December 2026), across the whole width.
+        summary_w = right_w or max(10, w - 3)
+        if _SUMMARY is None:
+            _SUMMARY = read_summary(stdscr, curses, t, has_color, title, logo)
+        keys = _HUB_SUMMARY_KEYS if focus == "summary" else _HUB_KEYS
         # The art only when the entries still fit under it: they come first.
-        room = h - _chrome.BODY_TOP - _chrome.chrome_height(t, _HUB_KEYS, w)
+        room = h - _chrome.BODY_TOP - _chrome.chrome_height(t, keys, w)
         if len(logo) + 1 + len(TARGETS) > room:
             logo = []
         top = logo + ([("", "body")] if logo else [])
-        body = top + _entries(t, came_from)
-        _fl._draw(stdscr, curses, t, title, body, _HUB_KEYS, has_color, 0, len(top) + cursor, "")
+        if not right_w:
+            rows, at = _SUMMARY
+            under = top + entries + [("", "body")]
+            body = under + [(("  " + x) if x else x, k) for x, k in _summary_rows(t, rows, at, summary_w)]
+            if focus == "summary":
+                # The whole screen follows the summary's cursor (the menu goes up).
+                selected = len(under) + rcursor
+                rscroll = _fl._follow(selected, rscroll, max(1, room))
+            else:
+                selected, rscroll = len(top) + cursor, 0
+                if len(body) > room:
+                    hidden = len(body) - room + 1
+                    body = body[:room - 1] + [("  " + t("host_summary.more", count=hidden), "info")]
+            _fl._draw(stdscr, curses, t, title, body, keys, has_color, rscroll, selected, "")
+        else:
+            rows, at = _SUMMARY
+            right = _summary_rows(t, rows, at, right_w)
+            shown = max(1, room - len(top))
+            if focus == "summary":
+                rscroll = _fl._follow(rcursor, rscroll, shown)
+            elif len(right) > shown and rscroll + shown < len(right):
+                # What the column cannot show is said: how many rows, and how to reach them.
+                hidden = len(right) - rscroll - shown + 1
+                right = right[:rscroll + shown - 1] + [(t("host_summary.more", count=hidden), "info")]
+            _draw_hub(stdscr, curses, t, title, top, entries, right, keys, has_color, left_w,
+                      cursor if focus == "menu" else None, rcursor if focus == "summary" else None, rscroll)
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
-        act = _keys.resolve(curses, ch, _HUB_KEYS)
+        act = _keys.resolve(curses, ch, keys)
         from bob.tui import _help
         if _help.handled(act, stdscr, curses, t, has_color, 'hub'):
             continue
@@ -462,16 +587,32 @@ def hub(stdscr, t, came_from: "str | None", config=None) -> "str | None":
             return None
         if act == _keys.LANG:
             _keys.toggle_language(config)
+            _SUMMARY = None             # its words are the other language's now
         elif act == _keys.KEY_TABLE:
             # v0.49.0 (asked by the user, 5 December 2026) — every key, screen by screen.
             from bob.tui import key_table
             key_table.show(stdscr, curses, t, has_color)
+        elif act == _keys.FOCUS:
+            focus = "summary" if focus == "menu" else "menu"
+        elif act == _keys.REREAD:
+            _SUMMARY = None
+            rcursor = rscroll = 0
+        elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE) and focus == "summary":
+            total = len(_summary_rows(t, *_SUMMARY, summary_w)) if _SUMMARY else 1
+            rcursor = _fl._move(curses, act, ch, rcursor, list(range(total)), max(1, room - len(top)))
         elif act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
             cursor = _fl._move(curses, act, ch, cursor, list(range(len(TARGETS))), len(TARGETS))
         elif act == _keys.SELECT:
             return TARGETS[cursor]
         elif act and act.startswith("pick:"):
             return TARGETS[ch - ord("1")]
+
+
+def _summary_rows(t, rows: "list[tuple[str, str]]", at: str, width: int) -> "list[tuple[str, str]]":
+    """The summary's column: its heading, then its rows wrapped to *width*, the
+    values aligned (bob/host_summary.py)."""
+    from bob import host_summary as HS
+    return [(t("host_summary.head", at=at), "title")] + HS.wrap(rows, width, HS.value_column(t))
 
 
 def said(stdscr, t, target: str, why: str, runner=None) -> "int | None":

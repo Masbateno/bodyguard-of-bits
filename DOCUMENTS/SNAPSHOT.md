@@ -123,16 +123,16 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  bob 0.51.0     ~97.1 kLoC Python · 0 runtime deps outside stdlib        │
-│                 32134 unit tests · 33 doc files · 7+ distros field-tested │
+│  bob 0.52.0     ~98.7 kLoC Python · 0 runtime deps outside stdlib        │
+│                 32510 unit tests · 33 doc files · 7+ distros field-tested │
 └─────────────────────────────────────────────────────────────────────────┘
 
 LAYER (top→bottom = imports flow down)
 
-    bob/__main__.py  ← orchestrator (1398 L)
+    bob/__main__.py  ← orchestrator (1400 L)
         │
-        ├──► bob/cli.py             ← AuditConfig + parse_args() (1108 L)
-        ├──► bob/runner.py          ← run_checks(), _sec closure (1362 L)
+        ├──► bob/cli.py             ← AuditConfig + parse_args() (1115 L)
+        ├──► bob/runner.py          ← run_checks(), _sec closure (1376 L)
         ├──► bob/scoring.py         ← ScoreEngine + Finding + Deduction + posture API + v0.10.0 D-4 legacy-ignore shim + v0.10.2 I-1 firewall_iptables literal fix (1095 L)
         ├──► bob/domain_scores.py   ← per-domain averaging, 6 domains
         │                              (called AFTER run_checks via
@@ -172,7 +172,7 @@ LAYER (top→bottom = imports flow down)
     bob/json_output.py + html_output.py + csv_output.py + markdown_output.py + report_markdown.py
         ← export formatters
     bob/formatter.py + bob/i18n.py + bob/_i18n_safe.py + bob/locales/{en,fr}.json
-        ← locale-independent reconstruction + i18n (6474 keys per language;
+        ← locale-independent reconstruction + i18n (6617 keys per language;
           _i18n_safe.py since v0.8.2 = shared make_fallback_t + t_or_hardcoded)
 
 DATA (read-only at runtime, shipped in the package)
@@ -219,9 +219,9 @@ INTERNAL CONTRACTS (load-bearing — do not re-introduce the legacy patterns)
 bodyguard-of-bits/
 ├── bob/                       ← Python package (the tool)
 │   ├── __init__.py            ← __version__ + NullHandler / BOB_DEBUG logging setup (v0.13.3, 31 L)
-│   ├── __main__.py            ← orchestrator, 1398 L, 33 outgoing bob.* imports
-│   ├── runner.py              ← run_checks(), 1362 L, _sec closure (57 filterable + 10 always-on sections via unified `_SECTIONS` tuple, v0.9.0 D-2)
-│   ├── cli.py                 ← parse_args() + AuditConfig + _VALUE_TAKING_OPTS (v0.7.4) + --diff/--reset-baseline wiring (v0.9.0 F-2); --json-v1 retired (v0.9.0 F-3 — now hits CLIError with hardcoded EN fallback per v0.9.1) — 1108 L
+│   ├── __main__.py            ← orchestrator, 1400 L, 33 outgoing bob.* imports
+│   ├── runner.py              ← run_checks(), 1376 L, _sec closure (57 filterable + 10 always-on sections via unified `_SECTIONS` tuple, v0.9.0 D-2)
+│   ├── cli.py                 ← parse_args() + AuditConfig + _VALUE_TAKING_OPTS (v0.7.4) + --diff/--reset-baseline wiring (v0.9.0 F-2); --json-v1 retired (v0.9.0 F-3 — now hits CLIError with hardcoded EN fallback per v0.9.1) — 1115 L
 │   ├── config.py              ← UserConfig, EmailStore, ~/.config/bob/
 │   ├── profiles.py            ← audit profile loader (**4 built-in** + user); v0.8.1 BREAKING retired the *alias* — workstation is now first-class
 │   ├── scoring.py             ← ScoreEngine, Finding, Deduction, FindingLevel, warn_with_deduction/alert_with_deduction (v0.5.x), set_posture/effective_level/posture_escalation/set_posture_from_engine (v0.7.0+); ScoreEngine.apply consults `any_legacy_ignore_matches` for v0.9.x ignore.yml back-compat (v0.10.0 D-4); `set_posture_from_engine` matches canonical `firewall_iptables.input_accept` (v0.10.2 I-1 — was stale `iptables_nft.*` literal dead since v0.9.0 D-1) — 1095 L
@@ -261,7 +261,7 @@ bodyguard-of-bits/
 │   │   └── _manage.py         ← edit_cron_email/schedule + plain wizard + run_manage_cron (424 L)
 │   ├── tui/                   ← optional curses subpackage (v0.4.1 extraction)
 │   │   ├── __init__.py
-│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (687 L)
+│   │   ├── _keys.py           ← v0.16.3 THE curses key contract: actions, footer, dispatch (696 L)
 │   │   ├── _palette.py        ← v0.16.1 THE curses colour chart, single source for all 3 screens (176 L)
 │   │   ├── _chrome.py         ← v0.16.3 THE bottom chrome: reserved context line + orange key banner (273 L)
 │   │   ├── _help.py           ← **NEW 0.45.0** (B-059) `h` on every wizard screen: that screen's help, from `screen_help.<topic>` (44 L)
@@ -285,7 +285,7 @@ bodyguard-of-bits/
 │   ├── modprobe_knowledge.py  ← **NEW 0.51.0** 11 modules kept out or not: modprobe.d read, each module's state (loaded, built in), the edit of `/etc/modprobe.d/bob-blacklist.conf` (166 L)
 │   ├── kernels.py             ← **NEW 0.51.0** the kernels installed: release, packages, running, newest; removal never of the running one nor before the newest has booted, apt simulated first (233 L)
 │   ├── grub_knowledge.py      ← **NEW 0.51.0** GRUB: /etc/default/grub(.d) read as sh reads it, never run (a block's line conditional, a command's value computed); the kernel's command line beside /proc/cmdline; BOB's superuser script, its pbkdf2 digest, the entry scripts and `--unrestricted` (565 L)
-│   ├── service_control.py     ← **NEW 0.51.0** (B-076) systemd's services as data: the views (installed, enabled/running, all), a unit's details, the commands offered, the timer before a stop of ssh or the network, the effect measured (703 L)
+│   ├── service_control.py     ← **NEW 0.51.0** (B-076) systemd's services as data: the views (installed, enabled/running, all), a unit's details, the commands offered, the timer before a stop of ssh or the network, the effect measured; **0.52.0** OpenRC (B-084) (1011 L)
 │   ├── config_rollback.py     ← **NEW 0.48.0** (B-071) the timed rollback of an sshd file: root's state in `/var/lib/bob/rollback` (0600 in 0700), a systemd timer (`systemd-run --on-startup`, a deadline a `daemon-reload` does not move) or a process of its own session, kept = the state removed, fired = the former text back only into the file BOB wrote (same device + inode) while its text is still BOB's, then the reload; not armable = the former text back at once
 │   │   ├── ssh_knowledge.py       ← **NEW 0.48.0** (B-070) the directives' index (entry 5 of the ssh menu) and a directive's panel: general knowledge, then what is measured on this host now; `i` in a file of sshd or ssh opens the panel of a line
 │   │   ├── ssh_assist.py          ← **NEW 0.48.0** (B-071) `a` in an sshd or ssh file's view: the server's form by groups, the client's Host blocks and a block's form, the review (difference, what will win, what may cut the access), the keep-or-give-back screen after sshd's reload
@@ -300,7 +300,7 @@ bodyguard-of-bits/
 │   │   ├── kernel_config.py       ← **NEW 0.51.0** the kernel menu (1 files, 2 settings, 3 modules, 4 kernels installed), panels, assisted edits, `sysctl --system` proposed and the values measured again (681 L)
 │   │   ├── kernels.py             ← **NEW 0.51.0** the kernels installed, a kernel's panel, its removal through the person's own sudo or doas (185 L)
 │   │   ├── grub_config.py         ← **NEW 0.51.0** the GRUB menu (1 files, 2 settings, 3 kernel command line, 4 superuser password), panels, the assisted edits, grub.cfg's making proposed (745 L)
-│   │   ├── services.py            ← **NEW 0.51.0** (B-076) `--manage-services` (F8): the views cycled by `v`, the selection `*`, a service's sheet and its buttons, each command asked (768 L)
+│   │   ├── services.py            ← **NEW 0.51.0** (B-076) `--manage-services` (F8): the views cycled by `v`, the selection `*`, a service's sheet and its buttons, each command asked; **0.52.0** F8's menu, OpenRC, the loading screen (768 L)
 │   │   ├── pick.py                ← **NEW 0.50.0** what BOB can list, chosen in a list, never typed (user, 11 December 2026): the keys to allow (~/.ssh, the agent's), a new account's key, a closed value of the assisted forms, the line `i`/`a` opens, APT's signed-by keyring
 │   │   ├── account_new.py         ← **NEW 0.50.0** (B-064) `+` on `--manage-team`'s team (and the last row of `n`'s list): the name, the access (password, SSH key, none), the commands shown whole, run through the person's sudo or doas, the account read again, offered to the team
 │   │   ├── secret.py              ← **NEW 0.50.0** (B-047) the secret notepad's screen, first row of the notepads: Enter shows, e edits, n makes, d deletes, c re-encrypts (a master), m declares your key; pass on the person's terminal, as them, through sudo bob
@@ -313,7 +313,7 @@ bodyguard-of-bits/
 │   ├── breakdown.py           ← --breakdown score computation transparency
 │   ├── exposure.py            ← attack-surface table (compute_exposure)
 │   ├── formatter.py           ← locale-independent reconstruction (v0.4.1)
-│   ├── i18n.py                ← t(key, **vars), 6474 keys per locale (strict parity)
+│   ├── i18n.py                ← t(key, **vars), 6617 keys per locale (strict parity)
 │   ├── locales/
 │   │   ├── en.json            ← English translation keys
 │   │   └── fr.json            ← French translation keys (strict parity)
@@ -326,10 +326,11 @@ bodyguard-of-bits/
 │   │   └── bob.bash-completion ← bash completion script
 │   ├── explain.py             ← --explain TUI, EXPLAIN_KEYS (241 keys, 62 prefixes), v0.8.0 backfill of 51 WARN/ALERT gaps + v0.10.1 `ssh.x11.forwarding.client`; `EXPLAIN_KEY_ALIASES` dict emptied (v0.9.0 D-3 — drift fix at source) then first live entry v0.10.1 (ssh.x11 D-4 Rank 1 split migration path)
 │   ├── cis_refs.py            ← lookup get_cis_ref() / get_cis_code()
-│   ├── compare.py             ← AuditBaseline + AuditDelta + diff; **v0.9.0 F-2** added `AuditBaseline.hostname` + `BaselineLoadError` + `--diff [PATH]` strict-mode loader for cross-machine compare; **v0.9.2** wired `bob/_v090_renames.remap_finding_key` into `load_baseline` (kills "resolved+new" diff noise post-upgrade) + i18n on BaselineLoadError via `_i18n_safe.t_or_hardcoded` (4 new `compare.baseline_load.*` locale keys) — 939 L
+│   ├── compare.py             ← AuditBaseline + AuditDelta + diff; **v0.9.0 F-2** added `AuditBaseline.hostname` + `BaselineLoadError` + `--diff [PATH]` strict-mode loader for cross-machine compare; **v0.9.2** wired `bob/_v090_renames.remap_finding_key` into `load_baseline` (kills "resolved+new" diff noise post-upgrade) + i18n on BaselineLoadError via `_i18n_safe.t_or_hardcoded` (4 new `compare.baseline_load.*` locale keys) — 946 L
 │   ├── correlation.py         ← 6 compound-risk rules
 │   ├── recurrence.py          ← consecutive-audit finding tracker
 │   ├── history.py             ← --history sparkline, rotates at 1000 entries
+│   ├── host_summary.py        ← **NEW 0.52.0** this host's summary beside `--bob-tui`'s menu: system and software, hardware, network, security, read as the caller without root (`Host` the seam, `collect`/`lines`, `NotRead` said with why)
 │   ├── ignore.py              ← persistent ignore list; canonical key regex validation (v0.7.1 M-3); v0.10.0 D-4 back-compat handled in `scoring.py::ScoreEngine.apply`, not here
 │   ├── fix_journal.py         ← **NEW 0.40.0** journal of --fix --apply (`/var/log/bob/fixes.journal`, root:adm 0640): one entry per command launched, written before it starts and completed after, notes added never edited, chained digests, `chattr +a`, a witness line to the system log per line
 │   ├── fixlog.py              ← **NEW 0.40.0** the journal of --fix --apply in words: the verdict first, days, entries, one entry with what the system log recorded beside it, the lines cut; shared by the --manage-logs screens and `bob --fix-journal`
@@ -365,7 +366,7 @@ bodyguard-of-bits/
 │   └── _tty.py                ← safe_input + raw-mode read_line() + prompt_wizard() (Esc-to-cancel); EOFError swallow contract uniform (v0.6.1 I-2)
 ├── .ruff.toml                 ← v0.13.3 correctness-only lint gate (E9/F/B); nothing ignored since v0.14.0
 ├── scripts/lint_locales.py    ← v0.8.2 locale linter (EN/FR parity + placeholder sanity)
-├── tests/                     ← 665 test files, ~11057 functions, 32134 collected (0.51.0)
+├── tests/                     ← 669 test files, ~11122 functions, 32510 collected (0.52.0)
 ├── DOCUMENTS/                 ← public technical documentation
 ├── debian/                    ← Debian source package (bob-core/bob-tui/bob meta)
 ├── packaging/rpm/             ← Fedora COPR RPM spec
@@ -384,9 +385,9 @@ bodyguard-of-bits/
 
 | Module | LoC | Role |
 |---|---:|---|
-| `__main__.py` | 1398 | Orchestrator: argv → AuditConfig → snapshots → run_checks() → display |
-| `runner.py` | 1362 | Audit engine: `run_checks()`, `_sec` closure factory (57 filterable + 10 always-on sections via unified `_SECTIONS: tuple[_Section, ...]` since v0.9.0 D-2; `_ALL_SECTIONS` + `_ALWAYS_ON_SECTIONS` kept as back-compat derived views), `_section_enabled()`, `validate_check_filters()` (v0.7.0 M-7 recognises always-on tokens; v0.9.0 D-1 raises fatal migration error via `_RENAMED_SECTIONS_V090 = SECTION_RENAMES_V090` re-import from `bob/_v090_renames.py`) |
-| `cli.py` | 1108 | `parse_args()`, `AuditConfig` dataclass, `--help` text, CLIError, `_VALUE_TAKING_OPTS` frozenset (v0.7.4 M); `--diff [PATH]` flag (v0.9.0 F-2); `--json-v1` retired (v0.9.0 F-3) — typing the flag now hits a hardcoded EN CLIError (`v0.9.1 hotfix`: inline string instead of pre-init `t()` to dodge bracketed-fallback `[cli.error.json_v1_retired]`); test guards `test_v091_cli_i18n_safety.py` pin both AST and emitted content |
+| `__main__.py` | 1400 | Orchestrator: argv → AuditConfig → snapshots → run_checks() → display |
+| `runner.py` | 1376 | Audit engine: `run_checks()`, `_sec` closure factory (57 filterable + 10 always-on sections via unified `_SECTIONS: tuple[_Section, ...]` since v0.9.0 D-2; `_ALL_SECTIONS` + `_ALWAYS_ON_SECTIONS` kept as back-compat derived views), `_section_enabled()`, `validate_check_filters()` (v0.7.0 M-7 recognises always-on tokens; v0.9.0 D-1 raises fatal migration error via `_RENAMED_SECTIONS_V090 = SECTION_RENAMES_V090` re-import from `bob/_v090_renames.py`) |
+| `cli.py` | 1115 | `parse_args()`, `AuditConfig` dataclass, `--help` text, CLIError, `_VALUE_TAKING_OPTS` frozenset (v0.7.4 M); `--diff [PATH]` flag (v0.9.0 F-2); `--json-v1` retired (v0.9.0 F-3) — typing the flag now hits a hardcoded EN CLIError (`v0.9.1 hotfix`: inline string instead of pre-init `t()` to dodge bracketed-fallback `[cli.error.json_v1_retired]`); test guards `test_v091_cli_i18n_safety.py` pin both AST and emitted content |
 | `config.py` | 483 | `UserConfig` (key/value config store) + `EmailStore` (email book) + `get_suid_whitelist()` accessor. `bob.config._EMAIL_RE` single source of truth (v0.5.x). Uses `_i18n_safe.make_fallback_t` since v0.8.2. Interactive prompts live in `manage_logs.py`, not here. |
 | `profiles.py` | 483 | Profile loader: server/desktop/**workstation**/container + ~/.config/bob/profiles/*.conf. v0.8.1 BREAKING retired the `workstation → desktop` *alias*; `workstation.conf` is a first-class profile with its own overrides. A valid `-p NAME` is persisted as the operator's default (v0.12.1). |
 | `scoring.py` | 1095 | `ScoreEngine`, `Finding`, `Deduction`, `FindingLevel`, `ScoreCap`, `warn_with_deduction/alert_with_deduction` (v0.5.x), `set_posture/effective_level/posture_escalation` (v0.7.0 T1), `unpack_posture_escalation/set_posture_from_engine` helpers (v0.7.3); `ScoreEngine.apply` consults `bob._v100_subcheck_renames.any_legacy_ignore_matches` so v0.9.x ignore.yml umbrella entries (`ssh.x11_forwarding`, …) keep silencing the post-D-4 split sub-keys (v0.10.0); **v0.10.2 I-1**: `set_posture_from_engine` now matches `firewall_iptables.input_accept` (the v0.9.0 D-1 rename had left a stale `iptables_nft.input_accept` literal → iptables-only posture escalation silently dead 3 majors, masked by `firewall_inactive` branch) |
@@ -411,18 +412,19 @@ bodyguard-of-bits/
 | `breakdown.py` | 257 | `--breakdown` / `-B` score computation transparency display; **v0.40.0** `breakdown_state` (what the engine held, kept in a `-d` report's `.state`) and `breakdown_lines` (replayed through `display_breakdown` itself, for the `b` block of the `--manage-logs` preview) |
 | `exposure.py` | 302 | `compute_exposure()` — attack-surface table for the audit summary (synthesises firewall state + ports + network context + finding keys) |
 | `formatter.py` | 119 | `format_finding()`, `format_deduction()` — locale-independent via `template_vars` |
-| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 6474 keys EN/FR |
-| `compare.py` | 939 | `AuditBaseline`, `AuditDelta`, `build_baseline()`, `compute_delta()`, `display_delta()`. **v0.9.0 F-2**: `AuditBaseline.hostname` field + `BaselineLoadError` + strict-mode `load_baseline(path, strict=True)` for `--diff [PATH]` cross-machine compare. **v0.9.2**: `load_baseline` calls `bob._v090_renames.remap_finding_key` per entry to remap legacy section prefixes at load + `BaselineLoadError` raise sites use `_i18n_safe.t_or_hardcoded` for 4 new `compare.baseline_load.*` keys. |
+| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 6617 keys EN/FR |
+| `compare.py` | 946 | `AuditBaseline`, `AuditDelta`, `build_baseline()`, `compute_delta()`, `display_delta()`. **v0.9.0 F-2**: `AuditBaseline.hostname` field + `BaselineLoadError` + strict-mode `load_baseline(path, strict=True)` for `--diff [PATH]` cross-machine compare. **v0.9.2**: `load_baseline` calls `bob._v090_renames.remap_finding_key` per entry to remap legacy section prefixes at load + `BaselineLoadError` raise sites use `_i18n_safe.t_or_hardcoded` for 4 new `compare.baseline_load.*` keys. |
 | `correlation.py` | 161 | 6 compound-risk rules (`CorrelationRule` with frozensets) |
 | `recurrence.py` | 101 | Recurring finding tracker: consecutive-audit counters |
 | `history.py` | 364 | `--history` sparkline, JSONL append at `~/.config/bob/history.jsonl`, rotate@1000 |
+| `host_summary.py` | 857 | **v0.52.0** `Host` (the seam), `collect(host, step)` → `Summary`, `lines(summary, t)`, `value_column`/`wrap` (the values aligned), parsers of os-release, cpuinfo, meminfo, `ip addr`, `/proc/net/*`, lspci |
 | `ignore.py` | 201 | Persistent ignore list `~/.config/bob/ignore.yml`; canonical key regex validation (v0.7.1 M-3); `--unignore` symmetric helper (v0.8.1 T57). v0.10.0 D-4 back-compat for legacy umbrella entries is centralised in `scoring.py::ScoreEngine.apply`, not here. |
 | `fix_journal.py` | 898 | **v0.40.0** the journal of `--fix --apply`: `check_writable` (asked before the first command — none runs without its entry), `start` / `finish` (two lines per command, so one during which BOB dies still shows as started), `add_note`, `load` / `parse` / `days`; root only, O_NOFOLLOW, flock, refuses a journal or directory not owned by root; each line chained to the one before, `chattr +a` set and recorded, a witness line (`bob-fix`) with the line's digest and its content's digest sent through `/dev/log` |
 | `fixlog.py` | 274 | **v0.40.0** the journal of `--fix --apply` in words, one rendering for the `--manage-logs` screens and `bob --fix-journal`: `verdict_lines` (the verdict first — falsified / not demonstrated / intact — then each finding and what vouches for the journal: witness, sealing, append-only), `day_row`, `entry_row`, `entry_detail` (with, for an entry its witness contradicts, what the system log recorded when it was written), `removed_lines`, `text_report` |
 | `fix_witness.py` | 314 | **v0.40.0** `read_witness` (journald, root-sent lines only — `_UID` is set by journald, not by the sender), `verify` → `Verdict`: line differs from its witness, re-chained after a changed line, two witnesses disagreeing, witness with no line (cut, deleted), no witness though journald covers the date (unproven), witness gone with rotation (said, not a falsification), append-only removed, sealing set up or not |
 | `team.py` | 418 | **v0.43.0** team perimeters (B-045): `load`/`write` the declaration, `allows`/`perimeter`, `fix_attribute` (score domain of the finding), `gate(attribute, action, t, ask=, say=)` — BOB prevents nothing: outside the declared perimeter the author is told, asked (not by `-y`), and the attempt written; `run`/`journal_lines` for `--team`/`--team-journal` |
 | `shared_reports.py` | 150 | **v0.45.0** (B-055 step 3) the team's reports folder: `team_gid`, **v0.45.1** (B-061) `close_personal` (the folders 0.45.0 gave to an account's own group, taken back), `ensure` (root, before the split: made or brought back to root:bob 2770), `for_me` (the kernel's answer: may this account write there), `is_shared` |
-| `_collector.py` | 1051 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller) |
+| `_collector.py` | 1052 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller) |
 | `notepads.py` | 618 | **v0.45.0** (B-052) the team's notepads in `/var/lib/bob/notepads`: `Acl` / `decode` (the kernel's `system.posix_acl_access` format), `effective` (owner, named user and mask, groups, other), `look` (what the reader may do; a reducing mask, an open notepad, an ACL gone, a team notepad behind the team), `plan`/`setup`/`set_rights`/`repair`/`sync_team` (root, read back, written to the team journal), `read_text`/`edit` (in a child as the calling account; rewritten in place) |
 | `team_journal.py` | 68 | **v0.43.0** the team journal: a thin layer over `journals.py` (`append`, `load`, last declaration digest) |
 | `team_mail.py` | 557 | **v0.45.0** (B-045, B-049) the masters' mail: `after_attempt` (called by `team_journal.append`, so as root; `each` / `first` of the day), `masters_changed` (to the other masters), `summary` (`--team mail-summary`: each day due since the mail was set, late ones said with `missed_reason` — off only between two boots `journalctl --list-boots` knows, the running boot lasting until now), `schedule` (`bob-team-mail.timer` with `Persistent=true`, `/etc/cron.d/bob_team_mail`, or root's crontab). Every mail written to the team journal; never raises |
@@ -444,7 +446,7 @@ bodyguard-of-bits/
 | `modprobe_knowledge.py` | 166 | **v0.51.0** `MODULES`, `norm`, `read` → `Line`, `state` → `State` (loaded, built in), `lines_of`, `kept`, `generate` |
 | `kernels.py` | 233 | **v0.51.0** `manager`, `releases`, `owners`, `installed` → `Kernel`; `refusal` (running, newest not booted), `command`, `simulate` (`apt-get -s purge`), `is_proposed`, `asked`, `ran` |
 | `grub_knowledge.py` | 565 | **v0.51.0** `settings()`, `params()`, `weakening_tokens`; `read` → `Line` (plain, conditional), `commands`, `boot()` → `Boot` (`reads_d` measured in grub-mkconfig), `lines_of`, `after`; `tokens`, `weakening`, `with_param`, `proc_cmdline`; `check_value`, `written`, `shell_bound`, `generate`; `script_text`, `body`, `commands_in`, `superuser_of`, `hash_password` (stdin, the tool's words), `executable` (mode bits), `entry_scripts`, `active_cfg`, `newer_than_cfg` |
-| `service_control.py` | 703 | **v0.51.0** (B-076) `manager`, `parse_unit_files`/`parse_units`, `listing`, `visible`, `Selection` (`load_selection`/`save_selection`/`toggled`), `installed`, `owners`, `details`, `offered`, `armed`/`warned`, `Command`, `arm_command`, `effect`, `measured`, `asked`, `ran` |
+| `service_control.py` | 1011 | **v0.51.0** (B-076) `manager`, `parse_unit_files`/`parse_units`, `listing`, `visible`, `Selection` (`load_selection`/`save_selection`/`toggled`), `installed`, `owners`, `details`, `offered`, `armed`/`warned`, `Command`, `arm_command`, `effect`, `measured`, `asked`, `ran` **v0.52.0** (B-084) OpenRC: `parse_servicelist`, `rc_listing`, `rc_installed` (apk), the net (`start-stop-daemon`, its token, `undo_pid`), `valid_name`. |
 | `config_rollback.py` | 276 | **v0.48.0** (B-071) `arm(tool, path, before, after_digest, seconds)` → (token, systemd \| detached), `keep`, `now`, `fire` (from the timer), `_launcher` (this interpreter, `-I`, BOB's package folder first), `_when` (`--on-startup` on systemd's clock, `UserspaceTimestampMonotonic`; `--on-active` only when unread), `_put_back` (only into the file BOB wrote: device + inode taken at `arm`, a link followed, the text still BOB's), `give_back` (a rollback that cannot be armed: the former text back at once, no reload); 30–600 s, a state older than 2400 s never acted on |
 | `_columns.py` | 142 | **v0.50.0** every list in columns (asked by the user, 10 December 2026): `Cell`/`Row`, `lay_out` (a value over `CAP` takes a line of its own), `laid` (rows and fields mixed), `table` (one line per row); outside `bob.tui` so `report.py` and `display.py` use it |
 | `_names.py` | 278 | **v0.43.0** account names in colour in every wizard: `mark`, `cell` (padded), `segments` (for `tui/fixlog._draw`), `plain` (every text output) |
@@ -472,7 +474,7 @@ bodyguard-of-bits/
 | `tui/kernel_config.py` | 649 | **v0.51.0** `menu`; `sysctl_list`, `sysctl_panel`, `sysctl_assist`, `measured_again`; `modules_list`, `module_panel`, `module_toggle`; `for_line` (i), `assist` (a) |
 | `tui/kernels.py` | 185 | **v0.51.0** `screen`, `rows`, `panel`, `remove`, `boot_space` |
 | `tui/grub_config.py` | 745 | **v0.51.0** `menu`; `settings_list`, `setting_panel`, `assist`, `review_and_write`; `cmdline_list`, `param_panel`, `param_toggle`; `password_screen`, `password_lines`, `set_password`, `remove_password`; `for_line` (i), `assist_file` (a) |
-| `tui/services.py` | 768 | **v0.51.0** (B-076) `run`, `list_rows`, `next_view`, `sheet`, `button_lines`, `act_on`, `what_follows`, `text_report` (without a terminal) |
+| `tui/services.py` | 768 | **v0.51.0** (B-076) `run`, `list_rows`, `next_view`, `sheet`, `button_lines`, `act_on`, `what_follows`, `text_report` (without a terminal) **v0.52.0** F8's menu (systemd / OpenRC), `loading()` (each step drawn before it runs), a failed stop said with the net or timer still armed. |
 | `tui/pick.py` | 134 | **v0.50.0** `choose` (one, or several marked; a row skipped; the last row typed, `OTHER`), `rows`, `value` (a closed set, the current one said), `line` (the lines that say something, as the file holds them) |
 | `tui/audit.py` | 427 | **v0.49.0** (B-063) --bob-tui's sixth entry (F7): `run` (profile, sections, `--exhaustive`, run, last report, its fixes), `command` (`bob -d` + the choices + the language, after the person's sudo or doas), `handover` (the terminal handed over, output never captured, Enter back), `_after` (the report written, opened in --manage-logs's preview), `_fixes` (the fixes the report's state keeps, Space ✔, x → `--fix --apply --fix-only`; **B-060** its reads run with x, a change in `&&` steps through `--fix-only`, what it does not run said why) |
 | `tui/key_table.py` | 198 | **v0.49.0** `t` on --bob-tui's menu: every key of every screen, one ruled box per wizard (screen, key, action) — `SCREENS` (wizard → help topic → the key tuples its banner reads), `NOT_LISTED` (text fields, confirmations); a sweep fails on a screen's tuple left out |
@@ -482,12 +484,12 @@ bodyguard-of-bits/
 | `completion.py` | 129 | `--install-completion` → writes `/etc/bash_completion.d/bob` and, under `sudo`, links `/usr/local/bin/bob` to the invoking user's `~/.local/bin/bob`; v0.8.2 bash completion sync + v0.9.0 `cur="="` companion fix |
 | `webhook.py` | 491 | Generic JSON / Slack payload + send (10s timeout); HTTPS-only + `BOB_WEBHOOK_ALLOW_INSECURE=1` escape hatch (v0.7.1 I-4; HTTPS:// prefix tolerance v0.7.3); URL credential redaction (v0.8.1 T74); `--test-webhook` smoke entry point (v0.8.2). Uses `_i18n_safe.make_fallback_t`. |
 | `visibility.py` | 286 | **v0.16.0** the keys that mean BOB could not see part of the host: `VISIBILITY_KEYS`, `NOT_A_VISIBILITY_LIMIT`, `section_of()`. A key here makes `ScoreEngine.score_is_upper_bound` true, so the score renders as `≤ N/10` and `--diff` stops comparing like for like. **v0.16.2** also adds `is_visibility_key()` — a predicate, because `_sec`'s `<section>.unavailable` is generated per section and cannot be enumerated; without it a section that *raised* counted as more verified than one that degraded honestly. And: a key here no longer implies a *ceiling* — when blindness drops a whole domain out of the score average the direction is unknown, so `ScoreEngine` exposes `score_is_upper_bound` (a ceiling), `score_is_uncertain` (anything unread — what a gate must read) and `score_span`. **v0.16.1** added `user_accounts.no_passwd` / `no_shadow`: the set was first enumerated by name (`*_unreadable` / `*_unknown`) and neither matches, so a third guard now sweeps by position — any key emitted inside an `if not snapshot.<x>readable` body must be in this set or in `NOT_A_VISIBILITY_LIMIT`, whatever it is called |
-| `watch.py` | 190 | `--watch=N` live monitoring loop; posture stickiness + ignore key wiring (v0.7.1 I-1, I-2) |
+| `watch.py` | 191 | `--watch=N` live monitoring loop; posture stickiness + ignore key wiring (v0.7.1 I-1, I-2) |
 | `plugin_checks.py` | 386 | `PluginCheck`, size-limited + ANSI-sanitized user plugin loader; **execution delegated to `_sandbox.SandboxRunner` since v0.7.0 T3** — single path now that the `BOB_SANDBOX_LEGACY` trap door is gone (v0.9.0 TD-1) |
 | `registry.py` | 470 | `ServiceRegistry.load()`: bundle services.json + ~/.config/bob/services.d/ |
 | `report.py` | 648 | `AuditReport` + `NullReport`, immediate flush, ASCII art header. `NullReport` is the canonical Protocol type since v0.5.x (`bob/watch.py:_NullReport` removed); field labels i18n (v0.7.3 M-5); posture annotation propagation (v0.7.0 I-3) |
 | `report_markdown.py` | 817 | `MarkdownReport` + `send_html_email()` (multipart/alternative); XSS fix in `_safe_url` (html.escape with quote=True, v0.5.x); Markdown signature drift fix (v0.7.1 I-5); uses `_i18n_safe.make_fallback_t` since v0.8.2 |
-| `json_output.py` | 458 | `build_json_data(..., schema_version=DEFAULT_SCHEMA_VERSION="3")` — **v3-only** (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9); `posture_escalation` block (v0.7.0 T1); per-domain `active`/`reason` (v0.12.1, ADV-1); uses `engine.domain_scores` cache when populated (v0.7.4 M-7). Module validates `schema_version` and raises `ValueError` for any value other than `"3"`. |
+| `json_output.py` | 480 | `build_json_data(..., schema_version=DEFAULT_SCHEMA_VERSION="3")` — **v3-only** (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9); `posture_escalation` block (v0.7.0 T1); per-domain `active`/`reason` (v0.12.1, ADV-1); uses `engine.domain_scores` cache when populated (v0.7.4 M-7). Module validates `schema_version` and raises `ValueError` for any value other than `"3"`. |
 | `csv_output.py` | 136 | `--format csv` formatter; **BREAKING v0.7.3 I-3**: column renamed `section` → `nature` to match the Finding field it actually carries |
 | `html_output.py` | 310 | `build_html_output()` standalone HTML (no JS, XSS-safe); i18n via `t` (v0.7.2 M-4); section descriptions (v0.8.2 T39); uses `_i18n_safe.make_fallback_t` |
 | `markdown_output.py` | 306 | `--format markdown` formatter; i18n via `t` + level emoji prefixes (v0.7.2 M-4); uses `_i18n_safe.make_fallback_t` |
@@ -626,13 +628,13 @@ These are the **integration points**. They're the entry/orchestration layer.
 | 1514 | `bob/checks/_run.py` | Shared helpers every check module imports: `_run()` / `run_result()` and the timeout policy, `_C_LOCALE_ENV`, unit and OpenRC state, sysctl fix and boot-drift helpers, package ownership / installation queries and install commands, PAM stack paths, safe path probes |
 | 1462 | `bob/tui/cron.py` | Curses TUI for cron wizards (extracted v0.4.1) |
 | 1534 | `bob/checks/services.py` | 39 services × detection paths × risk classification (32 → 38 via v0.8.0 T2, 39 in 0.31.4) |
-| 1362 | `bob/runner.py` | `_sec()` closure + unified `_SECTIONS` tuple (v0.9.0 D-2) + v0.9.0 D-1 fatal migration error path via `SECTION_RENAMES_V090` |
+| 1376 | `bob/runner.py` | `_sec()` closure + unified `_SECTIONS` tuple (v0.9.0 D-2) + v0.9.0 D-1 fatal migration error path via `SECTION_RENAMES_V090` |
 | 1253 | `bob/display.py` | Renders all sections + risk context blocks + summary box + posture annotation helper (v0.7.2 M-10) + the A1 footer under the summary box (v0.8.0) |
 | 2091 | `bob/manage_logs.py` | Full curses TUI: folder picker (tracked dirs) → per-directory list + preview + score chart |
 | 1095 | `bob/scoring.py` | ScoreEngine + Finding + Deduction + posture API (v0.7.0 T1) + v0.10.0 D-4 legacy-ignore shim wiring + v0.10.2 I-1 firewall_iptables literal fix |
-| 1398 | `bob/__main__.py` | Orchestrator: argv → AuditConfig → snapshots → run_checks() → display |
+| 1400 | `bob/__main__.py` | Orchestrator: argv → AuditConfig → snapshots → run_checks() → display |
 | 1166 | `bob/_sandbox.py` | v0.7.0 T3 plugin SandboxRunner (Tier 2 in-process restrictions); net −75 L vs v0.7.4 after v0.9.0 TD-1 retired `_run_legacy` + `BOB_SANDBOX_LEGACY` trap door |
-| 1108 | `bob/cli.py` | `parse_args()` covers 53 long-form spellings + 21 short options + `_VALUE_TAKING_OPTS` frozenset (v0.7.4) + `--diff [PATH]` (v0.9.0 F-2); `--json-v1` rejection branch with hardcoded EN fallback (v0.9.1 hotfix) |
+| 1115 | `bob/cli.py` | `parse_args()` covers 53 long-form spellings + 21 short options + `_VALUE_TAKING_OPTS` frozenset (v0.7.4) + `--diff [PATH]` (v0.9.0 F-2); `--json-v1` rejection branch with hardcoded EN fallback (v0.9.1 hotfix) |
 | 1082 | `bob/checks/firewall.py` | UFW state and rules, firewalld zones / policies / sources, and `resolve_firewall_posture()` — the one firewall answer every summary reads (v0.24.1) |
 | 1120 | `bob/checks/logs.py` | UFW log parser + repeated attempts and port scans + GeoIP + IoT detection |
 | 817 | `bob/report_markdown.py` | Markdown report + HTML email (MIME multipart) |
@@ -776,7 +778,7 @@ level = engine.level           # RiskLevel.LOW / MEDIUM / HIGH / CRITICAL
 - Nested dicts follow the same rule
 - Breaking changes bump to `"4"` (next major)
 
-Top-level always-present keys (v3): `schema_version`, `version`, `host`, `timestamp_utc`, `score`, `score_max`, `risk`, `network_context` (object `{context: …}`), `public_ip`, `alert_count`, `warning_count`, `info_count`, `deductions`, `posture_escalation` (object `applied`/`reason_key`/`score_level`), `domain_scores` (object; per domain `score` + `label` + `deductions` + **`active` + `reason`** — the last two new in v0.12.1 so a machine consumer can tell scored from shown-but-not-scored domains and reproduce the headline average). The v3 surface is pinned in `tests/test_json_schema_v2.py`. **Plus, since v0.14.x: `profile`** (the audit profile that produced the result — it changes severities and therefore the exit code) **and `degraded_sections`** (sections whose check raised and were degraded in place; empty list on a healthy run). Also always present: `duration_seconds`; `score_high` / `score_low` (the score uncertainty band); `score_is_upper_bound` (true when a check could not read its input, so the score is a ceiling) with `unverified` (the finding keys behind it); `target` / `target_met` (the `--target N` value and whether the score met it); and `unscored_domains` (domains shown but not scored). `SCHEMA_V3_REQUIRED_KEYS` holds 25 keys.
+Top-level always-present keys (v3): `schema_version`, `version`, `host`, `timestamp_utc`, `score`, `score_max`, `risk`, `network_context` (object `{context: …}`), `public_ip`, `alert_count`, `warning_count`, `info_count`, `deductions`, `posture_escalation` (object `applied`/`reason_key`/`score_level`), `domain_scores` (object; per domain `score` + `label` + `deductions` + **`active` + `reason`** — the last two new in v0.12.1 so a machine consumer can tell scored from shown-but-not-scored domains and reproduce the headline average). The v3 surface is pinned in `tests/test_json_schema_v2.py`. **Plus, since v0.14.x: `profile`** (the audit profile that produced the result — it changes severities and therefore the exit code) **and `degraded_sections`** (sections whose check raised and were degraded in place; empty list on a healthy run). Also always present: `duration_seconds`; `score_high` / `score_low` (the score uncertainty band); `score_is_upper_bound` (true when a check could not read its input, so the score is a ceiling) with `unverified` (the finding keys behind it); `target` / `target_met` (the `--target N` value and whether the score met it); `unscored_domains` (domains shown but not scored); and, since v0.52.0, `scope` (`partial`, `check`, `skip`: what the run was asked to read). `SCHEMA_V3_REQUIRED_KEYS` holds 26 keys.
 
 `--json-full` additionally emits: `findings`, `services`, `open_ports`, `open_ports_all`, `deductions_raw`, `firewall_drivers` (always when full=True), plus `hardening` and `ipv6` (only when the respective snapshot is passed in). `firewall_stack` was renamed `firewall_drivers` by the v0.9.0 D-1 section rename. `network_context` is a dict in BOTH modes — the A-2 fix (v0.7.0) made it always an object; full mode only *enriches* it with `interfaces` / `connections_count` / `top_remote_ips`, it never changes its type.
 
@@ -1047,7 +1049,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 ## Quick references
 
 - **Add a service**: edit `bob/data/services.json` (38 entries, schema in `bob/data/schemas/`). No Python code change. See [README_DEV.md § Adding a service](README_DEV.md).
-- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 6474 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
+- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 6617 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
 - **Add a check** (full checklist):
   1. Create `bob/checks/foo.py` with `FooSnapshot.from_system()` + `check_foo(snapshot, t)` (follow the pattern of an existing simple check, e.g. `ntp.py`).
   2. Wire in `bob/runner.py`: add the import at the top, add a `_Section` entry to the `_SECTIONS` tuple (`bob/runner.py`, v0.9.0 D-2) — `_ALL_SECTIONS` is *derived* from it (`tuple(s.name for s in _SECTIONS if not s.always_on)`) and cannot be appended to, and invoke via `_sec("foo", foo_snapshot, check_foo)` in the appropriate GROUP block.
@@ -1073,12 +1075,12 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Metric | Value | Source |
 |---|---:|---|
 | Python source (bob/) | 53,849 LoC across 137 files (0.26.0 work tree) | `find bob -name '*.py' | xargs wc -l` |
-| Tests | 665 test files, ~11057 functions, **32134 collected** (0.51.0) | `pytest --collect-only -q` |
+| Tests | 669 test files, ~11122 functions, **32510 collected** (0.52.0) | `pytest --collect-only -q` |
 | Runtime deps outside stdlib | **0** | `pyproject.toml` |
 | Optional runtime deps | `geoip2` (IP geolocation) | `pipx inject bodyguard-of-bits geoip2` |
 | Distro CI matrix | 7 distro containers + 1 emulated arm64 job | `.github/workflows/integration.yml` |
 | Python versions tested | 3.10, 3.11, 3.12, 3.13, 3.14 | `.github/workflows/tests.yml` + `pyproject.toml` classifiers |
-| Locale keys | 6474 EN ↔ 6474 FR (strict parity) | `bob/locales/{en,fr}.json` |
+| Locale keys | 6617 EN ↔ 6617 FR (strict parity) | `bob/locales/{en,fr}.json` |
 | EXPLAIN_KEYS | 241 (in 62 prefixes) | `bob.explain.EXPLAIN_KEYS` |
 | CIS references | 241 primary (91 CIS Ubuntu 22.04 + 7 CIS Docker 1.6 + 7 CIS Kubernetes 2.0 + **1 CIS Red Hat 8/9** + 135 BOB-authored best-practice) + **339 cross-benchmark citations** on 95 keys (91 CIS Debian 12 + 82 CIS Debian 13 + 91 CIS Ubuntu 24.04 + 75 CIS Ubuntu 26.04, the last Level 1 only as ComplianceAsCode publishes it since 20 November 2026; sourced from ComplianceAsCode/content by `scripts/gen_cis_benchmarks.py`, which also re-bases the primary Ubuntu 22.04 numbering onto CAC v2.0.0 from the rule anchor) | `bob/data/cis_refs.json` |
 | Known services | 39 | `bob/data/services.json` |
@@ -1091,7 +1093,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Doc files | 26 public markdown (20 in `DOCUMENTS/` + 6 at the repo root) + 3 man pages | `DOCUMENTS/` + `man/` |
 | JSON schema_version | `"3"` only (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9) | `bob.json_output.DEFAULT_SCHEMA_VERSION` |
 | Release-engineering CI guards | 5 — 3 workflow-level (integration-first / smoke-after-commit / smoke-plugin) + 2 pytest guards (`tests/test_version_consistency.py`, `tests/test_doc_version_consistency.py`) **plus the ruff correctness gate** (v0.13.3, `bob/` only, nothing ignored since v0.14.0) | `.github/workflows/*.yml` |
-| Version | 0.51.0, released 2026-12-13 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
+| Version | 0.52.0, released 2026-12-13 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
 | Supported branch | 0.43.x (everything ≤ 0.42.x is EOL — latest-minor-only policy) | `SECURITY.md` |
 | First release | v0.1.0 (2026-04-26) | `CHANGELOG.md` |
 

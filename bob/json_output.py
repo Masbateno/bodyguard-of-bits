@@ -91,6 +91,10 @@ SCHEMA_V3_REQUIRED_KEYS = frozenset({
     # nothing in the payload to check it against. Null when the run did not
     # time itself. Additive within v3.
     "duration_seconds",
+    # v0.52.0 (B-087): what the run was asked to read — ``partial`` true when
+    # --check or --skip narrowed it, with the sections named. Until then a
+    # script had to infer it from domain_scores' ``reason``. Additive within v3.
+    "scope",
 })
 
 # Additional top-level keys present in v3 only when ``full=True``.
@@ -124,6 +128,23 @@ def _target_met(engine, config) -> "bool | None":
     if t is None:
         return None
     return not (engine.score < t or getattr(engine, "score_is_uncertain", False))
+
+
+def _scope(config) -> dict:
+    """What --check and --skip took out of this run.
+
+    ``check`` and ``skip`` are the filters as given — prefixes, so ``fire``
+    stands for three sections, and a filter can match nothing —;
+    ``sections_left_out`` the sections they took out, by their names, and
+    ``partial`` whether there is any: ``--skip=firewall`` names a section
+    always read, takes nothing out, and the run stays whole. The profile's
+    own choices are not filters (``domain_scores`` says them).
+    """
+    from bob.runner import sections_left_out
+    check = sorted(getattr(config, "check_only", None) or ())
+    skip = sorted(getattr(config, "skip_checks", None) or ())
+    left_out = [] if config is None else sections_left_out(config)
+    return {"partial": bool(left_out), "check": check, "skip": skip, "sections_left_out": left_out}
 
 
 def build_json_data(
@@ -275,6 +296,7 @@ def _build_v3(
         # the exit condition exactly, uncertainty included.
         "target":          _target(config),
         "target_met":      _target_met(engine, config),
+        "scope":           _scope(config),
         "score_low":       engine.score_span[0],
         "score_high":      engine.score_span[1],
         "unscored_domains": sorted(getattr(engine, "blinded_domains", []) or []),

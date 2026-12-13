@@ -23,7 +23,7 @@ from bob.tui import _keys
 #: (something marked, a report with neighbours…).
 SCREENS: "tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]" = (
     ("hub", (
-        ("hub", ("bob.tui.switch:_HUB_KEYS",)),
+        ("hub", ("bob.tui.switch:_HUB_KEYS", "bob.tui.switch:_HUB_SUMMARY_KEYS")),
         ("needs_root", ("bob.tui.switch:_SAID_KEYS", "bob.tui.switch:_SAID_ROOT_KEYS")),
     )),
     ("team", (
@@ -152,8 +152,11 @@ SCREENS: "tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]" = (
     )),
     # v0.51.0 (B-076) — the services (F8).
     ("services", (
+        # v0.52.0 — F8 opens on a menu of the service managers (systemd, OpenRC).
+        ("services_menu", ("bob.tui.services:_MENU_KEYS",)),
         ("services", ("bob.tui.services:_LIST_KEYS", "bob.tui.services:_LIST_SERVICES_KEYS",
                       "bob.tui.services:_LIST_ALL_KEYS", "bob.tui.services:_LIST_MINE_KEYS",
+                      "bob.tui.services:_LIST_RC_SERVICES_KEYS", "bob.tui.services:_LIST_RC_ALL_KEYS",
                       "bob.tui.services:_LIST_EMPTY_KEYS", "bob.tui.services:_LIST_STOP_KEYS",
                       "bob.tui.services:_LIST_START_KEYS",
                       "bob.tui.services:_NONE_KEYS")),

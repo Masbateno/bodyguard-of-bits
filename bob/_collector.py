@@ -415,9 +415,10 @@ def _service_verb(v) -> bool:
 
 
 def _service_unit(v) -> bool:
-    """v0.51.0 (B-076) — a service unit's name as BOB passes it (never an option, never a pattern)."""
-    from bob.service_control import UNIT_RE
-    return type(v) is str and bool(UNIT_RE.fullmatch(v))
+    """v0.51.0 (B-076) — a service unit's name as BOB passes it (never an option, never a pattern);
+    v0.52.0, or an OpenRC script's."""
+    from bob.service_control import valid_name
+    return valid_name(v)
 
 
 def _service_argv(v) -> bool:
