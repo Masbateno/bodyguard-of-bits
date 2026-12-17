@@ -148,6 +148,13 @@ _COINCIDENCES = {
     "seconds",
     "secondes",
     "s",
+    # v0.53.0 (B-081) made the SSH directive count 71, equal to two unrelated
+    # figures: README_TECH_FR's "71 à 108 s" (a Pi Zero W audit's duration,
+    # a range) and README_DEV's "71 of them" / "71 d'entre elles" (explain
+    # keys whose prose has the three profile sections).
+    "à",
+    "of",
+    "d",
 }
 
 _PATTERN = re.compile(

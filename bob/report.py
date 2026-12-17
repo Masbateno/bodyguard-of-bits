@@ -24,6 +24,7 @@ Usage:
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 from datetime import datetime
@@ -31,6 +32,9 @@ from pathlib import Path
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
+
+#: v0.53.0 (B-093) — reports one folder may take within one second.
+_MAX_SAME_SECOND = 99
 
 _SEPARATOR = "=" * 62
 _THIN_SEP  = "-" * 62
@@ -189,8 +193,14 @@ class AuditReport:
         dfd = os.open(str(path.parent), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
         try:
             refuse_if_redirected(path.parent, fd_real_path(dfd))
+            # v0.53.0 (B-093) — created, never reused: O_EXCL instead of
+            # O_TRUNC. Named to the second, two audits started in the same
+            # second in one folder (the team's shared folder; a cron job and a
+            # run by hand) opened the same file and the second truncated the
+            # first. An existing name — a report, or anything planted there —
+            # is FileExistsError; :meth:`open` takes the next free name.
             fd = os.open(path.name,
-                         os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC,
+                         os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
                          0o600, dir_fd=dfd)
         finally:
             os.close(dfd)
@@ -232,12 +242,20 @@ class AuditReport:
             OSError: If the file cannot be created.
         """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename  = f"bob_{timestamp}.log"
-        path      = directory / filename
-
-        instance = cls(path=path)
-        logger.debug("Report opened: %s", path)
-        return instance
+        # v0.53.0 (B-093) — bob_<stamp>.log, else bob_<stamp>_2.log, _3…: each
+        # sorts after the one before it ("_" after "."), and every reader of
+        # the folder keeps its bob_*.log (--manage-logs, the history, the
+        # shared folder, the scheduled audit's script).
+        for n in range(1, _MAX_SAME_SECOND + 1):
+            path = directory / (f"bob_{timestamp}.log" if n == 1 else f"bob_{timestamp}_{n}.log")
+            try:
+                instance = cls(path=path)
+            except FileExistsError:
+                continue
+            logger.debug("Report opened: %s", path)
+            return instance
+        raise FileExistsError(errno.EEXIST, f"{_MAX_SAME_SECOND} reports already named for this second",
+                              str(directory / f"bob_{timestamp}.log"))
 
     @classmethod
     def null(cls) -> "NullReport":

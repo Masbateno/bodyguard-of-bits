@@ -430,7 +430,7 @@ _OP_TONE = {"init": "good", "grant": "good", "revoke": "bad", "remove": "bad",
 _KIND_TONE = {"cron_created": "good", "address_added": "good",
               "cron_removed": "bad", "address_removed": "bad", "report_deleted": "bad",
               "journals_altered": "bad", "altered": "bad",
-              "cron_schedule": "neutral", "cron_email": "neutral"}
+              "cron_schedule": "neutral", "cron_email": "neutral", "cron_to_timer": "neutral"}
 #: v0.43.0 (user, 23 November 2026) — the journal's columns line up: the team's
 #: action word padded to the longest one (revoke, remove), the account to a
 #: fixed width, the configuration's action word to the longest one. The
@@ -479,6 +479,9 @@ def event_text(event: Event, t) -> str:
         what = t(f"team_mail.what.{d.get('what', '')}")
         if d.get("day"):
             what += f" {d.get('day')}"
+        if d.get("reported"):
+            # v0.53.0 — handed to sendmail by that account, written by root as it reported.
+            what += " " + t("team_mail.reported_by", account=str(d.get("reported")))
         if d.get("outcome") == "sent":
             return _lead(t("team.journal.mail_sent", what=what, to=str(d.get("account", ""))), "neutral")
         return _lead(t("team.journal.mail_not_sent", what=what, to=str(d.get("account", "")),
@@ -595,6 +598,7 @@ _EVENT_KEYS = {
     "cron_schedule": "journals.ev.cron_schedule",
     "cron_email": "journals.ev.cron_email",
     "cron_removed": "journals.ev.cron_removed",
+    "cron_to_timer": "journals.ev.cron_to_timer",
     "address_added": "journals.ev.address_added",
     "address_removed": "journals.ev.address_removed",
     "config": "journals.ev.config",

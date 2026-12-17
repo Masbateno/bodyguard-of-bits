@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.52.0-brightgreen)
+![Release](https://img.shields.io/badge/version-0.53.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -287,7 +287,7 @@ sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, kernel, GRUB: e
 bob --manage-services             # systemd services: seen; started, stopped, at boot (asked, your sudo)
 sudo bob --manage-cron            # manage installed jobs
 ```
-Jobs live in `/etc/cron.d/bob-{name}`. Email notification on exit code > 0.
+Jobs live in `/etc/cron.d/bob-{name}` — or, since 0.53.0 on a host run by systemd, in a hardened systemd timer, `/etc/systemd/system/bob-audit-{name}.timer` ([AUTOMATION.md](DOCUMENTS/AUTOMATION.md)). Email notification on exit code > 0.
 
 **Webhooks** (generic JSON or Slack):
 ```

@@ -19,6 +19,7 @@ from bob._privilege import with_privilege
 from bob._tty import prompt_wizard, safe_input
 from bob.config import _EMAIL_RE  # M-1 (v0.5.5): single source of truth
 
+from . import _timer
 from ._io import cron_job_location, install_job, resolve_audit_binary, use_crontab
 from ._options import CRON_LANGS, CRON_PROFILES, build_audit_options, default_dimensions
 from ._parse import (
@@ -31,6 +32,21 @@ from ._parse import (
     make_slug,
     suggest_name,
 )
+
+
+def written_lines(done: dict, t) -> "list[str]":
+    """v0.53.0 (B-055 block B) — what install_job wrote, said: a timer or a
+    cron line; a schedule kept in cron on a systemd host, and why; a cron job
+    of the same name that could not be removed (it would run twice)."""
+    if done.get("timer"):
+        lines = [f"✔ {t('install_cron.timer_written', path=done['cron'])}"]
+    else:
+        lines = [f"✔ {t('install_cron.cron_written', path=done['cron'])}"]
+        if done.get("kept"):
+            lines.append(f"ℹ {t('install_cron.kept_cron')}")
+    if done.get("left"):
+        lines.append(f"⚠ {t('install_cron.left_cron', path=done['left'], error=done.get('left_error', ''), cmd=with_privilege('sudo rm ' + done['left']))}")
+    return lines
 
 
 def _print_wrapped(msg: str, indent: str = "  ") -> None:
@@ -369,14 +385,21 @@ def _run_install_cron_plain(user_config, config, t) -> int:
     if "failed" in done:
         if done["error"] == "no_log_dir":
             print(f"  ✖ {t('install_cron.no_log_dir', cmd=output.command(with_privilege('sudo bob -d')))}")
+        elif done["error"] == "no_scheduler":
+            _print_wrapped(f"✖ {t('install_cron.no_scheduler')}")
         else:
             print(f"  ✖ Cannot write {done['failed']}: {done['error']}")
         return 1
     print(f"  ✔ {t('install_cron.script_written', path=done['script'])}")
-    print(f"  ✔ {t('install_cron.cron_written', path=done['cron'])}")
+    for line in written_lines(done, t):
+        _print_wrapped(line)
 
     print()
     print(f"  ✔ {t('install_cron.done_schedule', name=raw_name, schedule=human)}")
+    # v0.53.0 (B-055 step 5, block A) — under which account the job runs,
+    # and the offer to create bob-audit (bob/cron/_account.py).
+    from bob.cron import _account
+    _account.offer_plain(t)
     return 0
 
 class _CronQuit(Exception):
@@ -390,7 +413,8 @@ def run_install_cron(user_config, config, t) -> int:
     # script, then failed on the cron file and left the script behind. Refuse
     # before the first question instead. v0.26.0: such a host gets its job as
     # a block of root's crontab; only a host with neither is refused.
-    if not CRON_DIR.is_dir() and not use_crontab():
+    # v0.53.0 — a systemd host without cron gets timers (bob/cron/_timer.py).
+    if not CRON_DIR.is_dir() and not use_crontab() and not _timer.available():
         print(f"  ✖ {with_privilege(t('install_cron.no_cron_d', path=str(CRON_DIR)))}", file=_sys.stderr)
         return 1
     if not _sys.stdout.isatty():

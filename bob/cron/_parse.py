@@ -50,11 +50,41 @@ class CronEntry:
     generated: str = ""
     created_at: str = ""
     created_by: str = ""
+    #: v0.53.0 (B-055 block B) — set when the job is a systemd timer
+    #: (bob/cron/_timer.py); cron_path is then its ``.timer``.
+    timer: bool = False
 
     @property
     def key(self) -> str:
         """One identity per job: crontab jobs share a file."""
         return f"{self.cron_path}#{self.crontab_slug}" if self.crontab_slug else str(self.cron_path)
+
+def _runs_as_root(script: "Path | str") -> bool:
+    """v0.53.0 (B-055 step 5, block A) — whether *script* was written before
+    0.53.0: no ``BOB_SCHEDULED=1`` on a line that runs, so its audit stays
+    root (and mails as root) until --install-cron writes it again. Read
+    without following a link, a regular file only, its first 64 KiB; unread,
+    nothing is said (False)."""
+    import os
+    import stat
+    try:
+        fd = os.open(str(script), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False
+        text = os.read(fd, 65536).decode("utf-8", "replace")
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+    return re.search(r"^[^#\n]*\bBOB_SCHEDULED=1 ", text, re.MULTILINE) is None
+
+
+#: The seam the screens read through (tests/conftest.py: never the host's).
+runs_as_root = _runs_as_root
+
 
 def list_installed_crons() -> list[CronEntry]:
     """Return all installed BOB cron entries."""
@@ -80,6 +110,10 @@ def list_installed_crons() -> list[CronEntry]:
         entry = _parse_crontab_block(slug, body)
         if entry:
             entries.append(entry)
+
+    # v0.53.0 — systemd timers (bob/cron/_timer.py).
+    from bob.cron import _timer
+    entries.extend(_timer.installed())
 
     return entries
 

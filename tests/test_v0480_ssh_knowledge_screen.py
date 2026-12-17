@@ -55,8 +55,8 @@ def panel(scr) -> str:
 def test_entry_5_lists_the_base_and_opens_a_directive_s_panel():
     scr = run("1", "5", ENTER, ESC, ESC, ESC, "q")
     frames = flat(scr)
-    index = next(f for f in frames if "Server — sshd_config (41 directives)" in f)
-    assert "Client — ssh_config (21 directives)" in index or "1 PermitRootLogin" in index
+    index = next(f for f in frames if "Server — sshd_config (46 directives)" in f)
+    assert "Client — ssh_config (25 directives)" in index or "1 PermitRootLogin" in index
     assert "Enter" in index or "⏎" in index
     panel = next(f for f in frames if "General knowledge — sshd_config(5)" in f)
     assert "PermitRootLogin — server (sshd_config)" in panel
@@ -69,9 +69,10 @@ def test_entry_5_lists_the_base_and_opens_a_directive_s_panel():
 
 
 def test_the_index_moves_to_a_client_directive():
-    scr = run("1", "5", *([DOWN] * 42), ENTER, ESC, ESC, ESC, "q")
-    before = [f for f in flat(scr) if "Client — ssh_config" in f or "43 Match" in f]
-    assert any("43 Match" in f for f in before)          # the cursor's row scrolled into view
+    # 46 server directives (v0.53.0), then the client's: 47 Host, 48 Match.
+    scr = run("1", "5", *([DOWN] * 47), ENTER, ESC, ESC, ESC, "q")
+    before = [f for f in flat(scr) if "Client — ssh_config" in f or "48 Match" in f]
+    assert any("48 Match" in f for f in before)          # the cursor's row scrolled into view
     panel = next(f for f in flat(scr) if "General knowledge — ssh_config(5)" in f)
     assert "client (ssh_config)" in panel
     assert "Applied: depends on the destination: ssh -G <destination> prints it." in panel

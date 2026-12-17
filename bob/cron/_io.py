@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from bob._atomic import atomic_write as _atomic_write
+from bob.audit_account import LOGS as _ACCOUNT_LOGS
 
 def _needs_pythonpath() -> bool:
     """Whether the generated script must put the package on PYTHONPATH.
@@ -120,6 +121,13 @@ def build_script_content(notify_email: str, log_dir: "Path | str",
         "PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n"
         "export PATH\n"
         f"NOTIFY_EMAILS={shlex.quote(notify_email)}\n"
+        # v0.53.0 — said, read by no command below: until 0.52.0 the mail
+        # took the newest report of this folder. It is the log_dir of the
+        # configuration read when the job was written — the caller's under
+        # sudo (measured in Debian 13, 13 December 2026), not always root's.
+        "# LOG_DIR: the report folder known when this job was written, read by\n"
+        "# nothing below since 0.53.0: the audit writes where its own settings say,\n"
+        f"# {_ACCOUNT_LOGS} as the account bob-audit.\n"
         f"LOG_DIR={shlex.quote(str(log_dir))}\n"
         # M-3 (v0.7.4): use ``${PYTHONPATH:+:$PYTHONPATH}`` to avoid a
         # trailing colon when PYTHONPATH is unset (the default under cron).
@@ -140,50 +148,16 @@ def build_script_content(notify_email: str, log_dir: "Path | str",
         # writes. The wizard's three dimensions are appended (v0.16.1); they
         # arrive pre-validated against closed sets, and are re-checked here
         # because this string lands in a root-owned script.
-        + f"{shlex.quote(str(audit_bin))} --quiet --detailed{_audit_suffix(audit_options)}\n"
-        "RC=$?\n\n"
-        'if [ "$RC" -gt 0 ] && [ -n "$NOTIFY_EMAILS" ]; then\n'
-        '    LOG=$(ls -t "$LOG_DIR"/bob_*.log 2>/dev/null | head -1)\n'
-        '    if [ -n "$LOG" ]; then\n'
-        '        _OLD_IFS=$IFS; IFS=,; set -f\n'
-        '        for _ADDR in $NOTIFY_EMAILS; do\n'
-        '            IFS=$_OLD_IFS\n'
-        "            export AUDIT_LOG=\"$LOG\"\n"
-        "            export AUDIT_EMAIL=\"$_ADDR\"\n"
-        "            export AUDIT_RC=\"$RC\"\n"
-        "            python3 << 'PYTHON_EOF'\n"
-        "import os, re\n"
-        "from bob.report_markdown import send_audit_log_as_html_email\n\n"
-        "hostname = os.uname().nodename\n"
-        "log_file = os.environ.get('AUDIT_LOG')\n"
-        "email = os.environ.get('AUDIT_EMAIL')\n"
-        "score = 'N/A'\n"
-        "if log_file:\n"
-        "    try:\n"
-        "        content = open(log_file, encoding='utf-8', errors='replace').read()\n"
-        # v0.16.0 — the report renders "Score     : ≤ 7/10" when a check could
-        # not read its input. The previous pattern did not match that at all
-        # (\\s* does not consume the ≤), so the subject silently became
-        # "Score N/A" on any host with one unreadable section — which is most
-        # hosts audited without full privileges. The bound is kept in the
-        # subject: dropping it would put a plain number on an email whose
-        # attached report says a ceiling. The prefix is captured as
-        # "any non-digit, non-newline run" rather than the ≤ character, so the
-        # generated cron script stays pure ASCII and carries no encoding
-        # assumption of its own.
-        "        m = re.search(r'Score\\s*:\\s*([^\\d\\n]*)(\\d+/10)', content)\n"
-        "        if m:\n"
-        "            score = m.group(1).strip() + (' ' if m.group(1).strip() else '') + m.group(2)\n"
-        "    except OSError:\n"
-        "        pass\n"
-        "subject = f'[BOB] {hostname} - Score {score}'\n"
-        "if log_file and email:\n"
-        "    send_audit_log_as_html_email(log_file, email, subject)\n"
-        "PYTHON_EOF\n"
-        "        done\n"
-        "        IFS=$_OLD_IFS; set +f\n"
-        "    fi\n"
-        "fi\n"
+        #
+        # v0.53.0 (B-055 step 5, block A — designed with the user, 13 December
+        # 2026) — BOB_SCHEDULED=1 makes the audit split, its child the account
+        # bob-audit when there is one (bob/audit_account.py); the audit mails
+        # its own report as that account (bob/cron/_mail.py). Until 0.52.0
+        # this script mailed it, through a python3 run as root reading the
+        # newest bob_*.log of LOG_DIR — an older report when this run wrote
+        # none (B-094). LOG_DIR stays, as information (above).
+        + "BOB_SCHEDULED=1 BOB_NOTIFY_EMAILS=\"$NOTIFY_EMAILS\" "
+        + f"exec {shlex.quote(str(audit_bin))} --quiet --detailed{_audit_suffix(audit_options)}\n"
     )
 
 # ---------------------------------------------------------------------------
@@ -200,8 +174,12 @@ def apply_cron_schedule(entry, schedule_expr: str) -> str:
     cron file. Returns an empty string on success, or the OSError string on
     read/write failure (caller renders it to the user).
     """
-    if getattr(entry, "crontab_slug", ""):
-        err = _apply_crontab_schedule(entry, schedule_expr)
+    if getattr(entry, "crontab_slug", "") or getattr(entry, "timer", False):
+        if getattr(entry, "timer", False):     # v0.53.0 — a systemd timer
+            from bob.cron import _timer
+            err = _timer.set_schedule(entry, schedule_expr)
+        else:
+            err = _apply_crontab_schedule(entry, schedule_expr)
         if not err:
             _trace_cron("cron_schedule", entry, schedule=schedule_expr)
         return err
@@ -253,7 +231,12 @@ def apply_cron_email(entry, new_email: str) -> tuple[str, int]:
           (the caller may want to warn the user).
     """
     try:
-        if getattr(entry, "crontab_slug", ""):
+        if getattr(entry, "timer", False):     # v0.53.0 — a systemd timer
+            from bob.cron import _timer
+            err = _timer.set_email(entry, new_email)
+            if err:
+                return (err, 0)
+        elif getattr(entry, "crontab_slug", ""):
             err = _apply_crontab_email(entry, new_email)
             if err:
                 return (err, 0)
@@ -339,8 +322,12 @@ def use_crontab() -> bool:
 def cron_job_location(slug: str) -> "tuple[Path, bool]":
     """Where the job *slug* lives (a cron.d file or root's crontab), and
     whether it is already there."""
-    from bob.cron import _crontab
+    from bob.cron import _crontab, _timer
     from bob.cron._parse import CRON_DIR
+    # v0.53.0 — a timer of the same name is the job too (bob/cron/_timer.py).
+    timer = _timer.UNIT_DIR / f"{_timer.PREFIX}{slug}.timer"
+    if timer.exists():
+        return timer, True
     if use_crontab():
         return _crontab.ROOT_CRONTAB, _crontab.has_block(slug)
     path = CRON_DIR / f"bob-{slug}"
@@ -381,8 +368,10 @@ def write_cron_job(slug: str, raw_name: str, notify_email: str, schedule_expr: s
 
 def remove_cron_job(entry) -> None:
     """Delete the job's cron.d file or its block of root's crontab. Raises OSError."""
-    from bob.cron import _crontab
-    if getattr(entry, "crontab_slug", ""):
+    from bob.cron import _crontab, _timer
+    if getattr(entry, "timer", False):         # v0.53.0 — a systemd timer
+        _timer.remove(entry)
+    elif getattr(entry, "crontab_slug", ""):
         _crontab.remove_block(entry.crontab_slug)
     else:
         entry.cron_path.unlink()
@@ -436,23 +425,55 @@ def install_job(raw_name: str, notify_email: str, schedule_expr: str, audit_opti
         _atomic_write(script_path, build_script_content(notify_email, log_dir, audit_options), mode=0o755)
     except OSError as exc:
         return {"failed": str(script_path), "error": str(exc)}
+    # v0.53.0 (B-055 step 5, block B) — a systemd host gets a timer and a
+    # hardened service (bob/cron/_timer.py); cron keeps a schedule systemd
+    # cannot say exactly, and a host without systemd. The job it replaces,
+    # of the same name, is removed once the new one is in place: never two.
+    from bob.cron import _timer
+    before = next((e for e in _parse.list_installed_crons()
+                   if (_timer.slug_of(e.cron_path) if e.timer else
+                       e.crontab_slug or e.cron_path.name[len("bob-"):]) == slug), None)
+    as_timer = _timer.available() and _timer.oncalendar(schedule_expr) is not None
+    kept = "" if as_timer or not _timer.available() else "untranslatable"
+    if not as_timer and not use_crontab() and not _parse.CRON_DIR.is_dir():
+        try:
+            script_path.unlink()
+        except OSError:
+            pass
+        return {"failed": "", "error": "no_scheduler"}
     cron_path, _exists = cron_job_location(slug)
+    if as_timer:
+        cron_path = _timer.timer_path(slug)   # what a failure names: the timer, not a cron file
     try:
-        cron_path = write_cron_job(slug, raw_name, notify_email, schedule_expr, script_path,
-                                   datetime.now().strftime("%Y-%m-%d"))
+        if as_timer:
+            if before is not None and before.timer:
+                _timer.remove(before)
+            cron_path = _timer.write(slug, raw_name, notify_email, schedule_expr, script_path)
+            _trace_cron("cron_created", name=raw_name, schedule=schedule_expr, email=notify_email)
+        else:
+            if before is not None and before.timer:
+                _timer.remove(before)
+            cron_path = write_cron_job(slug, raw_name, notify_email, schedule_expr, script_path,
+                                       datetime.now().strftime("%Y-%m-%d"))
     except OSError as exc:
         try:
             script_path.unlink()          # v0.25.1: no script no cron entry will ever run
         except OSError:
             pass
         return {"failed": str(cron_path), "error": str(exc)}
+    if as_timer and before is not None and not before.timer:
+        try:
+            remove_cron_job(before)
+        except OSError as exc:
+            return {"script": str(script_path), "cron": str(cron_path), "timer": True,
+                    "kept": "", "left": str(before.cron_path), "left_error": str(exc)}
     try:
         root_cfg = UserConfig.load(path=Path("/root/.config/bob/config.conf"))
         if not root_cfg.get("log_dir"):
             root_cfg.set("log_dir", str(log_dir))
     except OSError:
         pass
-    return {"script": str(script_path), "cron": str(cron_path)}
+    return {"script": str(script_path), "cron": str(cron_path), "timer": as_timer, "kept": kept}
 
 
 def _installed(key: str):
@@ -494,3 +515,41 @@ def remove_job(key: str) -> str:
         except OSError as exc:
             err = err or str(exc)
     return err
+
+
+def to_timer(key: str) -> str:
+    """v0.53.0 (B-055 step 5, block B; the user's choice, 14 December 2026) —
+    the installed cron job *key* moved to a systemd timer, on request only:
+    the timer written, enabled and read back first, the cron line removed
+    after; "" or what went wrong (the cron job then stays as it was). When the
+    cron line cannot be removed, the timer is taken back (outside review, 14
+    December 2026: until then both stayed, and each ran the audit); should
+    that fail too, both are said active, with their paths."""
+    from bob.cron import _timer
+    entry = _installed(key)
+    if entry is None:
+        return f"no BOB job {key}"
+    if entry.timer:
+        return f"{key} is a timer already"
+    if not _timer.available():
+        return "no systemd on this host"
+    if _timer.oncalendar(entry.schedule_expr) is None:
+        return f"no OnCalendar says {entry.schedule_expr!r} exactly"
+    slug = entry.crontab_slug or entry.cron_path.name[len("bob-"):]
+    if entry.legacy:
+        return "a job of 0.12 (/etc/cron.d/bob): install it again with --install-cron"
+    try:
+        timer = _timer.write(slug, entry.name, entry.email, entry.schedule_expr, entry.script_path)
+    except (OSError, ValueError) as exc:
+        return str(exc)
+    try:
+        remove_cron_job(entry)
+    except OSError as exc:
+        why = _timer.withdraw(slug)
+        if why:
+            return (f"{entry.cron_path} could not be removed ({exc}), nor the timer {timer} "
+                    f"({why}): both are active and each runs the audit — remove one")
+        return (f"{entry.cron_path} could not be removed ({exc}): the timer was taken back, "
+                f"the cron job stays as it was")
+    _trace_cron("cron_to_timer", entry, timer=str(timer))
+    return ""

@@ -320,7 +320,9 @@ class TestOneWayToConfirm:
         assert "_ch.confirm_text(t, t('manage_logs.confirm_prompt'" in ml        # report list
         assert ml.count("_chrome.ask_confirm(stdscr, curses, t, ") == 2           # notes, folders
         assert "_chrome.confirm_text(t, t('tui.confirm_delete'" in cron          # job list
-        assert cron.count("_chrome.ask_confirm(stdscr, _curses, t,") == 2        # address book, overwrite
+        # address book, overwrite; v0.53.0 — the account bob-audit's commands,
+        # and a cron job moved to a systemd timer (block B)
+        assert cron.count("_chrome.ask_confirm(stdscr, _curses, t,") == 4
         assert not re.search(r"getch\(\) in \(ord\(\"y\"\)", ml + cron)
 
     def test_the_plain_report_list_says_which_number_is_missing(self, tmp_path, capsys):

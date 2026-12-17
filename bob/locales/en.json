@@ -903,7 +903,25 @@
     "invalid_network": "Unrecognised choice",
     "audit_command": "Scheduled command: {command}",
     "bob_binary_missing": "The script calls {path}, which does not exist on this host, so every scheduled run would fail. Run sudo ~/.local/bin/bob --install-completion first (it creates /usr/local/bin/bob), then install the job again.",
-    "new_title": "New scheduled audit"
+    "new_title": "New scheduled audit",
+    "account": {
+      "ok": "The scheduled audit runs as the account {account}: its reports in {logs}, its settings in {config}.",
+      "unfit": "The account {account} {why}: the scheduled audit will run as root, and say why. BOB never changes an existing account.",
+      "absent": "The account {account} does not exist: the scheduled audit will run as root, and say so in its report.",
+      "no_tool": "Neither useradd nor busybox adduser, or no shell that refuses a login, on this machine: BOB has no command to create it.",
+      "create_head": "These commands create it — a system account, no password, a shell that refuses a login, its own group, a home only it can read:",
+      "copy_head": "Then, once, root's settings the scheduled audit used until now ({files}) are copied to it:",
+      "ask": "Run these commands now? [y/N]",
+      "declined": "Nothing done: the scheduled audit will run as root until {account} exists.",
+      "run_confirm": "Create {account} now ({count} commands)?",
+      "step_failed": "Stopped at: {command} (code {code}).",
+      "made": "{account} read again: fit. The scheduled audit now runs as it; its reports in {logs}.",
+      "not_made": "{account} read again: it {why}. The scheduled audit will run as root."
+    },
+    "timer_written": "Timer written: {path} (hardened service beside it, no catching up of a missed run)",
+    "kept_cron": "Kept in cron: systemd cannot say this schedule exactly (a day of the month and a day of the week both set — cron runs on either, a timer only on both — or a stepped day of the week).",
+    "no_scheduler": "Nothing written: this host has no cron, and systemd cannot say this schedule exactly. Choose another schedule.",
+    "left_cron": "The previous cron job {path} could not be removed ({error}): the audit would run twice — remove it: {cmd}"
   },
   "manage_cron": {
     "title": "BOB CRON MANAGEMENT",
@@ -919,6 +937,7 @@
     "prompt_quit": "Press Enter or 'q' to quit.",
     "email_label": "email",
     "legacy_tag": "legacy",
+    "as_root_tag": "before 0.53.0: runs as root until sudo bob --install-cron writes it again",
     "confirm_delete": "Delete cron '{name}'? [y/N]",
     "confirm_delete_multi": "Delete {count} cron jobs ({names})? [y/N]",
     "confirm_delete_all": "Delete ALL {count} cron jobs? [y/N]",
@@ -959,7 +978,15 @@
     "no_crons_new": "No scheduled audit yet — n creates one",
     "email_store_ex_test": "send a test message to address 1",
     "email_store_test_number": "Number of the address to test:",
-    "email_store_test_bad_number": "Not an address number (1 to {count})."
+    "email_store_test_bad_number": "Not an address number (1 to {count}).",
+    "timer_tag": "systemd timer",
+    "cron_tag": "cron",
+    "to_timer_option": "Move it to a hardened systemd timer",
+    "to_timer_what": "BOB will write {service} (a hardened service running {script}) and {timer} (OnCalendar={calendar}, no catching up, as cron), run systemctl daemon-reload and systemctl enable --now {unit}, read back that the timer is enabled — and only then remove {cron}. If anything fails, the cron job stays as it is.",
+    "to_timer_confirm": "Move '{name}' to a systemd timer? [y/N]",
+    "to_timer_done": "'{name}' now runs from the systemd timer {unit}; its cron job is removed.",
+    "to_timer_failed": "'{name}' not moved: {error}",
+    "to_timer_question": "Move '{name}' to a systemd timer?"
   },
   "email_prompt": {
     "title": "Notification email(s):",
@@ -1576,6 +1603,7 @@
       "scheme_invalid": "Webhook URL must start with https:// (or http:// with BOB_WEBHOOK_ALLOW_INSECURE=1): {url}",
       "plain_http_insecure": "Webhook URL is plain http:// — audit payload would be sent unencrypted. Use https:// or set BOB_WEBHOOK_ALLOW_INSECURE=1 to override: {url}",
       "http_status": "HTTP {code} from webhook: {reason}",
+      "redirected": "The webhook answered HTTP {code} and pointed elsewhere ({location}): BOB does not follow it, and the message counts as not delivered",
       "connection_failed": "Webhook connection failed: {reason}",
       "request_error": "Webhook request error: {exc}",
       "non_2xx_status": "Webhook returned non-2xx status: {status}"
@@ -4658,7 +4686,8 @@
     "summary_detail": "systemd-analyze's exposure score is a relative hardening guide — a high score is the common default and does not by itself mean a service is vulnerable. Inspect a unit with: systemd-analyze security <unit>",
     "worst": "Least-hardened running service(s): {units}",
     "more_unsafe": "Other running service(s) systemd-analyze rates UNSAFE ({count}): {units}",
-    "exposed_units": "Running service(s) systemd-analyze rates EXPOSED ({count}): {units}"
+    "exposed_units": "Running service(s) systemd-analyze rates EXPOSED ({count}): {units}",
+    "own_unit": "The unit this audit runs in ({unit}) is not counted: it is the audit, not one of the host's services."
   },
   "container_security": {
     "detected": "Running inside a {runtime} container — auditing the container's own isolation posture",
@@ -5440,7 +5469,8 @@
         "done": "done, read by root",
         "not_done": "not seen done by root",
         "unmeasured": "nothing root can read"
-      }
+      },
+      "cron_to_timer": "scheduled audit moved to a systemd timer — {name} ({timer})"
     },
     "size": "{size} of {ceiling} (past it, archived — nothing is cut)",
     "size_absent": "not created yet",
@@ -5877,6 +5907,10 @@
       "title": "A choice",
       "body": "Choose one option, with Enter or its number."
     },
+    "cron_account": {
+      "title": "The account of the scheduled audits",
+      "body": "Since 0.53.0 a scheduled audit runs as the system account bob-audit, not as root: root only reads what the audit asks of it. The account missing, the commands that create it are shown here exactly as they will run, through your sudo or doas, with the copy of root's settings (config.conf, ignore.yml) the scheduled audit used until now. x asks once, then runs them one after the other; the first that fails stops the rest. The account is then read again — a code 0 proves nothing. An account that exists but does not fit is said, never changed."
+    },
     "masters": {
       "title": "The masters and their mail",
       "body": "Who leads the team, and how the masters hear of it.\n- The masters (★): every attribute; at most three; only a master names one (n) or removes one (d), never the last; t hands your own role over — you stay in the team with no attribute. Each change is written to the team journal, in red, and mailed to the other masters.\n- Your address: Enter on your row opens your address book, the one of --manage-cron (h there says more). Each master chooses their own; it is kept in /etc/bob/team-mail.conf, readable by root alone.\n- e on a master's row sends a test message to their address (accepted is not delivered).\n- When: each action outside a perimeter; the first of the day and a daily summary (the default); the summary only; never. An action with no login session (cron) is not mailed, only summarised.\n- The daily summary: the day's team journal, or \"nothing to report\" — a sign of life — and whether its chain is intact. A systemd timer sends it (cron without systemd); a time missed while the machine was off goes at the next boot, marked late.\nA mail not sent is written to the team journal with its reason; \"handed to sendmail\" is not \"delivered\". --offline sends nothing."
@@ -6232,7 +6266,8 @@
       "offline": "offline mode (--offline)",
       "no_sendmail": "no sendmail on this machine",
       "rejected": "sendmail refused it",
-      "error": "it could not be handed to sendmail"
+      "error": "it could not be handed to sendmail",
+      "unreported": "the account bob-audit, which was to hand it to sendmail, never said whether it did"
     },
     "footer": "Sent by BOB on {host}. Mails to the masters: {when}; daily summary at {at}. To change it: sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Every mail is written to the team journal (bob --team-journal).",
     "footer_no_summary": "Sent by BOB on {host}. Mails to the masters: {when}. To change it: sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Every mail is written to the team journal (bob --team-journal).",
@@ -6266,7 +6301,9 @@
       "events": "{count} event(s) in the team journal that day:",
       "nothing": "Nothing to report: no action outside a declared perimeter, no change of the team that day.",
       "chain_intact": "The team journal's chain is intact ({count} lines).",
-      "chain_broken": "The team journal's chain is BROKEN — {line}."
+      "chain_broken": "The team journal's chain is BROKEN — {line}.",
+      "as_root": "Sent as root: the account {account} {why}.",
+      "old_timer": "Sent as root: this summary's timer was written before 0.53.0. sudo bob --team mail-at {at} writes it again, and the account bob-audit sends it from then on."
     },
     "missed": {
       "machine_off": "the machine was off (no boot of the system log covers that time)",
@@ -6283,7 +6320,10 @@
     "no_scheduler": "No systemd nor cron here: the daily summary is not scheduled — run sudo bob --team mail-summary each day.",
     "unscheduled": "Daily summary no longer scheduled ({path} removed).",
     "binary_missing": "The daily summary is not scheduled: it would call {path}, which does not exist here. Run sudo ~/.local/bin/bob --install-completion first (it creates /usr/local/bin/bob), then set the mail again.",
-    "summary_first_due": "Daily summary: nothing due yet — the first goes on {day} at {at} (the masters' mail was set after that time today)."
+    "summary_first_due": "Daily summary: nothing due yet — the first goes on {day} at {at} (the masters' mail was set after that time today).",
+    "child_ended": "The account {account} ended with code {code}.",
+    "split_failed": "Sent as root: the account bob-audit could not be started ({error}).",
+    "reported_by": "(as reported by {account})"
   },
   "mail_test": {
     "subject": "BOB — test message from {host}",
@@ -6787,10 +6827,30 @@
         "why": "A graphical application of the server, on your screen.",
         "danger": "The manual names the risk: the client's display may be exposed to attack when forwarding is asked. Turning it off does not stop an account with a shell from forwarding X11 by itself."
       },
+      "allowstreamlocalforwarding": {
+        "what": "Whether forwarding of Unix-domain sockets through SSH is allowed (ssh -L or -R with a socket path): yes or all (the default), no, local, remote.",
+        "why": "A forwarded socket is a passage to a service that listens on no port — a database, Docker's socket, an agent; no closes it for accounts that do not need it.",
+        "danger": "Measured: AllowTcpForwarding no refuses socket forwarding too, and so does a PermitOpen other than any; the reverse does not hold — with AllowStreamLocalForwarding no, TCP ports are still forwarded. As for TCP, the manual says it: an account with a shell can install its own relay."
+      },
+      "permitopen": {
+        "what": "The destinations a client may reach through a local forwarding (ssh -L): host:port separated by spaces, * for any host or any port; any (the default) or none. Only the first PermitOpen line counts.",
+        "why": "An account that needs one tunnel (a database, a web console) gets that one, and nothing else on this server's network.",
+        "danger": "Measured: a destination not listed is refused when the tunnel is used, not at login — ssh -L starts, the connection through it closes at once and sshd logs \"the request was denied\". Any value other than any also refuses socket forwarding. It does not limit ssh -R: PermitListen does."
+      },
+      "permitlisten": {
+        "what": "The ports a client may open on this server through a remote forwarding (ssh -R): [host:]port separated by spaces, * for any; any (the default) or none. Only the first PermitListen line counts.",
+        "why": "A client that publishes one service back (a reverse tunnel for support) gets one port on this server, not every free one.",
+        "danger": "Measured: a port not listed is refused (the client says \"remote port forwarding failed\"); a socket path is not limited — ssh -R to a socket passed under PermitListen none, AllowStreamLocalForwarding decides it. AllowTcpForwarding local or no refuses every ssh -R, whatever PermitListen lists."
+      },
       "permituserenvironment": {
         "what": "Whether sshd reads ~/.ssh/environment and the environment= options of authorized_keys: no (the default), yes, or a list of variable names (LANG,LC_*).",
         "why": "A variable set per key or per account at login.",
         "danger": "The manual warns: variables such as LD_PRELOAD may let an account get around restrictions."
+      },
+      "acceptenv": {
+        "what": "The environment variables a client may send (SendEnv, SetEnv) that sshd copies into the session: names, with * and ? as wildcards, separated by spaces; several lines add up. None by default; Debian, Ubuntu, Mint and Kali ship LANG LC_* (with COLORTERM NO_COLOR since Debian 13 and Ubuntu 26.04), Fedora COLORTERM, openSUSE Leap LANG and the LC_ variables by name, Alpine nothing.",
+        "why": "Your language and your terminal's colours follow you onto the server.",
+        "danger": "Measured: an accepted variable reaches a ForceCommand too — with LD_PRELOAD accepted, the forced command's loader tried to load the file the client named. A restricted account (ForceCommand, a limited shell) should accept no variable that changes what a program runs; a wildcard such as LC_* accepts every name that starts that way."
       },
       "forcecommand": {
         "what": "Runs this command whatever the client asked (shell, command, subsystem); the asked one stays in SSH_ORIGINAL_COMMAND. internal-sftp gives sftp only. Most useful in a Match block.",
@@ -6856,6 +6916,11 @@
         "what": "The host key signature algorithms the server offers.",
         "why": "It keeps a client from being offered an old signature (ssh-rsa, with SHA-1).",
         "danger": "Measured with OpenSSH 9.6: a client that knows this server only by a key type left out takes the key offered for a changed key — with ask, the default, it refuses with the man-in-the-middle warning until that line leaves its known_hosts; a client sharing none of the algorithms left cannot connect (no matching host key type found)."
+      },
+      "pubkeyacceptedalgorithms": {
+        "what": "The signature algorithms sshd accepts for public-key login, comma-separated; a leading +, - or ^ adds to, removes from or puts first in the default list. ssh-rsa (an RSA signature made with SHA-1) is in the default list of no version recorded here. PubkeyAcceptedKeyTypes is its former name, still accepted.",
+        "why": "An RSA key still logs in with SHA-2 signatures (rsa-sha2-256, rsa-sha2-512): only a client too old to make them needs ssh-rsa.",
+        "danger": "Measured: +ssh-rsa lets an RSA key log in with a SHA-1 signature again, refused by default. A list without an RSA algorithm turns away every RSA key (\"Permission denied (publickey…)\"): check each account has a key of a listed type before reloading sshd."
       },
       "loglevel": {
         "what": "How much sshd writes to the log: QUIET, FATAL, ERROR, INFO, VERBOSE, DEBUG (DEBUG1) to DEBUG3.",
@@ -6924,6 +6989,11 @@
         "why": "A bastion in front of internal machines, without forwarding your agent to it.",
         "danger": "The destination's settings are not applied to the jump host (the manual): give it a Host section of its own. ProxyJump and ProxyCommand compete: the first one read wins."
       },
+      "proxycommand": {
+        "what": "A command that carries the connection in place of ssh's own: ssh talks to it through its input and output. Run through your shell (measured: a redirection in it works); %h and %p give the host and the port; none (the default) connects directly.",
+        "why": "A machine reached only through something else: a relay, a proxy, a tunnel tool.",
+        "danger": "It runs with your rights at every connection: a ProxyCommand from a configuration you did not write runs as you. Measured: the host key is still checked under the name you typed, not where the command leads; a host name typed with shell characters in it is refused before the command runs (\"hostname contains invalid characters\"); ProxyCommand and ProxyJump compete, the first one read wins."
+      },
       "forwardagent": {
         "what": "Whether your ssh-agent is forwarded to the remote machine: no, yes, a socket path, or $VARIABLE.",
         "why": "From that server, reach a third machine with your agent's keys, without copying them.",
@@ -6949,6 +7019,16 @@
         "why": "A separate file per network (a lab, short-lived machines).",
         "danger": "/dev/null forgets every key you accepted: each connection is a first one (ask asks again every time), and a changed key passes for a new one — unless the host is also in the system-wide file (GlobalKnownHostsFile), still checked."
       },
+      "globalknownhostsfile": {
+        "what": "The system-wide files of host keys, read for every account beside its own (UserKnownHostsFile), separated by spaces: /etc/ssh/ssh_known_hosts and /etc/ssh/ssh_known_hosts2 by default. Only the first line counts.",
+        "why": "An administrator publishes the keys of the organisation's servers once: no account has to accept them at its first connection.",
+        "danger": "Measured: a key held there is trusted without a question, even with your own file emptied (UserKnownHostsFile /dev/null) and StrictHostKeyChecking yes. Whoever can write that file decides which servers this machine's accounts trust: it should belong to root and be writable by root only."
+      },
+      "knownhostscommand": {
+        "what": "A command whose output, in the format of known_hosts, adds host keys to those of the files; run after the files are read, as your account, without a shell (measured: a pipe in it fails). Tokens: %H the host, %I why it is called, %t the key type. Unset (none) by default.",
+        "why": "Host keys kept in one place (a directory, a service) without copying a file onto every machine.",
+        "danger": "Measured: whatever it prints is trusted like a line of known_hosts, without a question. It runs at every connection (twice: to order the algorithms, then for the host). When it fails (a non-zero exit), the connection stops — even for a host your files know."
+      },
       "hashknownhosts": {
         "what": "yes: names and addresses added to known_hosts are hashed. Existing lines are not converted (ssh-keygen -H does it).",
         "why": "A known_hosts that leaks does not list the machines you reach.",
@@ -6968,6 +7048,11 @@
         "what": "Whether a key used from a file is added to the running agent: no, yes, ask, confirm (each use confirmed), or a lifetime (1h).",
         "why": "The passphrase typed once, for a time you choose.",
         "danger": "yes keeps the key for the agent's default lifetime, without limit unless the agent was started with one: prefer a lifetime, or confirm."
+      },
+      "identityagent": {
+        "what": "The socket of the agent ssh asks for keys: a path, SSH_AUTH_SOCK (the variable's value, as when it is unset), a variable's name after $, or none (no agent). Only the first line counts.",
+        "why": "One agent per use (work, a hardware key, a password manager's agent), or none where no key of the agent should be offered.",
+        "danger": "Measured: with none, or a path where no agent listens, the agent's keys are not offered — a login that relied on them is refused. An agent gives its keys to whoever can open its socket: its folder is 0700 for its account; another account is refused, root opens it all the same."
       },
       "passwordauthentication": {
         "what": "Whether ssh tries the password method. keyboard-interactive is another method (KbdInteractiveAuthentication), through which a server's PAM asks a password all the same.",
@@ -9159,5 +9244,22 @@
     },
     "firmware_version": "version {version}",
     "pci_no_lspci": "{count} PCI devices; their names need lspci (pciutils), absent here"
+  },
+  "audit_account": {
+    "ran_as_root": "This scheduled audit ran as root: the account {account} {why}.",
+    "why": {
+      "absent": "does not exist",
+      "root": "has uid 0",
+      "own_group": "does not have a primary group of its own",
+      "team_group": "is a member of the team's group",
+      "shell": "has a shell that lets someone log in",
+      "home": "has another home than /var/lib/bob/audit",
+      "home_state": "has a home that is missing, a link, not its own or open to others"
+    },
+    "create_hint": "sudo bob --install-cron offers to create it."
+  },
+  "cron_mail": {
+    "no_report": "BOB: this scheduled audit (exit {code}) wrote no report: no mail sent",
+    "not_sent": "BOB: the mail to {address} could not be handed to the mail system (report {path})"
   }
 }

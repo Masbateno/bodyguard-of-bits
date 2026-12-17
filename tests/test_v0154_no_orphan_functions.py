@@ -94,7 +94,21 @@ class TestNoPublicFunctionIsOrphaned:
         assert single, "harness check: no singly-called function to verify against"
         assert not (set(single) & set(o.split()[-1] for o in orphans()))
 
-    def test_generated_code_counts_as_a_call(self):
-        """cron/_io.py writes a helper script that imports from bob."""
-        _, literals = _references()
-        assert "send_audit_log_as_html_email" in literals
+    def test_generated_code_counts_as_a_call(self, monkeypatch):
+        """A name found only in a string counts as a call: code BOB generates
+        may call it. v0.53.0 — the cron script that imported
+        send_audit_log_as_html_email that way runs no python any more (the
+        audit mails its own report, bob/cron/_mail.py): the rule is proven on
+        a string of this test's own instead."""
+        import sys
+        from collections import defaultdict
+        here = sys.modules[__name__]
+        monkeypatch.setattr(here, "_public_defs",
+                            lambda: {"generated_only": ("bob/x.py", 1), "never_called": ("bob/y.py", 2)})
+        monkeypatch.setattr(here, "_references",
+                            lambda: (defaultdict(int), "from bob.x import generated_only"))
+        assert orphans() == ["bob/y.py:2 never_called"]
+
+    def test_the_report_mailer_is_called_by_code_since_0530(self):
+        refs, _ = _references()
+        assert refs["send_audit_log_as_html_email"] >= 1

@@ -234,6 +234,8 @@ _NESTED = {
     "bob.tui.cron._STORE_KEYS",
     "bob.tui.cron._EDIT_KEYS",
     "bob.tui.cron._CHOICE_KEYS",
+    "bob.tui.cron._ACCOUNT_KEYS",       # v0.53.0 — the account bob-audit, after the job is written
+    "bob.tui.cron._ACCOUNT_DONE_KEYS",
     # v0.40.0 — the journal of --fix --apply, under the landing screen
     "bob.tui.fixlog._FIXDAYS_KEYS",
     "bob.tui.fixlog._FIXDAYS_CUT_KEYS",

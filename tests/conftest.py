@@ -186,6 +186,36 @@ def _host_summary_out_of_the_host(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _cron_scripts_out_of_the_host(monkeypatch):
+    """v0.53.0 — --manage-cron reads each job's script to say whether it was
+    written before 0.53.0 (bob/cron/_parse.py): a developer's own
+    /usr/local/bin/bob-* must not decide a test. Unread by default; a test
+    that needs the reading calls ``_parse._runs_as_root``."""
+    monkeypatch.setattr("bob.cron._parse.runs_as_root", lambda script: False)
+
+
+@pytest.fixture(autouse=True)
+def _timers_out_of_the_host(_host_dirs_root, monkeypatch):
+    """v0.53.0 (B-055 block B) — scheduled audits as systemd timers
+    (bob/cron/_timer.py): the units go to a directory of the test's own, the
+    host is not a systemd host unless a test says so, and systemctl is never
+    asked. The developer's machine and the CI runner both run systemd; a test
+    that wants timers sets ``_timer.available`` and ``_timer._systemctl``."""
+    from bob.cron import _timer
+    monkeypatch.setattr(_timer, "UNIT_DIR", _host_dir(_host_dirs_root, "timers"))
+    monkeypatch.setattr(_timer, "available", lambda: False)
+    monkeypatch.setattr(_timer, "_systemctl", lambda *a: pytest.fail(f"systemctl {a} asked"))
+
+
+@pytest.fixture(autouse=True)
+def _own_unit_out_of_the_host(monkeypatch):
+    """v0.53.0 — the audit reads which service it runs in (/proc/self/cgroup)
+    to leave it out of systemd_hardening; the CI runner's tests run inside a
+    service of their own. None by default."""
+    monkeypatch.setattr("bob.checks.systemd_hardening._own_unit", lambda: "")
+
+
+@pytest.fixture(autouse=True)
 def _no_live_ssh_session_for_fail2ban(monkeypatch):
     """v0.26.0 — ``Fail2banSnapshot.from_system`` reads the host's live SSH
     sessions and ``/var/log`` when there is no journal entry to compare a

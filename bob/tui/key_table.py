@@ -53,6 +53,7 @@ SCREENS: "tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]" = (
         ("cron_address_book", ("bob.tui.cron:_STORE_KEYS",)),
         ("cron_edit", ("bob.tui.cron:_EDIT_KEYS",)),
         ("cron_choice", ("bob.tui.cron:_CHOICE_KEYS",)),
+        ("cron_account", ("bob.tui.cron:_ACCOUNT_KEYS", "bob.tui.cron:_ACCOUNT_DONE_KEYS")),
     )),
     ("logs", (
         ("logs_home", ("bob.manage_logs:_HOME_KEYS",)),

@@ -26,30 +26,18 @@ newlines and would run across lines to a later number.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
-import pytest
-
 _ROOT = Path(__file__).resolve().parent.parent
-_IO = _ROOT / "bob" / "cron" / "_io.py"
-
-
-def _generated_pattern() -> str:
-    """The regex exactly as it lands in the generated cron script."""
-    source = _IO.read_text(encoding="utf-8")
-    m = re.search(r'"\s*m = re\.search\(r\'(.+?)\', content\)', source)
-    assert m, "the score-extraction line is no longer where this guard looks"
-    # The outer Python string escapes each backslash; the generated file has one.
-    return m.group(1).replace("\\\\", "\\")
 
 
 def _extract(line: str) -> "str | None":
-    m = re.search(_generated_pattern(), line)
-    if not m:
-        return None
-    prefix = m.group(1).strip()
-    return f"{prefix} {m.group(2)}" if prefix else m.group(2)
+    """v0.53.0 — the subject is built by the audit itself (bob/cron/_mail.py),
+    no longer by a Python heredoc in the generated script; same pattern."""
+    from bob.cron._mail import subject
+    said = subject(line, "h")
+    score = said.split(" - Score ", 1)[1]
+    return None if score == "N/A" else score
 
 
 class TestTheSubjectSurvivesABoundedScore:
@@ -75,36 +63,22 @@ class TestTheSubjectSurvivesABoundedScore:
 class TestTheGeneratedScriptStaysAscii:
 
     @staticmethod
-    def _embedded_python() -> str:
-        """The Python heredoc out of an actually generated script.
-
-        v0.16.2 — this used to slice a 4000-character window of ``_io.py``'s
-        *source* ending at the ``PYTHON_EOF`` marker, so any prose added within
-        that distance failed the guard even though Python comments never reach
-        the generated file. Two explanatory comments did exactly that. Reading
-        the product instead of the neighbourhood of the product is both
-        stricter and impossible to trip by accident.
-        """
+    def _script() -> str:
+        """v0.53.0 — the whole generated script: it no longer embeds Python
+        (the audit mails its own report), and stays ASCII all the same."""
         from bob.cron._io import build_script_content
+        return build_script_content("a@b.c", "/var/log/bob")
 
-        script = build_script_content("a@b.c", "/var/log/bob")
-        start = script.index("PYTHON_EOF") + len("PYTHON_EOF")
-        end = script.index("PYTHON_EOF", start)
-        return script[start:end]
-
-    def test_no_non_ascii_in_the_generated_python(self):
+    def test_no_non_ascii_in_the_generated_script(self):
         """
-        The script is embedded in a shell heredoc and run by cron, with no
-        encoding declaration of its own. Matching on the ≤ character would put
-        a dependency there for no gain.
+        The script is run by cron, with no encoding declaration of its own.
+        Matching on the ≤ character would put a dependency there for no gain.
+        Its comments (the header's dash) are not run.
         """
-        block = self._embedded_python()
-        offenders = sorted({c for c in block if ord(c) > 127})
+        run = "\n".join(ln for ln in self._script().splitlines() if not ln.lstrip().startswith("#"))
+        offenders = sorted({c for c in run if ord(c) > 127})
         assert not offenders, f"non-ASCII in the generated cron script: {offenders}"
 
     def test_the_guard_is_looking_at_something(self):
-        """Positive control: an empty slice would pass for ever."""
-        block = self._embedded_python()
-        assert "send_audit_log_as_html_email" in block, (
-            "the heredoc extraction no longer finds the embedded Python"
-        )
+        """Positive control: an empty script would pass for ever."""
+        assert "--quiet --detailed" in self._script()

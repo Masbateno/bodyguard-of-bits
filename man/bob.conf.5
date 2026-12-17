@@ -1,5 +1,5 @@
 .\" Manpage for ~/.config/bob/config.conf
-.TH BOB.CONF 5 "2026-12-13" "BOB 0.52.0" "File Formats"
+.TH BOB.CONF 5 "2026-12-17" "BOB 0.53.0" "File Formats"
 .SH NAME
 bob.conf \- BOB user configuration file
 .
@@ -11,6 +11,13 @@ bob.conf \- BOB user configuration file
 .B SUDO_USER
 nor
 .BR DOAS_USER )
+.PP
+.I /var/lib/bob/audit/.config/bob/config.conf
+(a scheduled audit, since 0.53.0: the script
+.B \-\-install\-cron
+writes, run by cron or by a systemd timer, audits as the system account
+.BR bob\-audit ;
+without that account it runs as root and reads root's file)
 .
 .SH DESCRIPTION
 .B bob
@@ -77,7 +84,8 @@ if
 .B display-manager.service
 is active, else
 .BR server .
-A cron job does not read it: its script carries its own
+A scheduled audit (cron or systemd timer) does not read it: its script
+carries its own
 .BR \-\-profile .
 .SS Log directory
 .TP

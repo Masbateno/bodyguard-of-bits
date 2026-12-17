@@ -201,6 +201,7 @@ L'assistant te fait passer par nom → planification → heure → e-mail facult
 
 - `/usr/local/bin/bob-{nom}` — script d'enveloppe qui appelle BOB avec le profil, la langue et la posture réseau que tu as choisis. Ces trois-là sont demandés parce qu'un cron s'exécute en root : avant la v0.16.1 le script lisait la config enregistrée de *root*, pas la tienne, si bien que l'audit nocturne d'un opérateur `desktop` était silencieusement noté en `server` — et comme le profil pilote le code de sortie, il décidait aussi si l'e-mail partait
 - `/etc/cron.d/bob-{nom}` — entrée cron du système (BusyBox crond : un bloc de `/etc/crontabs/root`)
+- ou, depuis la 0.53.0 sur un hôte géré par systemd, `/etc/systemd/system/bob-audit-{nom}.timer` et `.service` — un minuteur systemd durci à la place de l'entrée cron ([AUTOMATION_FR.md](AUTOMATION_FR.md))
 
 Le script appelle le `bob` que tu exécutes au moment où tu installes la tâche — `/usr/local/bin/bob` une fois l'option A de l'étape 1 faite, `~/.local/bin/bob` avec l'option B — puisque c'est cette version qui écrit les options du script. Lancé autrement (`python3 -m bob`), il appelle le `bob` que le `PATH` de root trouve ; s'il n'en trouve aucun, il écrit `/usr/local/bin/bob` et l'assistant avertit que ce chemin n'existe pas.
 
@@ -359,7 +360,7 @@ sudo bob --french                           # raccourci pour --lang=fr
 sudo bob --lang=fr                          # explicite
 ```
 
-Toute la sortie (terminal, `--help`, .log, messages de détail JSON, contenus des webhooks, entrées explain) est localisée — 6617 clés × 2 locales — à trois exceptions près, décrites ci-dessous. `--help` a rejoint la liste en v0.15.3 : il rendait de l'anglais sous `--french` depuis la v0.1.0.
+Toute la sortie (terminal, `--help`, .log, messages de détail JSON, contenus des webhooks, entrées explain) est localisée — 6691 clés × 2 locales — à trois exceptions près, décrites ci-dessous. `--help` a rejoint la liste en v0.15.3 : il rendait de l'anglais sous `--french` depuis la v0.1.0.
 
 Trois choses restent anglaises à dessein, et un diff bilingue de la sortie d'audit en v0.15.4 a confirmé que ce sont les seules : les **commandes shell** des lignes de remédiation (une commande n'est pas de la prose), les **références CIS** portant un code numéroté (décision v0.11.2 — les références « Bonne pratique », sans code, *sont* traduites), et les **38 libellés de services**, comme `Samba (Windows file sharing)` ou `Apache Web Server`, traités comme des noms de produits même quand ils portent des mots anglais. Ces libellés servent aussi de clé aux entrées `service_risk.*` et entrent dans la ligne de base d'audit : les traduire à la source renommerait 114 entrées de locale et ferait apparaître des changements fantômes dans `--diff` au changement de langue.
 

@@ -910,11 +910,37 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
     if config.ignore_key and config.unignore_key:
         raise CLIError("--ignore and --unignore are mutually exclusive")
 
-    # Mutually exclusive operating modes
-    exclusive_modes = [
-        (config.manage_logs,  "--manage-logs"),
-        (config.install_cron, "--install-cron"),
-        (config.manage_cron,  "--manage-cron"),
+    # Mutually exclusive operating modes.
+    # v0.53.0 (B-092) — every action that runs on its own and returns before
+    # any audit (bob/__main__.py serves the first it finds). Only six were
+    # listed: measured on 0.52.0, --manage-config --json, --history --json,
+    # --manage-services --fix, --bob-tui --diff and four more pairs were
+    # accepted — one ran, the other was dropped, and the exit code was 0.
+    standalone = [
+        (bool(config.explain_key),        "--explain"),
+        (config.show_history,             "--history"),
+        (config.fix_journal,              "--fix-journal"),
+        (config.team,                     "--team"),
+        (config.log_max_size is not None, "--log-max-size"),
+        (config.manage_config,            "--manage-config"),
+        (config.manage_services,          "--manage-services"),
+        (config.manage_team,              "--manage-team"),
+        (config.bob_tui,                  "--bob-tui"),
+        (config.journals,                 "--journals"),
+        (config.team_journal,             "--team-journal"),
+        (config.list_checks,              "--check=list"),
+        (bool(config.ignore_key),         "--ignore"),
+        (bool(config.unignore_key),       "--unignore"),
+        (config.reconfigure,              "--reconfigure"),
+        (config.test_email,               "--test-email"),
+        (config.test_webhook,             "--test-webhook"),
+        (config.install_completion,       "--install-completion"),
+        (config.reset_baseline,           "--reset-baseline"),
+        (config.manage_logs,              "--manage-logs"),
+        (config.install_cron,             "--install-cron"),
+        (config.manage_cron,              "--manage-cron"),
+    ]
+    exclusive_modes = standalone + [
         (config.fix,          "--fix"),
         (config.watch_mode,   "--watch"),
         (config.diff_mode,    "--diff"),
@@ -924,6 +950,23 @@ def parse_args(argv: list[str] | None = None) -> AuditConfig:
         raise CLIError(
             f"Incompatible options: {' and '.join(active_modes)} cannot be used together"
         )
+    alone = next((name for flag, name in standalone if flag), None)
+    if alone:
+        # What only an audit reads: with an action that runs no audit, it
+        # would be dropped without a word.
+        audit_only = [name for flag, name in (
+            (config.json_mode or config.json_full, "--json"),
+            (config.csv_mode,                      "--format=csv"),
+            (config.markdown_mode,                 "--format=markdown"),
+            (config.html_mode,                     "--html"),
+            (bool(config.target),                  "--target"),
+            (bool(config.check_only),              "--check"),
+            (bool(config.skip_checks),             "--skip"),
+        ) if flag]
+        if audit_only:
+            raise CLIError(
+                f"{alone} runs no audit: {', '.join(audit_only)} would be ignored"
+            )
 
     # POSIX locale auto-detection — only when --lang/--french wasn't explicitly set.
     # Honours $LC_ALL / $LC_MESSAGES / $LANG. C/POSIX → fallback to default (en).

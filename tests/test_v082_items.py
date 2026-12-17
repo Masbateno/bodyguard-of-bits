@@ -151,7 +151,7 @@ class TestTestWebhookSmokeFunction:
             sent_payload.update(json.loads(req.data.decode("utf-8")))
             return _FakeResponse()
 
-        monkeypatch.setattr(webhook.urllib.request, "urlopen", _fake_urlopen)
+        monkeypatch.setattr(webhook, "_post", _fake_urlopen)
         # Use https to bypass the plain-http guard
         status = webhook.test_webhook("https://example.com/hook")
         assert status == 200

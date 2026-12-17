@@ -71,6 +71,7 @@ from ._io import (  # noqa: F401 — _atomic_write re-exported for back-compat
     resolve_audit_binary,
     set_email,
     set_schedule,
+    to_timer,
     use_crontab,
     write_cron_job,
 )
@@ -104,6 +105,7 @@ __all__ = [
     "remove_job",
     "set_email",
     "set_schedule",
+    "to_timer",
     "remove_cron_job",
     "use_crontab",
     "write_cron_job",

@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.52.0-brightgreen)
+![Release](https://img.shields.io/badge/version-0.53.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -289,7 +289,7 @@ sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, noyau, GRUB : m
 bob --manage-services             # services systemd : voir ; démarrer, arrêter, au démarrage (demandé, votre sudo)
 sudo bob --manage-cron            # gérer les jobs installés
 ```
-Les jobs sont dans `/etc/cron.d/bob-{nom}`. Notification email si code de sortie > 0.
+Les jobs sont dans `/etc/cron.d/bob-{nom}` — ou, depuis la 0.53.0 sur un hôte géré par systemd, dans un minuteur systemd durci, `/etc/systemd/system/bob-audit-{nom}.timer` ([AUTOMATION_FR.md](DOCUMENTS/AUTOMATION_FR.md)). Notification email si code de sortie > 0.
 
 **Webhooks** (JSON générique ou Slack) :
 ```

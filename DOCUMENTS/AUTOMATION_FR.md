@@ -71,6 +71,144 @@ Une mise à jour ne touche pas les crons existants — leur script conserve la
 ligne de commande avec laquelle il a été généré. Relancez
 `sudo bob --install-cron` avec le même nom pour en régénérer un.
 
+### Le compte sous lequel il tourne (0.53.0)
+
+Depuis la 0.53.0, le script marque son lancement `BOB_SCHEDULED=1`, et l'audit,
+lancé en root par cron, se dédouble comme le fait `sudo bob` : root garde la
+collecte, et l'analyse, le score, les rapports et le courriel tournent sous le
+compte système `bob-audit` — son propre groupe (jamais celui de l'équipe), un
+shell qui refuse la connexion, sans mot de passe, son dossier personnel
+`/var/lib/bob/audit` 0700 à lui. Ses réglages sont dans
+`/var/lib/bob/audit/.config/bob`, son historique et sa référence à côté, ses
+rapports dans `/var/lib/bob/audit/logs`. L'audit envoie lui-même son rapport par
+courriel, sous ce compte, quand son code de sortie dépasse 0 ; jusqu'à la 0.52.0
+c'était le script, par un `python3` lancé en root qui prenait le rapport le plus
+récent du dossier — un plus ancien quand le lancement n'en avait écrit aucun.
+
+Une fois une tâche écrite, `--install-cron` dit sous quel compte elle tournera.
+Si le compte manque, il montre les commandes qui le créent et, une fois, la copie
+du `config.conf` et de l'`ignore.yml` de root (les réglages que l'audit programmé
+utilisait jusqu'ici), et les lance par votre sudo ou doas une fois confirmées ;
+le compte est relu ensuite. Un compte nommé `bob-audit` qui existe mais ne
+convient pas — uid 0, un autre groupe principal, membre du groupe de l'équipe, un
+shell de connexion, un autre dossier personnel, un dossier absent ou ouvert aux
+autres — est signalé, jamais modifié. Sans compte qui convient, l'audit programmé
+tourne en root, comme avant, et dit pourquoi sur sa sortie d'erreur et dans son
+rapport. Un audit que vous lancez à la main depuis une connexion root reste en
+root.
+
+Un script écrit avant la 0.53.0 n'a pas de `BOB_SCHEDULED=1` : son audit tourne
+en root jusqu'à ce que `sudo bob --install-cron` le réécrive, et `--manage-cron`
+le dit à côté de la tâche.
+
+### Un minuteur systemd durci à la place de cron (0.53.0)
+
+Sur un hôte géré par systemd (`/run/systemd/system` présent, `systemctl`
+installé), une nouvelle tâche de `--install-cron` est un minuteur systemd et un
+service durci au lieu d'une ligne cron, sans question :
+
+```
+/etc/systemd/system/bob-audit-NOM.timer     OnCalendar=, le nom, les adresses et l'horaire de la tâche
+/etc/systemd/system/bob-audit-NOM.service   Type=oneshot, ExecStart=/usr/local/bin/bob-NOM, le durcissement
+```
+
+Le service lance le même script qu'une ligne cron : les adresses, les options
+et le compte (`bob-audit`, ci-dessus) sont ceux du script. BOB écrit les deux
+unités, lance `systemctl daemon-reload` et `systemctl enable --now` sur le
+minuteur, et relit qu'il est activé ; si une étape échoue, les deux unités et le
+script sont retirés et l'échec est dit. Une exécution manquée n'est pas
+rattrapée (pas de `Persistent=`) : comme avec cron, une nuit où la machine était
+éteinte est perdue.
+
+Un horaire que systemd ne sait pas dire exactement reste en cron, et l'assistant
+le dit : cron lance une tâche quand un jour du mois restreint **ou** un jour de
+la semaine restreint correspond, un minuteur seulement quand les deux
+correspondent, et un jour de la semaine à pas (`*/2` dans le cinquième champ)
+n'a pas de forme `OnCalendar`. Tout autre horaire que construit l'assistant est
+traduit ; la traduction a été vérifiée contre `systemd-analyze calendar` (les
+40 prochaines échéances de 12 horaires, les mêmes que celles de cron). Un hôte
+sans systemd (Alpine, OpenRC) garde cron. Un hôte sans cron, avec un horaire
+que systemd ne sait pas dire, ne reçoit rien, et c'est dit.
+
+**Une tâche déjà en cron ne passe en minuteur que si vous le demandez.** Dans
+`--manage-cron`, la liste marque chaque tâche `[cron]` ou `[minuteur systemd]`,
+et le menu d'une tâche cron propose *Passer en minuteur systemd durci*
+(option 3) quand son horaire peut être dit (pas pour le fichier unique
+`/etc/cron.d/bob` d'une version d'avant la 0.13). L'écran montre ce qui sera
+fait — les deux unités, les commandes, la relecture — et demande ; la ligne
+cron est retirée en dernier, une fois le minuteur activé et relu, si bien
+qu'un échec laisse la tâche telle qu'elle était. Si la ligne cron ne peut
+alors pas être retirée, le minuteur est repris, pour qu'un seul horaire
+tourne, pas deux ; si cela échoue aussi, l'écran dit que les deux sont
+actifs, avec leurs chemins. Le déplacement est écrit dans le journal cron
+(`audit planifié passé en minuteur systemd`).
+
+**Le durcissement.** Chaque directive ci-dessous a été mesurée, sur de vraies
+Linux Mint 22.3, Fedora 44 (SELinux en mode enforcing), Ubuntu Server 26.04
+(MicroK8s, snaps), Debian 13 et openSUSE Leap 16 (SELinux, postfix) : l'audit
+sous l'unité donne les mêmes constats, le même score, les mêmes plafonds et les
+mêmes sections non lues qu'une unité nue lancée juste avant ou juste après ; le
+courriel part sous postfix (Leap, et un conteneur Debian 13) et sous Exim (un
+conteneur Debian 13). `ProtectSystem=full` met `/usr`, `/boot` et `/etc` en
+lecture seule ; le reste du système de fichiers reste inscriptible, comme pour
+root — `ReadWritePaths` nomme les deux dossiers de BOB, il ne ferme pas les
+autres.
+
+```
+ProtectSystem=full                 ReadWritePaths=-/var/lib/bob -/var/log/bob
+UMask=0077                         ProtectKernelTunables=yes
+ProtectKernelLogs=yes              ProtectControlGroups=yes
+ProtectClock=yes                   ProtectHostname=yes
+RestrictSUIDSGID=yes               LockPersonality=yes
+RestrictRealtime=yes               RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native     SystemCallFilter=@system-service @mount
+MemoryDenyWriteExecute=yes         SuccessExitStatus=1 2
+CapabilityBoundingSet=  (les quatorze ci-dessous)
+```
+
+Chaque capacité a été retirée à son tour, et l'audit a changé sur au moins un
+hôte (Mint, Fedora ou Ubuntu Server ; Debian et Leap n'en ont demandé aucune de
+plus) :
+
+| Capacité | Sans elle |
+|----------|-----------|
+| `CAP_DAC_READ_SEARCH`, `CAP_DAC_OVERRIDE` | dossiers personnels non inspectés, `auth.log` non lu |
+| `CAP_SYS_PTRACE` | les ports en écoute perdent leur processus |
+| `CAP_NET_ADMIN` | règles du pare-feu illisibles |
+| `CAP_NET_RAW` | iptables-legacy refusé : les tables de kube-proxy non lues |
+| `CAP_SETUID`, `CAP_SETGID` | l'audit ne peut pas devenir `bob-audit` : rien n'est lancé |
+| `CAP_AUDIT_CONTROL` | règles d'auditd illisibles |
+| `CAP_SYS_RAWIO` | état SMART inconnu |
+| `CAP_SYS_ADMIN` (+ appels `@mount`) | podman, en root, se croit sans root et échoue ; sans `@mount`, il est tué par le filtre, un core dump à chaque audit |
+| `CAP_SYS_CHROOT`, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_SYS_RESOURCE` | snap-confine s'arrête : les pods de MicroK8s non lus |
+
+Laissés de côté, mesurés : `PrivateTmp` (l'audit lisait le `/tmp` propre à
+l'unité comme celui de l'hôte), `NoNewPrivileges` et `ProtectSystem=strict`
+(le `postdrop` de postfix bouclait, Exim refusait : aucun courriel),
+`ProtectHome=read-only` (sans `bob-audit`, l'audit tourne en root, garde ses
+réglages dans `/root` et souvent ses rapports sous `/home` : une erreur fatale à
+chaque exécution), `ProtectKernelModules` (il masque `/usr/lib/modules`, 9531
+fichiers que le contrôle des capabilities de fichiers ne lisait plus ; sans
+`CAP_SYS_MODULE` dans le jeu, aucun module ne peut de toute façon être chargé),
+`CAP_SYSLOG` (sans effet sur aucun hôte : BOB ne lit aucun journal du noyau).
+`PrivateNetwork`, `ProtectProc` et `PrivateDevices` ont été écartés avant toute
+mesure. `SuccessExitStatus=1 2` : un audit qui a trouvé des avertissements (1)
+ou des alertes (2) a bien tourné ; seul 3, une erreur technique, laisse le
+service en échec.
+
+`systemd-analyze security` note le service 5,0 MEDIUM ; une unité nue est à 9,4
+UNSAFE. Le résumé quotidien de l'équipe (`bob-team-mail.service`) porte les
+mêmes lignes, plus `CAP_LINUX_IMMUTABLE`, dont le journal d'équipe en ajout seul
+a besoin. L'audit ne compte pas l'unité dans laquelle il tourne parmi les
+services de l'hôte (`systemd_hardening`), et le dit quand c'en est une.
+
+Les changements faits depuis `--manage-cron` atteignent le minuteur : un nouvel
+horaire réécrit `OnCalendar=` (et il est refusé, rien changé, quand systemd ne
+sait pas le dire), de nouvelles adresses réécrivent le script et l'en-tête du
+minuteur, une suppression arrête et désactive le minuteur et retire les deux
+unités et le script.
+
 ### Hôtes sans `/etc/cron.d`
 
 BOB écrit ses tâches dans `/etc/cron.d`, le répertoire que lisent cronie, cron et les dérivés de Vixie-cron. BusyBox crond (Alpine) lit un fichier par utilisateur dans `/etc/crontabs/` et n'a pas de `/etc/cron.d`. Depuis la 0.26.0, une tâche y est un bloc de la crontab de root, `/etc/crontabs/root`, entre deux lignes de repère :
@@ -90,6 +228,8 @@ Seul ce bloc est réécrit — par `--manage-cron` (horaire, e-mail) et à la su
 
 - `/usr/local/bin/bob-{nom}` — script wrapper
 - `/etc/cron.d/bob-{nom}` — entrée cron système (BusyBox crond : un bloc `# BEGIN/END BOB cron bob-{nom}` de `/etc/crontabs/root` à la place)
+- `/etc/systemd/system/bob-audit-{nom}.timer` et `.service` — à la place de l'entrée cron, sur un hôte géré par systemd (0.53.0)
+- `/var/lib/bob/audit` — le dossier personnel du compte `bob-audit`, quand vous laissez `--install-cron` le créer (0.53.0)
 
 ---
 
@@ -129,7 +269,7 @@ ci-dessous. Les deux bouclent jusqu'à ce que vous quittiez :
 
 | Commande | Action |
 |----------|--------|
-| `N` | Modifier le cron N — choisir entre planning ou email de notification |
+| `N` | Modifier le cron N — choisir entre planning ou email de notification, et, pour une tâche encore en cron dont un minuteur sait dire l'horaire, la passer en minuteur systemd durci (0.53.0) |
 | `e:N` | Modifier directement l'email de notification du cron N |
 | `d:N` | Supprimer le cron N et son script associé |
 | `d:1,3` | Supprimer les crons 1 et 3 (liste) |

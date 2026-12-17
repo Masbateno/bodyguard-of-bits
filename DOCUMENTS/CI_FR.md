@@ -17,7 +17,7 @@ build, en Release brouillon pour l'étape de Release.
 | Workflow | Déclenché par | Jobs | Jeton |
 |---|---|---|---|
 | `tests.yml` | chaque push et pull request | `lint` (ruff sur `bob/`), `build-backend-pin` (l'épinglage de setuptools doit mordre), `mutation` en quatre tranches côte à côte (chaque garde doit encore échouer quand son défaut revient), `pytest` sur Python 3.10 – 3.14 | lecture |
-| `integration.yml` | un push sur `main`, `unstable` ou une branche `v*.x`, une pull request vers `main`, à la main | `smoke` dans un conteneur de chaque distribution ci-dessous, `arm64` sous QEMU | lecture |
+| `integration.yml` | un push sur `main`, `unstable` ou une branche `v*.x`, une pull request vers `main`, à la main | `smoke` dans un conteneur de chaque distribution ci-dessous, `arm64` sous QEMU, `debian-package` (le `.deb` construit, vérifié, installé) | lecture |
 | `publish.yml` | un tag `X.Y.Z` | `test` (3.10 – 3.14) et `ci-green` → `build` → `publish` (PyPI) → `github-release` | lecture ; `ci-green` lit les Actions, `publish` demande `id-token: write`, `github-release` demande `contents: write` |
 
 - **Droits** : chaque workflow déclare `contents: read` ; seuls les deux jobs
@@ -184,6 +184,13 @@ fin : elle porte à la place la date de sa dernière revue complète (le
 refaite. La 0.28.2 a remplacé Ubuntu 25.04 (fin le 17 janvier
 2026) et Fedora 41 (le 15 décembre 2025), et ajouté Alpine et openSUSE ; chaque
 image a d'abord passé toutes les étapes dans podman, arm64 compris.
+
+Depuis la 0.53.0, un job `debian-package` construit la source Debian de
+`debian/` sur Debian 13 comme le ferait un empaqueteur (`dpkg-buildpackage` ; sa
+phase de test lance la suite), exige que lintian ne signale aucune erreur,
+installe le `.deb` et lance un audit depuis lui, avec les mêmes règles de code
+de sortie et de trace d'erreur. De la 0.6.0 à la 0.52.0, cette source ne
+produisait aucun paquet, et rien ne la construisait pour le voir.
 
 ## Ce qui n'est pas couvert
 

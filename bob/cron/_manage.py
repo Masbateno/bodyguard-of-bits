@@ -13,10 +13,11 @@ import re
 from bob._tty import prompt_wizard, read_line as _rl, safe_input
 from bob.config import _EMAIL_RE  # M-1 (v0.5.5): single source of truth
 
-from ._install import _CronQuit, prompt_emails  # noqa: F401 — _CronQuit re-exported
+from ._install import _CronQuit, _print_wrapped, prompt_emails  # noqa: F401 — _CronQuit re-exported
 from bob._privilege import with_privilege
 
-from ._io import remove_job, set_email, set_schedule
+from . import _account, _timer
+from ._io import remove_job, set_email, set_schedule, to_timer
 from ._parse import (
     _validate_custom_cron,
     build_schedule_expr,
@@ -260,6 +261,21 @@ def edit_cron_schedule(entry, config, t) -> None:
 
     print(f"  ✔ {t('manage_cron.updated', name=entry.name, schedule=human)}")
 
+def _move_to_timer_plain(entry, t) -> None:
+    """v0.53.0 — what moving *entry* does, shown, then asked; root moves it."""
+    from bob.cron._timer import PREFIX
+    print()
+    _print_wrapped(_timer.move_text(entry, t))
+    if safe_input(f"  {t('manage_cron.to_timer_confirm', name=entry.name)} ").strip().lower() != "y":
+        return
+    err = to_timer(entry.key)
+    slug = entry.crontab_slug or entry.cron_path.name[len("bob-"):]
+    if err:
+        print(f"  ✖ {t('manage_cron.to_timer_failed', name=entry.name, error=err)}")
+    else:
+        print(f"  ✔ {t('manage_cron.to_timer_done', name=entry.name, unit=f'{PREFIX}{slug}.timer')}")
+
+
 def _run_manage_cron_plain(config, t) -> int:
     """Manage installed cron jobs — list, edit schedule/email, delete.
 
@@ -297,6 +313,8 @@ def _run_manage_cron_plain(config, t) -> int:
         for i, entry in enumerate(crons, 1):
             human = cron_to_human(entry.schedule_expr, lang)
             legacy_tag = f"  [{t('manage_cron.legacy_tag')}]" if entry.legacy else ""
+            legacy_tag += _account.as_root_tag(entry, t)   # v0.53.0
+            legacy_tag += _timer.tag(entry, t)             # v0.53.0 — timer or cron
             print(f"  {i}. {entry.name:<20} {human}{legacy_tag}")
             # v0.43.0 — when and by whom it was created
             print(f"     {_names.plain(_J.cron_origin(entry, t, _cron_journal))}")
@@ -392,6 +410,11 @@ def _run_manage_cron_plain(config, t) -> int:
             print(f"  {t('manage_cron.edit_what', name=entry.name)}")
             print(f"    1. {t('manage_cron.edit_schedule_option')}")
             print(f"    2. {t('manage_cron.edit_email_option')}")
+            # v0.53.0 (B-055 block B; the user's choice, 14 December 2026) —
+            # a cron job on a systemd host can move to a timer, when asked.
+            movable = _timer.movable(entry)
+            if movable:
+                print(f"    3. {t('manage_cron.to_timer_option')}")
             _sub = _rl("  > ")
             if _sub is None:  # Esc = back to root
                 continue
@@ -400,6 +423,8 @@ def _run_manage_cron_plain(config, t) -> int:
                 edit_cron_schedule(entry, config, t)
             elif sub == "2":
                 edit_cron_email(entry, t)
+            elif sub == "3" and movable:
+                _move_to_timer_plain(entry, t)
             else:
                 print(f"  ✖ {t('manage_cron.invalid')}")
 

@@ -46,14 +46,24 @@ _LOG_PATHS: list[Path] = [
 _SSHD_IDENTIFIERS = ("sshd", "sshd-session", "sshd-auth")
 _SSHD_TAG = r"sshd(?:-session|-auth)?\[\d+\]:"
 
+# v0.53.0 (B-098) — the time stamp of a line, in either form rsyslog writes:
+# the traditional "Dec 14 09:11:23", or RFC 3339 "2026-12-14T09:11:23.077098+01:00",
+# rsyslog's default on Ubuntu 24.04 and later (Linux Mint 22 among them). Until
+# 0.52.0 only the first was read: on those hosts not one line matched, and the
+# audit said no SSH login and no failure while auth.log held a hundred of each
+# day (measured on a real Mint 22.3, 14 December 2026) — brute force unseen.
+_STAMP = (r"(?:\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}"
+          r"|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)")
+
 # Matches: "Apr 18 10:23:45 host sshd-session[pid]: Accepted publickey for user from 1.2.3.4 port 12345 ssh2"
+# and the same line stamped "2026-04-18T10:23:45.123456+02:00".
 _ACCEPTED_RE = re.compile(
-    r"^(\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+\S+\s+" + _SSHD_TAG + r"\s+"
+    r"^(" + _STAMP + r")\s+\S+\s+" + _SSHD_TAG + r"\s+"
     r"Accepted\s+(\S+)\s+for\s+(\S+)\s+from\s+(\S+)\s+port\s+\d+",
     re.MULTILINE,
 )
 _FAILED_RE = re.compile(
-    r"^\w{3}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+" + _SSHD_TAG + r"\s+"
+    r"^" + _STAMP + r"\s+\S+\s+" + _SSHD_TAG + r"\s+"
     r"(?:Failed\s+\S+\s+for(?:\s+invalid\s+user)?\s+\S+\s+from"
     r"|\bInvalid\s+user\s+\S+\s+from)",
     re.MULTILINE,
@@ -339,6 +349,22 @@ def check_auth_log(snapshot: AuthLogSnapshot, t: TranslationFunc | None = None) 
 
 def _estimate_days(text: str) -> int:
     """Estimate how many calendar days the log content spans."""
+    # v0.53.0 (B-098) — RFC 3339 stamps carry the year: the span is counted
+    # on the dates themselves, whatever order the files were read in. Kept in
+    # reading order (dict, not set): a set's order changes with each run's
+    # string hashing, which let a last-minus-first span pass its test one run
+    # in three (measured on the mutation bench, 17 December 2026).
+    iso = dict.fromkeys(m.group(0) for m in re.finditer(r"^\d{4}-\d{2}-\d{2}(?=T)", text, re.MULTILINE))
+    if iso:
+        from datetime import date
+        days = []
+        for d in iso:
+            try:
+                days.append(date.fromisoformat(d))
+            except ValueError:
+                continue
+        if days:
+            return (max(days) - min(days)).days + 1
     months = {
         "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
         "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,

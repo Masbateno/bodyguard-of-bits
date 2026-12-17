@@ -300,6 +300,10 @@ def test_an_editor_that_fails_writes_nothing(pads, decl, monkeypatch):
 
 
 def test_editing_needs_root(pads, monkeypatch):
+    # v0.53.0 (B-091) — an editor set, as the other edit tests do: the Debian
+    # build's container has no nano, no vi and no $EDITOR, and the edit then
+    # stopped at "no_editor" before reaching the check this test is about.
+    monkeypatch.setenv("EDITOR", "true")
     monkeypatch.setattr(N.os, "geteuid", lambda: 1000)
     with pytest.raises(N.NotepadError) as err:
         N.edit("alice", i18n.t, _Log(), run_editor=lambda cmd: 0)

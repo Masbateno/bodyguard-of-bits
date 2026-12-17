@@ -71,6 +71,133 @@ Existing cron jobs are untouched by an upgrade — their script keeps the comman
 line it was generated with. Re-run `sudo bob --install-cron` with the same name
 to regenerate one.
 
+### The account it runs as (0.53.0)
+
+Since 0.53.0 the script marks its run `BOB_SCHEDULED=1`, and the audit, started
+as root by cron, splits as `sudo bob` does: root keeps the collection, and the
+analysis, the score, the reports and the mail run as the system account
+`bob-audit` — its own group (never the team's), a shell that refuses a login, no
+password, its home `/var/lib/bob/audit` 0700 its own. Its settings are in
+`/var/lib/bob/audit/.config/bob`, its history and baseline beside them, its
+reports in `/var/lib/bob/audit/logs`. The audit mails its own report, as that
+account, when its exit code is above 0; until 0.52.0 the script did, through a
+`python3` run as root that took the newest report of the folder — an older one
+when the run wrote none.
+
+Once a job is written, `--install-cron` says under which account it will run.
+The account missing, it shows the commands that create it and, once, the copy of
+root's `config.conf` and `ignore.yml` (the settings the scheduled audit used
+until now), and runs them through your own sudo or doas once you confirm; the
+account is read again afterwards. An account named `bob-audit` that exists but
+does not fit — uid 0, another primary group, a member of the team's group, a
+login shell, another home, a home missing or open to others — is said, never
+changed. Without a fitting account the scheduled audit runs as root, as before,
+and says why on its error output and in its report. An audit you start by hand
+from a root login stays root.
+
+A script written before 0.53.0 has no `BOB_SCHEDULED=1`: its audit runs as root
+until `sudo bob --install-cron` writes it again, and `--manage-cron` says so
+beside the job.
+
+### A hardened systemd timer instead of cron (0.53.0)
+
+On a host run by systemd (`/run/systemd/system` present, `systemctl` installed),
+a new job of `--install-cron` is a systemd timer and a hardened service instead
+of a cron line, without a question:
+
+```
+/etc/systemd/system/bob-audit-NAME.timer     OnCalendar=, the job's name, addresses and schedule
+/etc/systemd/system/bob-audit-NAME.service   Type=oneshot, ExecStart=/usr/local/bin/bob-NAME, the hardening
+```
+
+The service runs the same script a cron line would, so the addresses, the
+options and the account (`bob-audit`, above) are those of the script. BOB
+writes both units, runs `systemctl daemon-reload` and `systemctl enable --now`
+on the timer, and reads back that it is enabled; if a step fails, both units and
+the script are removed and the failure is said. A missed run is not caught up
+(no `Persistent=`): as with cron, a night the machine was off is lost.
+
+A schedule systemd cannot say exactly stays in cron, and the wizard says so:
+cron runs a job when a restricted day of the month **or** a restricted day of
+the week matches, a timer only when both do, and a stepped day of the week
+(`*/2` in the fifth field) has no `OnCalendar` form. Every other schedule the
+wizard builds is translated; the translation was checked against
+`systemd-analyze calendar` (the next 40 runs of 12 schedules, the same as
+cron's). A host without systemd (Alpine, OpenRC) keeps cron. A host with
+neither cron nor a schedule systemd can say gets nothing written, said.
+
+**A job already in cron moves only when you ask.** In `--manage-cron` the list
+marks each job `[cron]` or `[systemd timer]`, and a cron job's menu offers
+*Move it to a hardened systemd timer* (option 3) when its schedule can be said
+(not for the single `/etc/cron.d/bob` file of a version before 0.13).
+The screen shows what will be done — the two units, the commands, the
+read-back — and asks; the cron line is removed last, only once the timer is
+enabled and read back, so a failure leaves the job as it was. Should the cron
+line then fail to go, the timer is taken back, so that one schedule runs, not
+two; if that fails too, the screen says that both are active, with their
+paths. The move is written in the cron journal (`scheduled audit moved to a
+systemd timer`).
+
+**The hardening.** Every directive below was measured, on real Linux Mint 22.3,
+Fedora 44 (SELinux enforcing), Ubuntu Server 26.04 (MicroK8s, snaps), Debian 13
+and openSUSE Leap 16 (SELinux, postfix): the audit under the unit gives the same
+findings, score, caps and unread sections as a bare unit run just before or just
+after it; the mail leaves under postfix (Leap, and a Debian 13 container) and
+Exim (a Debian 13 container). `ProtectSystem=full` makes `/usr`, `/boot` and
+`/etc` read-only; the rest of the file system stays writable, as for root —
+`ReadWritePaths` names BOB's two folders, it does not restrict the others.
+
+```
+ProtectSystem=full                 ReadWritePaths=-/var/lib/bob -/var/log/bob
+UMask=0077                         ProtectKernelTunables=yes
+ProtectKernelLogs=yes              ProtectControlGroups=yes
+ProtectClock=yes                   ProtectHostname=yes
+RestrictSUIDSGID=yes               LockPersonality=yes
+RestrictRealtime=yes               RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native     SystemCallFilter=@system-service @mount
+MemoryDenyWriteExecute=yes         SuccessExitStatus=1 2
+CapabilityBoundingSet=  (the fourteen below)
+```
+
+Each capability was removed in turn, and the audit changed on at least one host
+(Mint, Fedora or Ubuntu Server; Debian and Leap needed none more):
+
+| Capability | Without it |
+|------------|------------|
+| `CAP_DAC_READ_SEARCH`, `CAP_DAC_OVERRIDE` | homes not inspected, `auth.log` unread |
+| `CAP_SYS_PTRACE` | listening ports lose their process |
+| `CAP_NET_ADMIN` | firewall rules unreadable |
+| `CAP_NET_RAW` | iptables-legacy refused: kube-proxy's tables unread |
+| `CAP_SETUID`, `CAP_SETGID` | the audit cannot become `bob-audit`: nothing is run |
+| `CAP_AUDIT_CONTROL` | auditd rules unreadable |
+| `CAP_SYS_RAWIO` | SMART health unknown |
+| `CAP_SYS_ADMIN` (+ `@mount` calls) | podman, as root, believes itself rootless and fails; without `@mount` it is killed by the filter, a core dump each run |
+| `CAP_SYS_CHROOT`, `CAP_CHOWN`, `CAP_FOWNER`, `CAP_SYS_RESOURCE` | snap-confine stops: MicroK8s' pods unread |
+
+Left out, measured: `PrivateTmp` (the audit read the unit's own `/tmp` as the
+host's), `NoNewPrivileges` and `ProtectSystem=strict` (postfix's `postdrop`
+looped, Exim refused: no mail), `ProtectHome=read-only` (without `bob-audit`
+the audit runs as root, keeps its settings in `/root` and often its reports
+under `/home`: a fatal error every run), `ProtectKernelModules` (it hides
+`/usr/lib/modules`, 9531 files the file-capability check no longer read; with
+no `CAP_SYS_MODULE` in the set, no module can be loaded anyway), `CAP_SYSLOG`
+(no effect on any host: BOB reads no kernel log). `PrivateNetwork`,
+`ProtectProc` and `PrivateDevices` were left out before measuring.
+`SuccessExitStatus=1 2`: an audit that found warnings (1) or alerts (2) ran;
+only 3, a technical error, leaves the service failed.
+
+`systemd-analyze security` rates the service 5.0 MEDIUM; a bare unit is 9.4
+UNSAFE. The team's daily summary (`bob-team-mail.service`) carries the same
+lines plus `CAP_LINUX_IMMUTABLE`, which the append-only team journal needs.
+The audit does not count the unit it runs in among the host's services
+(`systemd_hardening`), and says so when it is one.
+
+Changes made from `--manage-cron` reach the timer: a new schedule rewrites
+`OnCalendar=` (and is refused, nothing changed, when systemd cannot say it), new
+addresses rewrite the script and the timer's header, a deletion stops and
+disables the timer and removes both units and the script.
+
 ### Hosts without `/etc/cron.d`
 
 BOB writes its jobs to `/etc/cron.d`, the directory cronie, cron and Vixie-cron derivatives read. BusyBox crond (Alpine) reads one file per user in `/etc/crontabs/` and has no `/etc/cron.d`. Since 0.26.0 a job there is a block of root's crontab, `/etc/crontabs/root`, between two marker lines:
@@ -90,6 +217,8 @@ Only that block is ever rewritten — by `--manage-cron` (schedule, e-mail) and 
 
 - `/usr/local/bin/bob-{name}` — wrapper script
 - `/etc/cron.d/bob-{name}` — system cron entry (BusyBox crond: a `# BEGIN/END BOB cron bob-{name}` block of `/etc/crontabs/root` instead)
+- `/etc/systemd/system/bob-audit-{name}.timer` and `.service` — instead of the cron entry, on a host run by systemd (0.53.0)
+- `/var/lib/bob/audit` — the home of the account `bob-audit`, when you let `--install-cron` create it (0.53.0)
 
 ---
 
@@ -127,7 +256,7 @@ terminal, the plain menu below is used instead. Both loop until you quit:
 
 | Command | Action |
 |---------|--------|
-| `N` | Edit cron N — choose between schedule or notification email |
+| `N` | Edit cron N — choose between schedule or notification email, and, for a job still in cron whose schedule a timer can say, moving it to a hardened systemd timer (0.53.0) |
 | `e:N` | Edit the notification email of cron N directly |
 | `d:N` | Delete cron N and its associated script |
 | `d:1,3` | Delete cron jobs 1 and 3 (comma list) |

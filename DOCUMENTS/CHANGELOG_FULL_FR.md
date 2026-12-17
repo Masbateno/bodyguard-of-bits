@@ -6,6 +6,392 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.53.0] — 17-12-2026
+
+**BREAKING (audits programmés, ligne de commande) — les audits programmés sous `bob-audit`, en minuteur systemd durci.**
+
+Ce qui change, pour quel hôte :
+
+- **Vous programmez des audits avec `--install-cron`** : BREAKING — une
+  tâche écrite par cette version lance son audit sous le compte système
+  `bob-audit` quand il existe et convient ; ses réglages, son historique, sa
+  référence et ses rapports vivent sous `/var/lib/bob/audit`, plus sous
+  `/root/.config/bob` ni dans le dossier des rapports (section 1). Le compte
+  commence son propre historique et sa propre référence : ceux de root
+  restent dans `/root/.config/bob` ; des réglages de root, seuls
+  `config.conf` et `ignore.yml` sont proposés à la copie (ni les profils ni
+  les greffons). Sur un hôte géré par systemd, la tâche est un minuteur
+  systemd durci, plus une ligne cron (section 2). Une tâche écrite avant
+  continue de tourner en root, depuis cron, jusqu'à ce qu'elle soit réécrite
+  ou déplacée.
+- **Votre équipe reçoit un résumé quotidien** : root le prépare,
+  `bob-audit` remet chaque courriel à sendmail (section 1) ; un minuteur du
+  résumé écrit à partir de cette version est durci (section 2).
+- **Vous lancez une action autonome avec une autre, ou avec un format de
+  sortie, `--target`, `--check` ou `--skip`** : BREAKING — refusé avant
+  tout lancement, code de sortie 3 (section 3).
+- **Votre `auth.log` est horodaté en ISO 8601** (ce que rsyslog écrit par
+  défaut sur Ubuntu 24.04 et suivantes, dont Linux Mint 22) : ses
+  connexions et ses échecs SSH sont comptés ; jusqu'à la 0.52.0, aucun ne
+  l'était. `auth_log.brute_force` et `auth_log.public_login` peuvent
+  désormais apparaître là où l'audit disait « Aucune connexion SSH réussie
+  enregistrée » : le score peut baisser, et avec lui un seuil `--target` ou
+  un code de sortie qu'un script lit (Corrigé).
+- **Votre webhook répond par une redirection** : le message compte comme
+  non remis, avec le code et la destination ; jusqu'à la 0.52.0, un 302 ou
+  un 303 comptait comme remis (Corrigé).
+- **Vous empaquetez BOB pour Debian** : la source de `debian/` se construit
+  — un seul paquet, `bob` (section 4).
+- **Vous lisez les directives SSH dans `--manage-config`** : neuf de plus
+  (section 5).
+- **Vous ouvrez `--bob-tui`** : le récapitulatif de l'hôte dit « non lu »,
+  avec la raison, là où il disait « aucun », 0 ou rien (Corrigé).
+- En dehors de ce que cette liste nomme : aucune règle ne change de niveau
+  ni de points, aucune clé de constat n'est retirée ; un constat INFO
+  ajouté (`systemd_hardening.own_unit`) ; `EXPLAIN_KEYS`, le schéma JSON,
+  les colonnes CSV et le sens des codes de sortie inchangés. Ce que trouve
+  l'audit d'un hôte peut changer : le correctif d'`auth.log` ci-dessus.
+
+### 1. Les audits programmés sous `bob-audit` (BREAKING, audits programmés)
+
+Jusqu'à la 0.52.0, un audit sans compte derrière root — le script
+qu'écrit `--install-cron`, le résumé quotidien de l'équipe — tournait en
+root du début à la fin : analyse, rapport, webhook, recherche de l'adresse
+publique, courriel (un `python3` lancé en root par le script). Depuis la
+0.45.0, `sudo bob` se dédouble — root collecte, le compte appelant fait le
+reste ; un audit programmé n'avait aucun compte vers qui se dédoubler.
+
+- **Le compte** : `bob-audit`, un compte système à son propre groupe
+  (jamais celui de l'équipe), un shell qui refuse la connexion, sans mot de
+  passe, son dossier personnel `/var/lib/bob/audit` 0700 à lui.
+- **Le dédoublement** : le script marque son exécution `BOB_SCHEDULED=1` ;
+  l'audit, lancé en root, se dédouble comme `sudo bob`. Root garde la
+  collecte ; l'analyse, le score, le rapport, le réseau et le courriel
+  tournent sous `bob-audit`. L'enfant ne reçoit que les collectes — aucune
+  écriture, aucune opération d'écran : personne n'est derrière lui.
+- **Ses fichiers** : réglages dans `/var/lib/bob/audit/.config/bob`
+  (config.conf, ignore.yml, profils, greffons), historique et référence à
+  côté, rapports toujours dans `/var/lib/bob/audit/logs` — un `log_dir` de
+  son `config.conf`, copié de celui de root ou non, n'est pas utilisé, ni
+  le dossier partagé de l'équipe. Rien de ce qui est à root n'est lu.
+- **Le courriel** : l'audit l'envoie à sa fin, avec le rapport qu'il a
+  écrit, sous `bob-audit`, quand son code de sortie est supérieur à 0
+  (comme avant). Jusqu'à la 0.52.0, le script prenait après l'audit le
+  `bob_*.log` le plus récent de son dossier : une exécution qui n'avait
+  écrit aucun rapport en envoyait un plus ancien sous son propre code de
+  sortie, et deux exécutions qui se chevauchaient pouvaient échanger les
+  leurs (B-094).
+- **Sa création** : une fois la tâche écrite, `--install-cron` dit sous
+  quel compte elle tourne. Le compte absent, il montre les commandes qui le
+  créent — et, une fois, la copie du `config.conf` et de l'`ignore.yml` de
+  root (ni les profils, ni les greffons, ni l'historique, ni la référence de
+  root ne sont copiés) — et les lance par votre propre sudo ou doas une fois
+  confirmées, la première qui échoue arrêtant les suivantes ; puis il relit
+  le compte (un code de sortie 0 ne prouve rien). Les commandes ont été
+  vérifiées dans des conteneurs Debian 12 et 13, Ubuntu 26.04, Fedora 44,
+  openSUSE Leap 16.0 et Alpine 3.24 : chacune donne au compte un dossier
+  personnel vide, 0700.
+- **Un compte qui ne convient pas** — uid 0, un autre groupe principal,
+  membre du groupe de l'équipe, un shell de connexion, un autre dossier
+  personnel, un dossier absent ou ouvert aux autres — est dit, jamais
+  modifié ; l'audit tourne alors en root, comme avant, et dit pourquoi sur
+  sa sortie d'erreur et dans son rapport.
+- **Ce qui reste en root** : un audit lancé à la main depuis une connexion
+  root ; un script écrit avant la 0.53.0 (il n'a pas `BOB_SCHEDULED=1`),
+  jusqu'à ce que `sudo bob --install-cron` le réécrive — `--manage-cron` le
+  dit à côté de la tâche ; les courriels immédiats de l'équipe (chaque
+  action, la première du jour, un changement des maîtres).
+- **Le résumé quotidien de l'équipe** (`--team mail-summary`, marqué de
+  même par son minuteur) : root prépare tout — le verrou, la déclaration,
+  les jours dus et la raison d'un retard, les « manqué » écrits, le texte de
+  chaque courriel — puis se dédouble ; `bob-audit` remet chaque courriel à
+  sendmail et rapporte ce que sendmail a répondu, par la seule opération
+  que root lui sert, pour un courriel du plan de root, une fois. Root
+  l'écrit au journal d'équipe comme rapporté par le compte, et écrit « non
+  rapporté » pour un courriel que le compte n'a jamais rapporté. Le compte
+  lit donc les adresses des maîtres et les résumés qu'il envoie. Sans
+  compte qui convient, root envoie, et le courriel dit pourquoi ; un
+  minuteur du résumé écrit avant la 0.53.0 est signalé, avec la commande
+  qui le réécrit.
+
+L'historique et la référence que root gardait dans `/root/.config/bob` y
+restent ; le compte commence les siens, si bien que le premier audit
+programmé sous `bob-audit` n'a ni tendance ni comparaison.
+
+### 2. Un minuteur systemd durci à la place de cron
+
+Sur un hôte géré par systemd (`/run/systemd/system` présent, `systemctl`
+installé), une nouvelle tâche de `--install-cron` est, sans question :
+
+    /etc/systemd/system/bob-audit-NOM.timer     OnCalendar=, l'horaire de la tâche
+    /etc/systemd/system/bob-audit-NOM.service   Type=oneshot, ExecStart=/usr/local/bin/bob-NOM
+
+Le service lance le même script qu'une ligne cron. BOB écrit les deux
+unités, lance `systemctl daemon-reload` et `systemctl enable --now` sur le
+minuteur et relit qu'il est activé ; si une étape échoue, les deux unités
+et le script sont retirés et l'échec est dit. Une exécution manquée n'est
+pas rattrapée (pas de `Persistent=`) : comme avec cron, une nuit où la
+machine était éteinte est perdue.
+
+- **Ce qui reste en cron**, dit par l'assistant : un horaire qui restreint
+  à la fois le jour du mois et le jour de la semaine (cron lance quand l'un
+  ou l'autre correspond, un minuteur seulement quand les deux
+  correspondent), un jour de la semaine avec un pas, et tout champ non
+  numérique (un nom comme `MON`). Les champs numériques — `*`, valeurs,
+  listes, plages, pas — sont traduits, en heure locale comme cron les lit ;
+  la traduction a été vérifiée avec `systemd-analyze calendar` (les 40
+  prochaines exécutions de 12 horaires, les mêmes que celles de cron). Un
+  hôte sans systemd (Alpine, OpenRC) garde cron. Là où une tâche reste en
+  cron, BOB vérifie que `/etc/cron.d` (ou la crontab de root) existe, pas
+  qu'un démon cron tourne — comme dans les versions précédentes.
+- **Une tâche cron ne passe en minuteur que si vous le demandez** :
+  `--manage-cron` marque chaque tâche `[cron]` ou `[minuteur systemd]` ; le
+  menu d'une tâche cron propose *Passer en minuteur systemd durci* quand son
+  horaire peut être dit. L'écran montre les unités et les commandes et
+  demande ; la ligne cron est retirée en dernier, une fois le minuteur
+  activé et relu, si bien qu'un échec laisse la tâche telle qu'elle était.
+  Si la ligne cron ne peut alors pas être retirée, le minuteur est repris,
+  pour qu'un seul horaire tourne, pas deux ; si cela échoue aussi, les deux
+  sont dits actifs, avec leurs chemins. Le déplacement est écrit dans le
+  journal cron.
+- **Les changements faits dans `--manage-cron` atteignent le minuteur** :
+  un nouvel horaire réécrit `OnCalendar=` (refusé, rien de changé, quand
+  systemd ne peut pas le dire) ; une suppression arrête et désactive le
+  minuteur et retire les deux unités et le script.
+- **Le durcissement** : `ProtectSystem=full` (`/usr`, `/boot`, `/etc` en
+  lecture seule ; le reste reste inscriptible, comme pour root),
+  `UMask=0077`, `ProtectKernelTunables`, `ProtectKernelLogs`,
+  `ProtectControlGroups`, `ProtectClock`, `ProtectHostname`,
+  `RestrictSUIDSGID`, `LockPersonality`, `RestrictRealtime`,
+  `RestrictNamespaces`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  AF_NETLINK`, `SystemCallArchitectures=native`,
+  `SystemCallFilter=@system-service @mount`, `MemoryDenyWriteExecute`,
+  `SuccessExitStatus=1 2` (un audit qui a trouvé des avertissements ou des
+  alertes a tourné ; seul 3, une erreur technique, laisse le service en
+  échec).
+- **Quatorze capacités**, chacune retirée à son tour, et l'audit changeait
+  sans elle sur au moins un hôte réel (Mint, Fedora ou Ubuntu Server ;
+  Debian et Leap n'en ont demandé aucune de plus) : `CAP_DAC_READ_SEARCH`
+  et `CAP_DAC_OVERRIDE` (dossiers personnels, `auth.log`), `CAP_SYS_PTRACE`
+  (le processus d'un port à l'écoute), `CAP_NET_ADMIN` (règles du
+  pare-feu), `CAP_NET_RAW` (iptables-legacy, les tables de kube-proxy),
+  `CAP_SETUID` et `CAP_SETGID` (devenir `bob-audit`), `CAP_AUDIT_CONTROL`
+  (règles d'auditd), `CAP_SYS_RAWIO` (SMART), `CAP_SYS_ADMIN` (podman en
+  root ; sans elle, podman se croit sans root), `CAP_SYS_CHROOT`,
+  `CAP_CHOWN`, `CAP_FOWNER` et `CAP_SYS_RESOURCE` (snap-confine, pour les
+  pods de MicroK8s). `CAP_SYS_ADMIN` est large ; elle est gardée pour que
+  le minuteur voie tout ce que voyait cron. Le service reste root dans ces
+  limites, pas un bac à sable contre le code de BOB lui-même.
+- **Écartés, mesuré** : `PrivateTmp` (l'audit lisait le `/tmp` propre à
+  l'unité comme celui de l'hôte), `NoNewPrivileges` et
+  `ProtectSystem=strict` (le `postdrop` de postfix bouclait, Exim refusait :
+  pas de courriel), `ProtectHome=read-only` (un audit qui retombe en root
+  garde ses réglages dans `/root`, souvent ses rapports sous `/home` : une
+  erreur fatale à chaque exécution), `ProtectKernelModules` (il cache
+  `/usr/lib/modules` au contrôle des capacités de fichiers ; sans
+  `CAP_SYS_MODULE`, aucun module ne peut de toute façon être chargé),
+  `CAP_SYSLOG` (sans effet : BOB ne lit aucun journal du noyau).
+  `PrivateNetwork`, `ProtectProc` et `PrivateDevices` ont été écartés avant
+  la mesure.
+- **`systemd-analyze security`** (systemd 257 et 259) note le service 5,0
+  MEDIUM, une unité nue 9,4 UNSAFE : une lecture des réglages de l'unité,
+  pas une mesure de ce que le service peut faire — il reste root à
+  l'intérieur.
+- **Le résumé quotidien de l'équipe** : `bob-team-mail.service`, écrit à
+  partir de cette version, porte les mêmes lignes plus
+  `CAP_LINUX_IMMUTABLE`, dont le journal d'équipe en ajout seul a besoin
+  (mesuré).
+- **Sa propre unité** : `systemd_hardening` ne compte plus le service dans
+  lequel tourne l'audit parmi les services de l'hôte, et le dit dans un
+  constat INFO (`systemd_hardening.own_unit`). Mesuré sur une vraie Mint :
+  lancé par `systemd-run`, l'audit rangeait sa propre unité parmi les moins
+  durcies. Le service oneshot d'un minuteur est « activating » pendant qu'il
+  tourne : la liste des services actifs le laissait déjà de côté.
+- `systemctl` a 120 secondes : un `daemon-reload` juste après un audit a
+  pris plus de 30 secondes sur une Ubuntu Server chargée (797 unités).
+
+### 3. Les actions autonomes refusées ensemble (BREAKING, ligne de commande)
+
+`bob/__main__.py` sert la première action autonome qu'il trouve et rend la
+main ; la liste des modes exclusifs de l'analyseur en nommait six, dont
+trois autonomes. Mesuré sur la 0.52.0 : `--manage-config --json`,
+`--history --json`, `--manage-services --fix`, `--bob-tui --diff` et quatre
+autres paires étaient acceptées — l'une tournait, l'autre était ignorée,
+code de sortie 0. Un script qui demandait du JSON recevait un écran.
+
+- Les 22 actions autonomes (`--explain`, `--history`, `--fix-journal`,
+  `--team`, `--log-max-size`, `--manage-config`, `--manage-services`,
+  `--manage-team`, `--manage-logs`, `--manage-cron`, `--install-cron`,
+  `--bob-tui`, `--journals`, `--team-journal`, `--check=list`, `--ignore`,
+  `--unignore`, `--reconfigure`, `--test-email`, `--test-webhook`,
+  `--install-completion`, `--reset-baseline`) sont refusées entre elles et
+  avec `--fix`, `--watch`, `--diff` : « Incompatible options: --history and
+  --bob-tui cannot be used together ».
+- L'une d'elles avec ce que seul un audit lit — `--json`, `--format=csv`,
+  `--format=markdown`, `--html`, `--target`, `--check`, `--skip` — est
+  refusée : « --manage-config runs no audit: --json would be ignored ».
+- Code de sortie 3, rien de lancé. Les codes gardent leur sens ; la
+  commande devient invalide.
+
+### 4. Le paquet Debian (B-091)
+
+Mesuré sur Debian 13 le 13 décembre 2026 (`dpkg-buildpackage` dans un
+conteneur `debian:trixie`, l'arbre de la 0.52.0) : aucun `.deb` n'est
+sorti. pybuild installait dans un paquet que la source ne nommait pas ; les
+listes de fichiers nommaient encore `bob/cron.py`, un paquet depuis la
+0.6.0 ; la phase de test tournait sans `scripts/` et cinq fichiers de test
+ne se chargeaient pas ; et `bob-core` seul n'aurait pas pu lancer un audit
+(`bob/explain.py` importe `bob.tui`). Aucune tâche de la CI ne construisait
+le paquet.
+
+- **Un seul paquet, `bob`** : l'audit et ses écrans partagent leurs
+  modules ; `bob-core`, `bob-tui` et le métapaquet disparaissent de la
+  source.
+- **Construit en CI** : la tâche `debian-package` d'`integration.yml` le
+  construit dans `debian:13` sous un compte ordinaire (sa phase de test
+  lance la suite), passe lintian (aucune erreur), l'installe et lance un
+  audit depuis lui.
+- **Les dates du changelog Debian** : lintian s'arrêtait sur deux entrées
+  publiées le même jour à la même heure ; chaque entrée est désormais datée
+  après la précédente, et un test le garde.
+- **Le profil AppArmor** : SECURITY.md disait que le paquet Debian en
+  livrait un (`debian/apparmor.d/bob`) qui confinait BOB une fois appliqué.
+  Rien ne l'installait, et il décrivait la 0.4.2, d'avant l'abandon des
+  droits de root. Le fichier est retiré ; SECURITY.md dit que BOB ne livre
+  aucun profil aujourd'hui.
+
+### 5. SSH : neuf directives qui ouvrent un accès ou fixent une destination (B-081)
+
+La base de connaissances de `--manage-config` (0.48.0) passe de 62 à 71
+directives : `AllowStreamLocalForwarding`, `PermitOpen`, `PermitListen`,
+`AcceptEnv` et `PubkeyAcceptedAlgorithms` pour sshd ;
+`GlobalKnownHostsFile`, `KnownHostsCommand`, `ProxyCommand` et
+`IdentityAgent` pour ssh. Chaque fiche dit ce que dit le manuel, ce qui a
+été mesuré, et la valeur par défaut de chaque version empaquetée.
+
+Ce que les fiches affirment comme mesuré a été rejoué sur OpenSSH 9.2p1
+(Debian 12), 9.6p1 (Linux Mint 22.3) et 10.0p2 (Debian 13), à l'identique
+sur les trois, contre un sshd lancé par un compte ordinaire sur 127.0.0.1
+avec des clés jetables. Entre autres : `AllowTcpForwarding no` refuse aussi
+la redirection de sockets Unix ; `PermitOpen` limite `ssh -L` (la
+destination refusée à l'usage), pas `ssh -R` ; `AcceptEnv LD_PRELOAD` avec
+un `ForceCommand` faisait essayer au chargeur de la commande forcée le
+fichier nommé par le client ; plusieurs lignes `AcceptEnv` s'additionnent,
+tandis que `PermitOpen`, `PermitListen` et les quatre directives du client
+gardent leur première ligne ; `KnownHostsCommand` tourne sans shell,
+`ProxyCommand` par un shell.
+
+### Corrigé
+
+Présent dans les versions précédentes :
+
+- **`auth.log` en ISO 8601** (B-098) : rsyslog écrit
+  `2026-12-14T09:11:23.077098+01:00` par défaut sur Ubuntu 24.04 et
+  suivantes ; les expressions de BOB ne connaissaient que
+  `Dec 14 09:11:23`. Aucune ligne ne correspondait : l'audit disait
+  « Aucune connexion SSH réussie enregistrée » et ne comptait aucun échec,
+  si bien que l'avertissement de force brute ne pouvait pas apparaître. Les
+  deux formes sont lues ; les jours sont comptés sur les dates ISO
+  (configuration par défaut de rsyslog ; un hôte réglé sur le format
+  traditionnel était lu et l'est toujours). Rejoué sur la vraie Mint où le
+  défaut a été trouvé : 0 ligne « Accepted » → 108 (autant que `grep`),
+  9 jours.
+- **Redirection du webhook** (B-096) : sur un 302 ou un 303, urllib suivait
+  par un GET sans corps, et BOB rendait le 200 de cette autre adresse comme
+  un message remis. Aucune redirection n'est plus suivie : « Le webhook a
+  répondu HTTP 302 en renvoyant ailleurs (https://hôte) : BOB ne suit pas,
+  et le message compte comme non remis » — la destination dite par son
+  schéma, son hôte et son port seulement, car une redirection peut porter
+  un jeton dans son chemin ou sa requête. Sur 307 et 308, urllib n'a jamais
+  renvoyé la charge.
+- **Deux rapports dans la même seconde** (B-093) : un rapport était nommé à
+  la seconde et ouvert avec troncature ; deux audits détaillés lancés dans
+  la même seconde dans un même dossier (le dossier partagé de l'équipe, un
+  audit programmé et un audit à la main) écrivaient dans le même fichier.
+  Un rapport est désormais créé en exclusif et prend le premier nom libre
+  (`bob_…_2.log`).
+- **Le récapitulatif de `--bob-tui`** (B-095) : une passerelle illisible
+  s'affichait comme s'il n'y en avait aucune, des ports illisibles
+  « TCP : 0 · UDP : 0 », un disque à taille illisible disparaissait, et un
+  fichier coupé à 1 Mio ne le disait pas. Chaque cas dit désormais « non
+  lu », avec la raison ; un fichier est lu en entier jusqu'à 8 Mio, au-delà
+  « non lu » ; une table IPv6 absente (IPv6 coupé) reste « pas d'IPv6 », pas
+  une lecture ratée.
+
+### Documentation
+
+- Le texte d'ouverture de `bob/team.py` (B-097) disait qu'une action hors
+  du périmètre d'un membre n'est « pas empêchée ». Depuis la 0.45.0, une
+  action qui passe par le contrôle d'équipe de BOB est refusée quand BOB lit
+  que les règles sudo ou doas du membre n'accordent pas toutes les
+  commandes ; sinon — des règles qui accordent tout ou qui ne se lisent pas,
+  un auteur que BOB ne sait pas nommer, une déclaration qu'il ne peut pas
+  lire — elle est dite, demandée, ou faite et écrite comme non confirmée.
+  Le texte dit ces cas, et que le périmètre n'est pas un contrôle d'accès.
+- AUTOMATION, SECURITY, README_TECH, le README, le tutoriel : le compte
+  `bob-audit`, le minuteur, ses directives et chaque capacité avec ce
+  qu'elle permet de lire. `man bob` : `--install-cron`, `--manage-cron`,
+  les fichiers ; `man bob.conf` : les réglages d'un audit programmé.
+
+### Mesuré
+
+- **Le minuteur** (14 décembre 2026), sur de vrais hôtes, chaque audit
+  lancé nu, sous l'unité, puis de nouveau nu pour isoler le bruit propre à
+  l'hôte : Linux Mint 22.3 (systemd 255), Fedora 44 (SELinux en mode
+  enforcing, auditd, podman, un disque SATA ; systemd 259), Ubuntu Server
+  26.04 (MicroK8s avec Calico et kube-proxy, snaps, iptables-legacy à côté
+  de nft, AppArmor ; systemd 259), Debian 13 (systemd 257) et openSUSE Leap
+  16.0 (SELinux en mode enforcing, firewalld, postfix ; systemd 257). Sous
+  l'unité, l'audit a donné les mêmes constats, le même score, les mêmes
+  plafonds et les mêmes sections non lues que nu (hors les changements
+  propres à l'hôte entre deux exécutions : une connexion, le swap) ; sur
+  Fedora, Ubuntu, Debian et Leap, aucun refus d'AppArmor ou de SELinux et
+  aucun core dump ; le vrai service, lancé par systemd comme son minuteur
+  le lance, a exécuté son script et écrit son rapport sur chaque hôte, et
+  sur Leap le courriel est parti par `postdrop`. Le courriel sous l'unité a
+  aussi été mesuré avec postfix et Exim dans un conteneur Debian 13.
+- **`bob-audit`** : les commandes qui le créent dans des conteneurs Debian
+  12 et 13, Ubuntu 26.04, Fedora 44, Leap 16.0 et Alpine 3.24 ; le chemin
+  entier (`--install-cron` par un vrai sudo, le compte créé, l'audit
+  programmé lancé sous lui) dans un conteneur Debian 13 ; le compte utilisé
+  par les audits du minuteur sur les cinq hôtes ci-dessus ; le repli en
+  root sur la Mint. L'unité du résumé d'équipe lancée par systemd sur la
+  Mint et dans un conteneur Debian 13 (le courriel remis à sendmail, le
+  journal d'équipe en ajout seul écrit).
+- **Le paquet Debian** : construit, passé à lintian, installé et audité
+  depuis lui dans `debian:13`.
+- **B-092, B-096** : sur la 0.52.0 (`parse_args` ; un serveur HTTP local,
+  Python 3.12.3).
+
+Non mesuré : un minuteur qui se déclenche à sa propre heure sur un hôte
+réel (chaque service a été lancé par `systemctl start` ; `OnCalendar=`
+vérifié par `systemd-analyze calendar`) ; un horaire qui traverse un
+changement d'heure ; `bob-audit` sur une vraie Alpine (conteneurs
+seulement) ; sur la Mint, les refus d'AppArmor et les core dumps sous
+l'unité (non comptés).
+
+### Ce qui ne change pas
+
+- Aucune règle ne change de niveau ni de points, aucune clé de constat
+  n'est retirée ; `EXPLAIN_KEYS`, le schéma JSON (« 3 »), l'en-tête CSV et
+  le sens des codes de sortie inchangés. `sudo bob` depuis un compte
+  collecte et analyse comme en 0.52.0, sauf pour `auth.log`.
+- Changé : la ligne de commande refuse davantage de combinaisons
+  (section 3) ; le compte, les fichiers et le courriel d'un audit programmé
+  (section 1) ; la forme d'une nouvelle tâche sur un hôte systemd
+  (section 2).
+- Sorties qui changent : les constats d'`auth_log` sur un hôte à
+  `auth.log` ISO ; `systemd_hardening` quand l'audit tourne dans un service
+  (une unité de moins comptée, un constat INFO) ; `--install-cron` et
+  `--manage-cron` (le compte, le minuteur, le déplacement) ; le résultat du
+  webhook sur une redirection ; les noms des rapports dans une seconde déjà
+  prise ; le récapitulatif de `--bob-tui` sur une lecture ratée ;
+  `--help`, `man bob`.
+
+**Tests** 32510 → **33965** (nouveaux : `test_v0530_*`), mutations 3717 → **3894**, toutes tuées.
+
+---
+
 ## [0.52.0] — 13-12-2026
 
 **Mineure — OpenRC sur F8 ; un récapitulatif de l'hôte à côté du menu de `--bob-tui` ; `--target` demande un audit complet.**

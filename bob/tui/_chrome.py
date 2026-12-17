@@ -20,8 +20,8 @@ fit: on an 80-column terminal five screens overflow in French (the
 from the right, which is where the exit hint sits.
 
 Like :mod:`bob.tui._palette`, this module never imports curses: the
-constants are resolved against a module handed in by the caller. ``bob-core``
-ships without ``bob-tui`` and must still import, and the caller is already
+constants are resolved against a module handed in by the caller. BOB must
+import on a Python built without curses, and the caller is already
 inside a ``curses.wrapper`` session. tests/test_v0164_headless_import.py
 holds it.
 """

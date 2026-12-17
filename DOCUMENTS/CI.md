@@ -17,7 +17,7 @@ release step.
 | Workflow | Runs on | Jobs | Token |
 |---|---|---|---|
 | `tests.yml` | every push and pull request | `lint` (ruff over `bob/`), `build-backend-pin` (the setuptools pin must bite), `mutation` in four slices side by side (every guard must still fail when its defect returns), `pytest` on Python 3.10 – 3.14 | read |
-| `integration.yml` | a push to `main`, `unstable` or a `v*.x` branch, a pull request to `main`, by hand | `smoke` in a container of each distribution below, `arm64` under QEMU | read |
+| `integration.yml` | a push to `main`, `unstable` or a `v*.x` branch, a pull request to `main`, by hand | `smoke` in a container of each distribution below, `arm64` under QEMU, `debian-package` (the `.deb` built, checked, installed) | read |
 | `publish.yml` | a tag `X.Y.Z` | `test` (3.10 – 3.14) and `ci-green` → `build` → `publish` (PyPI) → `github-release` | read; `ci-green` reads Actions, `publish` asks `id-token: write`, `github-release` asks `contents: write` |
 
 - **Rights**: each workflow says `contents: read`; only the two jobs above ask
@@ -177,6 +177,12 @@ six months after it until the review is done again. 0.28.2 replaced
 Ubuntu 25.04 (ended 17 January 2026) and Fedora 41 (15 December 2025), and
 added Alpine and openSUSE; each image was run through every step in podman
 first, arm64 included.
+
+Since 0.53.0 a `debian-package` job builds the Debian source in `debian/` on
+Debian 13 as a packager would (`dpkg-buildpackage`; its test phase runs the
+suite), requires lintian to report no error, installs the `.deb` and runs an
+audit from it under the same exit-code and traceback rules. From 0.6.0 to
+0.52.0 that source built no package, and nothing built it to notice.
 
 ## What is not covered
 

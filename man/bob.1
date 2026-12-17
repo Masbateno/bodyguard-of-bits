@@ -1,7 +1,7 @@
 .\" Manpage for bob (Bodyguard Of Bits)
 .\" Format: man-7 (groff_man). Render with: man -l man/bob.1
 .\" Contact: cedricclauzel@mailo.com to correct errors or typos.
-.TH BOB 1 "2026-12-13" "BOB 0.52.0" "User Commands"
+.TH BOB 1 "2026-12-17" "BOB 0.53.0" "User Commands"
 .SH NAME
 bob \- Bodyguard Of Bits, a Linux hardening auditor with CIS benchmark mapping
 .
@@ -335,7 +335,10 @@ links never followed, the journals at their next write) and
 .B Persistent=true
 that BOB writes and starts \(em cron where there is no systemd \(em; a day
 missed is sent late, saying so, and every mail not sent is written to the team
-journal with its reason), and (0.50.0)
+journal with its reason; since 0.53.0 root prepares it and the account
+.B bob\-audit
+hands it to sendmail, root sending it, the reason in the mail, without that
+account), and (0.50.0)
 .BI "key " FINGERPRINT
 or
 .B key none
@@ -529,8 +532,8 @@ allowed into this account (~/.ssh/authorized_keys: n adds one, d removes one,
 checked first, a copy kept); this host's keys, read only. The key screens run as the calling
 account; each command shown in full and confirmed first. In every screen, a
 question too long to show whole is refused, never cut.
-Since 0.48.0 the menu's fifth entry lists 62 SSH directives (41 of sshd_config,
-21 of ssh_config); each one's panel gives what OpenSSH's manual says of it,
+Since 0.48.0 the menu's fifth entry lists SSH directives, 71 since 0.53.0
+(46 of sshd_config, 25 of ssh_config); each one's panel gives what OpenSSH's manual says of it,
 then what is measured on this host when the panel opens, as the calling
 account: the installed version, this version's default
 .RB ( "sshd \-T \-f /dev/null"
@@ -886,11 +889,45 @@ with the same name to regenerate one. On a host without
 .I /etc/cron.d
 (BusyBox crond on Alpine reads
 .IR /etc/crontabs/ )
-the wizard refuses before the first question and explains how to use root's
-crontab instead.
+the job is a marked block of root's crontab (since 0.26.0).
+Since 0.53.0 the script marks its run
+.BR BOB_SCHEDULED=1 :
+the audit splits, its child the system account
+.B bob\-audit
+(its own group, a shell that refuses a login, home
+.I /var/lib/bob/audit
+mode 0700), where its settings, history, baseline and reports live, and it
+mails its own report as that account. Once the job is written the wizard says
+under which account it runs and, the account missing, offers to create it
+(the commands shown, run through your own sudo or doas once confirmed, with a
+one-time copy of root's config.conf and ignore.yml); an existing account is
+never changed. Without a fitting account the audit runs as root and says why
+in its report.
+On a host run by systemd (since 0.53.0) the job is a systemd timer and a
+hardened service instead of a cron line,
+.IR /etc/systemd/system/bob\-audit\-NAME.timer " and " .service ,
+running the same script: written, enabled and read back, both removed with the
+script if a step fails. A missed run is not caught up, as with cron. A schedule
+.B OnCalendar
+cannot say exactly (a day of the month and a day of the week both restricted,
+which cron reads as either and a timer as both; a stepped day of the week)
+stays in cron, said. The service keeps fourteen capabilities, each measured
+needed for what the audit reads, with
+.IR /usr ", " /boot " and " /etc
+read-only and a system-call filter;
+.B systemd\-analyze security
+rates it 5.0 MEDIUM, a bare unit 9.4 UNSAFE. The list, and the directives left
+out because they broke the audit or the mail, are in AUTOMATION.md.
 .TP
 .B \-\-manage\-cron
-Manage installed cron jobs (list, edit schedule/email, delete).
+Manage installed cron jobs (list, edit schedule/email, delete). Since 0.53.0 a
+job whose script was written before 0.53.0 is marked: its audit runs as root
+until
+.B \-\-install\-cron
+writes it again. On a host run by systemd each job is marked cron or systemd
+timer, and a cron job whose schedule a timer can say offers, in its menu, to
+move to a hardened timer: what will be done is shown and confirmed, and the
+cron line is removed last, once the timer is enabled and read back.
 .TP
 .B \-\-watch\fR[\fB=\fIN\fR]
 Re-run a silent audit every
@@ -982,6 +1019,52 @@ muted without consulting
 .IR ~/.config/bob/ignore.yml
 directly. The audit still runs end-to-end \(em this flag does NOT exit
 early or dump the ignore file's contents.
+.SS Actions that run no audit
+.BR \-\-explain ,
+.BR \-\-history ,
+.BR \-\-fix\-journal ,
+.BR \-\-team ,
+.BR \-\-log\-max\-size ,
+.BR \-\-manage\-config ,
+.BR \-\-manage\-services ,
+.BR \-\-manage\-team ,
+.BR \-\-bob\-tui ,
+.BR \-\-journals ,
+.BR \-\-team\-journal ,
+.BR \-\-check=list ,
+.BR \-\-ignore ,
+.BR \-\-unignore ,
+.BR \-\-reconfigure ,
+.BR \-\-test\-email ,
+\fB\-\-test\-webhook\fR,
+.BR \-\-install\-completion ,
+.BR \-\-reset\-baseline ,
+.BR \-\-manage\-logs ,
+.B \-\-install\-cron
+and
+.B \-\-manage\-cron
+each do one thing and exit without auditing. Each runs alone: two of them
+together, one of them with
+.BR \-\-fix ,
+.B \-\-watch
+or
+.BR \-\-diff ,
+or one of them with an option that only shapes an audit
+.RB ( \-\-json ,
+.BR \-\-format ,
+\fB\-\-html\fR,
+.BR \-\-target ,
+.BR \-\-check ,
+.BR \-\-skip )
+is refused before anything runs (exit code
+.BR 3 ;
+v0.53.0). Until 0.52.0 only
+.BR \-\-manage\-logs ,
+.B \-\-install\-cron
+and
+.B \-\-manage\-cron
+were refused that way; with the others, one action ran and the rest of the
+command line was dropped without a word.
 .
 .SH EXIT CODES
 Stable public API. These codes do not change within a major version; new
@@ -1098,6 +1181,14 @@ Persistently ignored finding keys.
 .I ~/.config/bob/recurrence.json
 Consecutive-audit counter of each ALERT/WARN key.
 .TP
+.I /var/lib/bob/audit/
+Home of the account
+.B bob\-audit
+the scheduled audits run as (0.53.0; its own, mode 0700): its settings in
+.IR .config/bob ,
+its reports in
+.IR logs .
+.TP
 .I /etc/bob/config\-files.conf
 What
 .B \-\-manage\-config
@@ -1126,6 +1217,10 @@ flag).
 .I /etc/cron.d/bob-NAME
 System cron entries installed via
 .BR \-\-install\-cron .
+.TP
+.IR /etc/systemd/system/bob\-audit\-NAME.timer ", " .service
+The scheduled audit as a hardened systemd timer, on a host run by systemd
+(0.53.0).
 .TP
 .I /usr/local/bin/bob-NAME
 The script each cron entry runs.

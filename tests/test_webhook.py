@@ -272,7 +272,7 @@ class TestSendWebhookSchemeCaseInsensitive:
         resp.status = 200
         resp.__enter__ = lambda s: s
         resp.__exit__ = MagicMock(return_value=False)
-        with patch("urllib.request.urlopen", return_value=resp):
+        with patch("bob.webhook._post", return_value=resp):
             status = send_webhook("HTTPS://example.com/hook", engine, _SYS_INFO, _VERSION)
         assert status == 200
 
@@ -284,7 +284,7 @@ class TestSendWebhookSchemeCaseInsensitive:
         resp.status = 200
         resp.__enter__ = lambda s: s
         resp.__exit__ = MagicMock(return_value=False)
-        with patch("urllib.request.urlopen", return_value=resp):
+        with patch("bob.webhook._post", return_value=resp):
             status = send_webhook("HtTpS://Example.com/hook", engine, _SYS_INFO, _VERSION)
         assert status == 200
 
@@ -310,7 +310,7 @@ class TestSendWebhookHTTP:
 
     def test_returns_status_code_on_success(self):
         engine = _make_engine()
-        with patch("urllib.request.urlopen", return_value=self._mock_resp(200)):
+        with patch("bob.webhook._post", return_value=self._mock_resp(200)):
             status = send_webhook("https://example.com/hook", engine, _SYS_INFO, _VERSION)
         assert status == 200
 
@@ -322,7 +322,7 @@ class TestSendWebhookHTTP:
             captured.append(req)
             return self._mock_resp(200)
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("bob.webhook._post", side_effect=fake_urlopen):
             send_webhook("https://example.com/hook", engine, _SYS_INFO, _VERSION)
 
         assert captured[0].get_header("Content-type").startswith("application/json")
@@ -335,7 +335,7 @@ class TestSendWebhookHTTP:
             captured.append(req)
             return self._mock_resp(200)
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("bob.webhook._post", side_effect=fake_urlopen):
             send_webhook("https://example.com/hook", engine, _SYS_INFO, _VERSION)
 
         body = json.loads(captured[0].data.decode("utf-8"))
@@ -344,7 +344,7 @@ class TestSendWebhookHTTP:
     def test_http_error_raises_webhook_error(self):
         import urllib.error
         engine = _make_engine()
-        with patch("urllib.request.urlopen",
+        with patch("bob.webhook._post",
                    side_effect=urllib.error.HTTPError(
                        "https://example.com", 500, "Internal Server Error", {}, None
                    )):
@@ -354,7 +354,7 @@ class TestSendWebhookHTTP:
     def test_url_error_raises_webhook_error(self):
         import urllib.error
         engine = _make_engine()
-        with patch("urllib.request.urlopen",
+        with patch("bob.webhook._post",
                    side_effect=urllib.error.URLError("connection refused")):
             with pytest.raises(WebhookError, match="connection failed"):
                 send_webhook("https://example.com/hook", engine, _SYS_INFO, _VERSION)
@@ -368,7 +368,7 @@ class TestSendWebhookHTTP:
             return self._mock_resp(200)
 
         slack_url = "https://hooks.slack.com/services/T123/B456/xyz"
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("bob.webhook._post", side_effect=fake_urlopen):
             send_webhook(slack_url, engine, _SYS_INFO, _VERSION, fmt="auto")
 
         body = json.loads(captured[0].data.decode("utf-8"))
@@ -383,7 +383,7 @@ class TestSendWebhookHTTP:
             captured.append(timeout)
             return self._mock_resp(200)
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("bob.webhook._post", side_effect=fake_urlopen):
             send_webhook("https://example.com/hook", _make_engine(), _SYS_INFO, _VERSION)
 
         assert captured[0] is not None
@@ -397,7 +397,7 @@ class TestSendWebhookHTTP:
             return self._mock_resp(200)
 
         slack_url = "https://hooks.slack.com/services/T123/B456/xyz"
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch("bob.webhook._post", side_effect=fake_urlopen):
             send_webhook(slack_url, engine, _SYS_INFO, _VERSION, fmt="generic")
 
         body = json.loads(captured[0].data.decode("utf-8"))
@@ -505,11 +505,16 @@ class TestCLIWebhookParsing:
         assert cfg.webhook_format == "auto"
 
     def test_diff_and_explain_together(self):
-        """--diff and --explain can be combined without conflict."""
-        from bob.cli import parse_args
-        cfg = parse_args(["--diff", "--explain=ssh.password_auth"])
-        assert cfg.diff_mode
-        assert cfg.explain_key == "ssh.password_auth"
+        """--diff and --explain together are refused (v0.53.0, B-092).
+
+        Accepted until 0.52.0, where --explain answered and exited, and the
+        --diff asked for beside it never ran: nothing said so.
+        """
+        import pytest
+
+        from bob.cli import CLIError, parse_args
+        with pytest.raises(CLIError, match="--explain and --diff"):
+            parse_args(["--diff", "--explain=ssh.password_auth"])
 
     def test_webhook_with_offline_flag_parses(self):
         """

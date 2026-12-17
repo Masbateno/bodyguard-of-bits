@@ -77,7 +77,9 @@ def test_a_new_job_is_written_by_root_with_its_own_paths(host):
     reply = wire("cron.install_job", **_new())
     assert reply[0] == "ok", reply
     done = reply[1]
-    assert done == {"script": str(bin_d / "bob-nightly"), "cron": str(cron_d / "bob-nightly")}
+    # v0.53.0 — and whether it is a timer (not here: no systemd), and kept in cron for no reason.
+    assert done == {"script": str(bin_d / "bob-nightly"), "cron": str(cron_d / "bob-nightly"),
+                    "timer": False, "kept": ""}
     script = (bin_d / "bob-nightly").read_text()
     assert f"LOG_DIR={cfg.store['log_dir']}" in script and "--profile server --english" in script
     assert stat.S_IMODE((bin_d / "bob-nightly").stat().st_mode) == 0o755
@@ -272,7 +274,7 @@ def test_the_cron_entry_points_open_the_jobs_before_the_split(monkeypatch):
     from bob import __main__ as M
     seen = []
     monkeypatch.setattr(C, "_SCOPES", set())
-    monkeypatch.setattr(C, "split", lambda identity: seen.append(set(C._SCOPES)) or 0)
+    monkeypatch.setattr(C, "split", lambda identity, served=None: seen.append(set(C._SCOPES)) or 0)
     monkeypatch.setattr("bob._sandbox._invoker_identity", lambda: (1003, 1003, [1003]))
     monkeypatch.setattr(M.os, "geteuid", lambda: 0)
     assert M._screen_split() == 0 and M._screen_split("cron") == 0

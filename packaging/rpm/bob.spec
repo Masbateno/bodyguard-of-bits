@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.52.0
+Version:        0.53.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -42,9 +42,8 @@ BOB is audit-only: it does not modify system state without explicit user
 confirmation. A --fix mode prompts before each remediation; --offline
 disables all outbound network calls for air-gapped environments.
 
-This package ships the core audit pipeline, the CLI, and the optional
-curses TUI in one binary. For Debian-style split packaging (bob-core /
-bob-tui), see the debian/ folder in the source tree.
+This package ships the audit pipeline, the CLI and the curses screens in
+one binary, as the Debian source in debian/ does.
 
 # ---------------------------------------------------------------------------
 # Build & install
@@ -95,6 +94,18 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Thu Dec 17 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.53.0-1
+- BREAKING (scheduled audits): a job --install-cron writes runs its audit
+  as the system account bob-audit (settings, history, reports under
+  /var/lib/bob/audit); on a systemd host, a hardened systemd timer.
+- BREAKING (command line): standalone actions given together, or with an
+  output format, --target, --check or --skip, are refused (exit 3).
+- The Debian source builds one package, bob, built in CI.
+- SSH knowledge base: nine directives that open an access or set a
+  destination.
+- Fixed: an auth.log stamped in ISO 8601 was not read; a redirected
+  webhook counted as delivered; two reports in one second shared a file.
+
 * Sun Dec 13 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.52.0-1
 - BREAKING (command line): --target with --check or --skip is refused
   before anything runs (exit 3): a narrowed audit's score averages only

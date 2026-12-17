@@ -903,7 +903,25 @@
     "invalid_network": "Choix non reconnu",
     "audit_command": "Commande programmée : {command}",
     "bob_binary_missing": "Le script appelle {path}, qui n'existe pas sur cet hôte : chaque exécution programmée échouerait. Lancez d'abord sudo ~/.local/bin/bob --install-completion (il crée /usr/local/bin/bob), puis réinstallez la tâche.",
-    "new_title": "Nouvel audit programmé"
+    "new_title": "Nouvel audit programmé",
+    "account": {
+      "ok": "L'audit programmé tourne sous le compte {account} : ses rapports dans {logs}, ses réglages dans {config}.",
+      "unfit": "Le compte {account} {why} : l'audit programmé tournera en root, et dira pourquoi. BOB ne modifie jamais un compte existant.",
+      "absent": "Le compte {account} n'existe pas : l'audit programmé tournera en root, et le dira dans son rapport.",
+      "no_tool": "Ni useradd ni l'adduser de busybox, ou aucun shell qui refuse la connexion, sur cette machine : BOB n'a pas de commande pour le créer.",
+      "create_head": "Ces commandes le créent — un compte système, sans mot de passe, avec un shell qui refuse la connexion, son propre groupe, un dossier personnel que lui seul peut lire :",
+      "copy_head": "Puis, une fois, les réglages de root que l'audit programmé utilisait jusqu'ici ({files}) lui sont copiés :",
+      "ask": "Lancer ces commandes maintenant ? [y/N]",
+      "declined": "Rien n'a été fait : l'audit programmé tournera en root tant que {account} n'existe pas.",
+      "run_confirm": "Créer {account} maintenant ({count} commandes) ?",
+      "step_failed": "Arrêté à : {command} (code {code}).",
+      "made": "{account} relu : conforme. L'audit programmé tourne désormais sous ce compte ; ses rapports dans {logs}.",
+      "not_made": "{account} relu : il {why}. L'audit programmé tournera en root."
+    },
+    "timer_written": "Minuteur écrit : {path} (service durci à côté ; une exécution manquée n'est pas rattrapée)",
+    "kept_cron": "Gardée en cron : systemd ne sait pas dire exactement cet horaire (un jour du mois et un jour de la semaine à la fois — cron tourne l'un ou l'autre, un minuteur seulement les deux — ou un jour de la semaine à pas).",
+    "no_scheduler": "Rien n'a été écrit : cet hôte n'a pas cron, et systemd ne sait pas dire exactement cet horaire. Choisissez un autre horaire.",
+    "left_cron": "L'ancienne tâche cron {path} n'a pas pu être retirée ({error}) : l'audit tournerait deux fois — retirez-la : {cmd}"
   },
   "manage_cron": {
     "title": "GESTION DES CRONS BOB",
@@ -919,6 +937,7 @@
     "prompt_quit": "Entrée ou 'q' pour quitter.",
     "email_label": "email",
     "legacy_tag": "legacy",
+    "as_root_tag": "d'avant la 0.53.0 : tourne en root jusqu'à ce que sudo bob --install-cron la réécrive",
     "confirm_delete": "Supprimer le cron '{name}' ? [y/N]",
     "confirm_delete_multi": "Supprimer {count} crons ({names}) ? [y/N]",
     "confirm_delete_all": "Supprimer TOUS les {count} crons ? [y/N]",
@@ -959,7 +978,15 @@
     "no_crons_new": "Aucun audit programmé pour l'instant — n en crée un",
     "email_store_ex_test": "envoyer un message d'essai à l'adresse 1",
     "email_store_test_number": "Numéro de l'adresse à essayer :",
-    "email_store_test_bad_number": "Pas un numéro d'adresse (1 à {count})."
+    "email_store_test_bad_number": "Pas un numéro d'adresse (1 à {count}).",
+    "timer_tag": "minuteur systemd",
+    "cron_tag": "cron",
+    "to_timer_option": "Passer en minuteur systemd durci",
+    "to_timer_what": "BOB écrira {service} (un service durci qui lance {script}) et {timer} (OnCalendar={calendar}, sans rattrapage, comme cron), lancera systemctl daemon-reload et systemctl enable --now {unit}, relira que le minuteur est activé — et seulement alors retirera {cron}. Si une étape échoue, la tâche cron reste telle quelle.",
+    "to_timer_confirm": "Passer « {name} » en minuteur systemd ? [y/N]",
+    "to_timer_done": "« {name} » tourne désormais par le minuteur systemd {unit} ; sa tâche cron est retirée.",
+    "to_timer_failed": "« {name} » n'a pas été déplacée : {error}",
+    "to_timer_question": "Passer « {name} » en minuteur systemd ?"
   },
   "email_prompt": {
     "title": "Email(s) de notification :",
@@ -1576,6 +1603,7 @@
       "scheme_invalid": "L'URL du webhook doit commencer par https:// (ou http:// avec BOB_WEBHOOK_ALLOW_INSECURE=1) : {url}",
       "plain_http_insecure": "L'URL du webhook utilise http:// non chiffré — le payload d'audit serait envoyé en clair. Utilisez https:// ou définissez BOB_WEBHOOK_ALLOW_INSECURE=1 pour outrepasser : {url}",
       "http_status": "HTTP {code} reçu du webhook : {reason}",
+      "redirected": "Le webhook a répondu HTTP {code} en renvoyant ailleurs ({location}) : BOB ne suit pas, et le message compte comme non remis",
       "connection_failed": "Échec de connexion au webhook : {reason}",
       "request_error": "Erreur de requête webhook : {exc}",
       "non_2xx_status": "Le webhook a renvoyé un statut hors 2xx : {status}"
@@ -4658,7 +4686,8 @@
     "summary_detail": "Le score d'exposition de systemd-analyze est un guide relatif de durcissement — un score élevé est le défaut courant et ne signifie pas en soi qu'un service est vulnérable. Inspectez une unit avec : systemd-analyze security <unit>",
     "worst": "Service(s) en cours les moins durcis : {units}",
     "more_unsafe": "Autre(s) service(s) en cours que systemd-analyze classe UNSAFE ({count}) : {units}",
-    "exposed_units": "Service(s) en cours que systemd-analyze classe EXPOSED ({count}) : {units}"
+    "exposed_units": "Service(s) en cours que systemd-analyze classe EXPOSED ({count}) : {units}",
+    "own_unit": "L'unité dans laquelle tourne cet audit ({unit}) n'est pas comptée : c'est l'audit, pas un service de l'hôte."
   },
   "container_security": {
     "detected": "Exécution dans un conteneur {runtime} — audit de la posture d'isolation du conteneur",
@@ -5440,7 +5469,8 @@
         "done": "fait, relu par root",
         "not_done": "pas vu fait par root",
         "unmeasured": "rien que root puisse lire"
-      }
+      },
+      "cron_to_timer": "audit planifié passé en minuteur systemd — {name} ({timer})"
     },
     "size": "{size} sur {ceiling} (au-delà, archivé — rien n'est coupé)",
     "size_absent": "pas encore créé",
@@ -5877,6 +5907,10 @@
       "title": "Un choix",
       "body": "Choisissez une option, avec Entrée ou son numéro."
     },
+    "cron_account": {
+      "title": "Le compte des audits programmés",
+      "body": "Depuis la 0.53.0, un audit programmé tourne sous le compte système bob-audit, pas en root : root ne fait que lire ce que l'audit lui demande. Si le compte manque, les commandes qui le créent sont montrées ici telles qu'elles seront lancées, par votre sudo ou doas, avec la copie des réglages de root (config.conf, ignore.yml) que l'audit programmé utilisait jusqu'ici. x demande une fois, puis les lance l'une après l'autre ; la première qui échoue arrête les suivantes. Le compte est ensuite relu — un code 0 ne prouve rien. Un compte qui existe mais ne convient pas est signalé, jamais modifié."
+    },
     "masters": {
       "title": "Les maîtres et leurs courriels",
       "body": "Qui dirige l'équipe, et comment les maîtres en sont prévenus.\n- Les maîtres (★) : tous les attributs ; trois au plus ; seul un maître en nomme un (n) ou en retire un (d), jamais le dernier ; t transmet votre propre rôle — vous restez dans l'équipe sans attribut. Chaque changement est écrit au journal d'équipe, en rouge, et envoyé aux autres maîtres.\n- Votre adresse : Entrée sur votre ligne ouvre votre carnet d'adresses, celui de --manage-cron (h y en dit plus). Chaque maître choisit la sienne ; elle est gardée dans /etc/bob/team-mail.conf, lisible par root seul.\n- e sur la ligne d'un maître envoie un message d'essai à son adresse (accepté n'est pas livré).\n- Quand : chaque action hors périmètre ; la première du jour et un résumé quotidien (par défaut) ; le résumé seul ; jamais. Une action sans session de connexion (cron) n'est pas envoyée, seulement résumée.\n- Le résumé quotidien : le journal d'équipe du jour, ou « rien à signaler » — un signe de vie — et si sa chaîne est intacte. Un minuteur systemd l'envoie (cron sans systemd) ; une heure manquée machine éteinte part au démarrage suivant, marquée en retard.\nUn courriel non envoyé est écrit au journal d'équipe avec sa raison ; « remis à sendmail » n'est pas « livré ». --offline n'envoie rien."
@@ -6232,7 +6266,8 @@
       "offline": "mode hors ligne (--offline)",
       "no_sendmail": "pas de sendmail sur cette machine",
       "rejected": "sendmail l'a refusé",
-      "error": "il n'a pas pu être remis à sendmail"
+      "error": "il n'a pas pu être remis à sendmail",
+      "unreported": "le compte bob-audit, qui devait le remettre à sendmail, n'a jamais dit s'il l'avait fait"
     },
     "footer": "Envoyé par BOB sur {host}. Courriels aux maîtres : {when} ; résumé quotidien à {at}. Pour le changer : sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Chaque courriel est écrit au journal d'équipe (bob --team-journal).",
     "footer_no_summary": "Envoyé par BOB sur {host}. Courriels aux maîtres : {when}. Pour le changer : sudo bob --team mail-when each|first|summary|off, sudo bob --team mail-at HH:MM. Chaque courriel est écrit au journal d'équipe (bob --team-journal).",
@@ -6266,7 +6301,9 @@
       "events": "{count} événement(s) au journal d'équipe ce jour-là :",
       "nothing": "Rien à signaler : aucune action hors d'un périmètre déclaré, aucun changement de l'équipe ce jour-là.",
       "chain_intact": "La chaîne du journal d'équipe est intacte ({count} lignes).",
-      "chain_broken": "La chaîne du journal d'équipe est ROMPUE — {line}."
+      "chain_broken": "La chaîne du journal d'équipe est ROMPUE — {line}.",
+      "as_root": "Envoyé en root : le compte {account} {why}.",
+      "old_timer": "Envoyé en root : le minuteur de ce résumé a été écrit avant la 0.53.0. sudo bob --team mail-at {at} le réécrit, et le compte bob-audit l'envoie dès lors."
     },
     "missed": {
       "machine_off": "la machine était éteinte (aucun démarrage du journal système ne couvre cette heure)",
@@ -6283,7 +6320,10 @@
     "no_scheduler": "Ni systemd ni cron ici : le résumé quotidien n'est pas programmé — lancez sudo bob --team mail-summary chaque jour.",
     "unscheduled": "Résumé quotidien déprogrammé ({path} retiré).",
     "binary_missing": "Le résumé quotidien n'est pas programmé : il appellerait {path}, qui n'existe pas ici. Lancez d'abord sudo ~/.local/bin/bob --install-completion (il crée /usr/local/bin/bob), puis réglez à nouveau les courriels.",
-    "summary_first_due": "Résumé quotidien : rien de dû pour l'instant — le premier part le {day} à {at} (les courriels des maîtres ont été réglés après cette heure aujourd'hui)."
+    "summary_first_due": "Résumé quotidien : rien de dû pour l'instant — le premier part le {day} à {at} (les courriels des maîtres ont été réglés après cette heure aujourd'hui).",
+    "child_ended": "Le compte {account} s'est terminé avec le code {code}.",
+    "split_failed": "Envoyé en root : le compte bob-audit n'a pas pu être lancé ({error}).",
+    "reported_by": "(selon le compte {account})"
   },
   "mail_test": {
     "subject": "BOB — message d'essai de {host}",
@@ -6787,10 +6827,30 @@
         "why": "Une application graphique du serveur, sur votre écran.",
         "danger": "Le manuel nomme le risque : l'écran du client peut être exposé à une attaque quand la redirection est demandée. La couper n'empêche pas un compte qui a un shell de rediriger X11 lui-même."
       },
+      "allowstreamlocalforwarding": {
+        "what": "Si la redirection de sockets Unix par SSH est permise (ssh -L ou -R avec le chemin d'un socket) : yes ou all (le défaut), no, local, remote.",
+        "why": "Un socket redirigé est un passage vers un service qui n'écoute sur aucun port — une base de données, le socket de Docker, un agent ; no le ferme pour les comptes qui n'en ont pas besoin.",
+        "danger": "Mesuré : AllowTcpForwarding no refuse aussi la redirection de sockets, tout comme un PermitOpen autre que any ; l'inverse ne tient pas — avec AllowStreamLocalForwarding no, les ports TCP sont encore redirigés. Comme pour TCP, le manuel le dit : un compte qui a un shell peut installer son propre relais."
+      },
+      "permitopen": {
+        "what": "Les destinations qu'un client peut joindre par une redirection locale (ssh -L) : hôte:port séparés par des espaces, * pour tout hôte ou tout port ; any (le défaut) ou none. Seule la première ligne PermitOpen compte.",
+        "why": "Un compte qui a besoin d'un tunnel (une base de données, une console web) obtient celui-là, et rien d'autre sur le réseau de ce serveur.",
+        "danger": "Mesuré : une destination absente de la liste est refusée quand le tunnel sert, pas à la connexion — ssh -L démarre, la connexion qui le traverse se ferme aussitôt et sshd note « the request was denied ». Toute valeur autre que any refuse aussi la redirection de sockets. Elle ne limite pas ssh -R : c'est PermitListen."
+      },
+      "permitlisten": {
+        "what": "Les ports qu'un client peut ouvrir sur ce serveur par une redirection distante (ssh -R) : [hôte:]port séparés par des espaces, * pour tout ; any (le défaut) ou none. Seule la première ligne PermitListen compte.",
+        "why": "Un client qui publie un service en retour (un tunnel inverse pour un dépannage) obtient un port sur ce serveur, pas tous ceux qui sont libres.",
+        "danger": "Mesuré : un port absent de la liste est refusé (le client dit « remote port forwarding failed ») ; un chemin de socket n'est pas limité — ssh -R vers un socket est passé sous PermitListen none, c'est AllowStreamLocalForwarding qui en décide. AllowTcpForwarding local ou no refuse tout ssh -R, quoi que liste PermitListen."
+      },
       "permituserenvironment": {
         "what": "Si sshd lit ~/.ssh/environment et les options environment= des authorized_keys : no (le défaut), yes, ou une liste de noms de variables (LANG,LC_*).",
         "why": "Une variable fixée par clé ou par compte à la connexion.",
         "danger": "Le manuel prévient : des variables comme LD_PRELOAD peuvent permettre à un compte de contourner des restrictions."
+      },
+      "acceptenv": {
+        "what": "Les variables d'environnement qu'un client peut envoyer (SendEnv, SetEnv) et que sshd recopie dans la session : des noms, avec * et ? comme jokers, séparés par des espaces ; plusieurs lignes s'additionnent. Aucune par défaut ; Debian, Ubuntu, Mint et Kali livrent LANG LC_* (avec COLORTERM NO_COLOR depuis Debian 13 et Ubuntu 26.04), Fedora COLORTERM, openSUSE Leap LANG et les variables LC_ par leur nom, Alpine rien.",
+        "why": "Votre langue et les couleurs de votre terminal vous suivent sur le serveur.",
+        "danger": "Mesuré : une variable acceptée atteint aussi un ForceCommand — avec LD_PRELOAD accepté, le chargeur de la commande imposée a tenté de charger le fichier nommé par le client. Un compte restreint (ForceCommand, un shell limité) ne devrait accepter aucune variable qui change ce qu'un programme exécute ; un joker comme LC_* accepte tout nom qui commence ainsi."
       },
       "forcecommand": {
         "what": "Lance cette commande quoi que le client ait demandé (shell, commande, sous-système) ; la demande reste dans SSH_ORIGINAL_COMMAND. internal-sftp ne donne que sftp. Surtout utile dans un bloc Match.",
@@ -6856,6 +6916,11 @@
         "what": "Les algorithmes de signature de clé d'hôte que le serveur propose.",
         "why": "Elle évite de proposer à un client une vieille signature (ssh-rsa, en SHA-1).",
         "danger": "Mesuré avec OpenSSH 9.6 : un client qui ne connaît ce serveur que par un type de clé retiré prend la clé proposée pour une clé changée — avec ask, le défaut, il refuse avec l'avertissement d'interception tant que cette ligne reste dans son known_hosts ; un client qui ne partage aucun des algorithmes restants ne peut pas se connecter (no matching host key type found)."
+      },
+      "pubkeyacceptedalgorithms": {
+        "what": "Les algorithmes de signature que sshd accepte pour la connexion par clé publique, séparés par des virgules ; un +, - ou ^ en tête ajoute à la liste par défaut, en retire ou place en premier. ssh-rsa (une signature RSA faite avec SHA-1) n'est dans la liste par défaut d'aucune version relevée ici. PubkeyAcceptedKeyTypes est son ancien nom, encore accepté.",
+        "why": "Une clé RSA se connecte encore avec des signatures SHA-2 (rsa-sha2-256, rsa-sha2-512) : seul un client trop ancien pour les produire a besoin de ssh-rsa.",
+        "danger": "Mesuré : +ssh-rsa laisse de nouveau une clé RSA se connecter avec une signature SHA-1, refusée par défaut. Une liste sans algorithme RSA renvoie toute clé RSA (« Permission denied (publickey…) ») : vérifiez que chaque compte a une clé d'un type listé avant de recharger sshd."
       },
       "loglevel": {
         "what": "Ce que sshd écrit dans le journal : QUIET, FATAL, ERROR, INFO, VERBOSE, DEBUG (DEBUG1) à DEBUG3.",
@@ -6924,6 +6989,11 @@
         "why": "Un bastion devant des machines internes, sans y transférer votre agent.",
         "danger": "Les réglages de la destination ne s'appliquent pas au rebond (le manuel) : donnez-lui sa propre section Host. ProxyJump et ProxyCommand se font concurrence : le premier lu gagne."
       },
+      "proxycommand": {
+        "what": "Une commande qui porte la connexion à la place de celle de ssh : ssh lui parle par son entrée et sa sortie. Lancée par votre shell (mesuré : une redirection dedans fonctionne) ; %h et %p donnent l'hôte et le port ; none (le défaut) se connecte directement.",
+        "why": "Une machine qu'on n'atteint qu'à travers autre chose : un relais, un proxy, un outil de tunnel.",
+        "danger": "Elle tourne avec vos droits à chaque connexion : un ProxyCommand venu d'une configuration que vous n'avez pas écrite s'exécute sous votre compte. Mesuré : la clé d'hôte est toujours vérifiée sous le nom tapé, pas là où mène la commande ; un nom d'hôte tapé avec des caractères du shell est refusé avant que la commande tourne (« hostname contains invalid characters ») ; ProxyCommand et ProxyJump se font concurrence, le premier lu gagne."
+      },
       "forwardagent": {
         "what": "Si votre ssh-agent est transféré vers la machine distante : no, yes, un chemin de socket, ou $VARIABLE.",
         "why": "Depuis ce serveur, atteindre une troisième machine avec les clés de votre agent, sans les copier.",
@@ -6949,6 +7019,16 @@
         "why": "Un fichier à part par réseau (un labo, des machines éphémères).",
         "danger": "/dev/null oublie toutes les clés que vous avez acceptées : chaque connexion est une première (ask redemande à chaque fois), et une clé changée passe pour une nouvelle — sauf si l'hôte figure aussi dans le fichier global (GlobalKnownHostsFile), toujours vérifié."
       },
+      "globalknownhostsfile": {
+        "what": "Les fichiers globaux de clés d'hôte, lus pour chaque compte à côté du sien (UserKnownHostsFile), séparés par des espaces : /etc/ssh/ssh_known_hosts et /etc/ssh/ssh_known_hosts2 par défaut. Seule la première ligne compte.",
+        "why": "Un administrateur publie une fois les clés des serveurs de l'organisation : aucun compte n'a à les accepter à sa première connexion.",
+        "danger": "Mesuré : une clé qui s'y trouve est crue sans question, même votre propre fichier vidé (UserKnownHostsFile /dev/null) et StrictHostKeyChecking yes. Qui peut écrire ce fichier décide des serveurs auxquels se fient les comptes de cette machine : il devrait appartenir à root et n'être modifiable que par root."
+      },
+      "knownhostscommand": {
+        "what": "Une commande dont la sortie, au format de known_hosts, ajoute des clés d'hôte à celles des fichiers ; lancée après la lecture des fichiers, sous votre compte, sans shell (mesuré : un tube dedans échoue). Jetons : %H l'hôte, %I pourquoi elle est appelée, %t le type de clé. Absente (none) par défaut.",
+        "why": "Des clés d'hôte gardées en un seul endroit (un annuaire, un service) sans copier un fichier sur chaque machine.",
+        "danger": "Mesuré : tout ce qu'elle affiche est cru comme une ligne de known_hosts, sans question. Elle tourne à chaque connexion (deux fois : pour ordonner les algorithmes, puis pour l'hôte). Quand elle échoue (une sortie non nulle), la connexion s'arrête — même pour un hôte que vos fichiers connaissent."
+      },
       "hashknownhosts": {
         "what": "yes : les noms et adresses ajoutés à known_hosts sont hachés. Les lignes existantes ne sont pas converties (ssh-keygen -H le fait).",
         "why": "Un known_hosts qui fuit ne donne pas la liste des machines que vous atteignez.",
@@ -6968,6 +7048,11 @@
         "what": "Si une clé utilisée depuis un fichier est ajoutée à l'agent en cours : no, yes, ask, confirm (chaque usage confirmé), ou une durée de vie (1h).",
         "why": "La phrase de passe tapée une fois, pour la durée que vous choisissez.",
         "danger": "yes garde la clé pour la durée par défaut de l'agent, sans limite sauf si l'agent a été lancé avec une : préférez une durée, ou confirm."
+      },
+      "identityagent": {
+        "what": "Le socket de l'agent auquel ssh demande des clés : un chemin, SSH_AUTH_SOCK (la valeur de la variable, comme quand elle est absente), le nom d'une variable après $, ou none (pas d'agent). Seule la première ligne compte.",
+        "why": "Un agent par usage (le travail, une clé matérielle, l'agent d'un gestionnaire de mots de passe), ou none là où aucune clé de l'agent ne doit être proposée.",
+        "danger": "Mesuré : avec none, ou un chemin où aucun agent n'écoute, les clés de l'agent ne sont pas proposées — une connexion qui en dépendait est refusée. Un agent donne ses clés à qui peut ouvrir son socket : son dossier est en 0700 pour son compte ; un autre compte est refusé, root l'ouvre quand même."
       },
       "passwordauthentication": {
         "what": "Si ssh essaie la méthode password. keyboard-interactive est une autre méthode (KbdInteractiveAuthentication), par laquelle le PAM d'un serveur demande tout autant un mot de passe.",
@@ -9159,5 +9244,22 @@
     },
     "firmware_version": "version {version}",
     "pci_no_lspci": "{count} périphériques PCI ; leurs noms demandent lspci (pciutils), absent ici"
+  },
+  "audit_account": {
+    "ran_as_root": "Cet audit programmé a tourné en root : le compte {account} {why}.",
+    "why": {
+      "absent": "n'existe pas",
+      "root": "a l'uid 0",
+      "own_group": "n'a pas un groupe principal à lui",
+      "team_group": "est membre du groupe de l'équipe",
+      "shell": "a un shell qui laisse quelqu'un se connecter",
+      "home": "a un autre dossier personnel que /var/lib/bob/audit",
+      "home_state": "a un dossier personnel absent, lien, qui n'est pas le sien ou ouvert aux autres"
+    },
+    "create_hint": "sudo bob --install-cron propose de le créer."
+  },
+  "cron_mail": {
+    "no_report": "BOB : cet audit programmé (code {code}) n'a écrit aucun rapport : aucun courriel envoyé",
+    "not_sent": "BOB : le courriel pour {address} n'a pas pu être remis au système de messagerie (rapport {path})"
   }
 }

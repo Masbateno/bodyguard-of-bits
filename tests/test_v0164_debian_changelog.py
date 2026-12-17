@@ -139,3 +139,24 @@ def test_the_recent_entries_do_not_repeat_the_previous_release(version):
         f"{version} says nothing its predecessor {versions[i + 1]} did not — "
         f"it was copied forward rather than written"
     )
+
+
+_TRAILER = re.compile(r"^ -- .+?  (\w{3}, \d{2} \w{3} \d{4} \d{2}:\d{2}:\d{2} [+-]\d{4})$", re.M)
+
+
+def test_each_entry_is_dated_after_the_one_before_it():
+    """v0.53.0 (B-091) — the first Debian build in months (13 December 2026)
+    stopped at lintian on ``latest-changelog-entry-without-new-date``: 0.51.0
+    and 0.52.0, both released on 13 December, carried the same "12:00:00".
+    dpkg orders entries by version, a packager's tools by date; both must agree.
+    """
+    from email.utils import parsedate_to_datetime
+    entries = _entries()
+    dated = []
+    for version, block in entries.items():
+        m = _TRAILER.search(block)
+        assert m, f"{version}: no ' -- name  date' trailer line"
+        dated.append((version, parsedate_to_datetime(m.group(1))))
+    stale = [f"{newer} ({a}) is not after {older} ({b})"
+             for (newer, a), (older, b) in zip(dated, dated[1:]) if not a > b]
+    assert not stale, "; ".join(stale)

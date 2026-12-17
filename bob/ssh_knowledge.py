@@ -10,8 +10,8 @@ dangers. Two halves, never mixed on the screen:
   use it, its dangers. The texts are in the locales (``ssh_kb.<side>.<name>``,
   ``.what``, ``.why``, ``.danger``); the rest (kind, accepted values, whether
   its lines add up, BOB's findings about it) in bob/data/ssh_directives.json.
-  Phase 1 holds 62 directives; any other is said not yet in BOB's base, and
-  its measured half is still shown.
+  Phase 1 holds 62 directives, 71 since v0.53.0 (B-081); any other is said
+  not yet in BOB's base, and its measured half is still shown.
 * **what is measured here, at the moment**, as the calling account (never
   root): the installed version (``sshd -V``, ``ssh -V``); the compiled-in
   default (``sshd -T`` on an empty configuration, ``ssh -G -F /dev/null``);

@@ -52,7 +52,9 @@ from bob.cron import (
     remove_job,
     set_email,
     set_schedule,
+    to_timer,
 )
+from bob.cron import _account, _timer
 
 
 class _WizardEntry(NamedTuple):
@@ -102,6 +104,10 @@ _STORE_KEYS    = _keys.NAVIGATION + (
 ) + _keys.NESTED_EXIT
 _EDIT_KEYS     = _keys.NAVIGATION + (_keys.SELECT,) + _keys.NESTED_EXIT
 _CHOICE_KEYS   = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(9), _keys.HELP) + _keys.NESTED_EXIT
+# v0.53.0 (B-055 step 5, block A) — the account bob-audit, once the job is
+# written: its commands read, x runs them (asked once); then what was done.
+_ACCOUNT_KEYS  = _keys.NAVIGATION + (_keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
+_ACCOUNT_DONE_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 # Space marks an entry for deletion here exactly as it does in
 # --manage-logs; v0.16.3 shipped the dispatch without the hint, so the
 # screen did something it never advertised.
@@ -803,11 +809,38 @@ def _curses_email_store_sub(stdscr, t) -> None:
 # Edit sub-screen (schedule or email choice)
 # ---------------------------------------------------------------------------
 
+def _curses_move_to_timer(stdscr, entry, t) -> bool:
+    """v0.53.0 — what moving *entry* does, shown, then asked (y moves it, any
+    other key steps back); root moves it. True when it moved."""
+    import curses as _curses
+    stdscr.erase()
+    _chrome.draw_header(stdscr, _curses, f"  {t('cron_ui.edit', name=entry.name)}", _curses.has_colors())
+    import textwrap
+    width = max(20, stdscr.getmaxyx()[1] - 4)
+    for row, line in enumerate(textwrap.wrap(_timer.move_text(entry, t), width)):
+        _draw(stdscr, 2 + row, 2, line)
+    if not _chrome.ask_confirm(stdscr, _curses, t, t("manage_cron.to_timer_question", name=entry.name)):
+        return False
+    err = to_timer(entry.key)
+    slug = entry.crontab_slug or entry.cron_path.name[len("bob-"):]
+    if err:
+        _curses_status_flash(stdscr, t, f"✖ {t('manage_cron.to_timer_failed', name=entry.name, error=err)}")
+        return False
+    _curses_status_flash(stdscr, t, f"✔ {t('manage_cron.to_timer_done', name=entry.name, unit=f'{_timer.PREFIX}{slug}.timer')}")
+    return True
+
+
 def _curses_edit_sub(stdscr, entry, config, t) -> None:
     """Sub-screen: choose to edit schedule or notification email for *entry*."""
     import curses as _curses
     has_color = _curses.has_colors()
     options = [t("manage_cron.edit_schedule_option"), t("manage_cron.edit_email_option")]
+    # v0.53.0 (B-055 block B; the user's choice, 14 December 2026) — a cron
+    # job on a systemd host can move to a timer, when asked.
+    if _timer.movable(entry):
+        options.append(t("manage_cron.to_timer_option"))
+    last = len(options) - 1
+    digits = tuple(ord(str(i + 1)) for i in range(len(options)))
     sel = 0
 
     while True:
@@ -835,14 +868,18 @@ def _curses_edit_sub(stdscr, entry, config, t) -> None:
         elif ch_i in (_curses.KEY_UP, ord("k")):
             sel = max(0, sel - 1)
         elif ch_i in (_curses.KEY_DOWN, ord("j")):
-            sel = min(1, sel + 1)
+            sel = min(last, sel + 1)
         elif ch_i in (_curses.KEY_PPAGE, _curses.KEY_NPAGE, ord("g"), ord("G")):
             # Short menu: a page and an edge are the same move.
-            sel = 0 if ch_i in (_curses.KEY_PPAGE, ord("g")) else 1
-        elif ch_i in (_curses.KEY_ENTER, 10, 13, ord("1"), ord("2")):
+            sel = 0 if ch_i in (_curses.KEY_PPAGE, ord("g")) else last
+        elif ch_i in (_curses.KEY_ENTER, 10, 13) + digits:
             # v0.39.0 — a digit picks its entry wherever the cursor is: "2"
             # did nothing unless the cursor was already on entry 2.
-            chosen = ch_i - ord("1") if ch_i in (ord("1"), ord("2")) else sel
+            chosen = ch_i - ord("1") if ch_i in digits else sel
+            if chosen == 2:
+                if _curses_move_to_timer(stdscr, entry, t):
+                    return              # it is a timer now: the list reads it again
+                continue
             if chosen == 0:
                 new_expr = _curses_schedule_wizard(stdscr, entry, config, t)
                 if new_expr:
@@ -1069,16 +1106,70 @@ def _run_install_cron_curses(stdscr, user_config, config, t) -> int:
         if done["error"] == "no_log_dir":
             _curses_status_flash(stdscr, t,
                                  f"✖ {t('install_cron.no_log_dir', cmd=with_privilege('sudo bob -d'))}")
+        elif done["error"] == "no_scheduler":
+            _curses_status_flash(stdscr, t, f"✖ {t('install_cron.no_scheduler')}")
         else:
             _curses_status_flash(stdscr, t, f"✖ {t('cron_ui.cannot_write', path=done['failed'], error=done['error'])}")
         return 1
 
     _done = f"✔ {t('install_cron.done_schedule', name=raw_name, schedule=human)}"
+    from bob.cron._install import written_lines
+    _done += "".join("\n" + line for line in written_lines(done, t))   # v0.53.0
     _bin, _bin_exists = resolve_audit_binary()
     if not _bin_exists:
         _done += f"\n\n⚠ {with_privilege(t('install_cron.bob_binary_missing', path=_bin))}"
-    _curses_status_flash(stdscr, t, _done)
+    _done_and_account(stdscr, t, _done)
     return 0
+
+
+def _done_and_account(stdscr, t, done: str) -> None:
+    """v0.53.0 (B-055 step 5, block A) — the job written, then under which
+    account it runs: said with it, or — the account missing and a command
+    to make it — its own screen next (bob/cron/_account.py)."""
+    from bob import team as _team
+    offer = _account_offer()
+    prefix = _team.run_prefix()
+    if not offer.create or prefix is None:
+        said = _account.lines(t, offer, prefix)
+        done += "\n\n" + ("✔ " if offer.state.why == "ok" else "⚠ ") + said[0] \
+            + "".join("\n" + x for x in said[1:])
+    _curses_status_flash(stdscr, t, done)
+    if offer.create and prefix is not None:
+        _offer_account(stdscr, t, offer, prefix)
+
+
+def _account_offer():
+    """The offer, read from the host (a seam for the tests)."""
+    from bob import audit_account
+    return audit_account.offer()
+
+
+def _offer_account(stdscr, t, offer, prefix: "list[str]") -> None:
+    """The account bob-audit's commands, read then run after x and y,
+    through the person's own sudo or doas; the account read again."""
+    import curses as _curses
+    from bob import audit_account
+    from bob.tui import fixlog as _fl
+    from bob.tui import switch
+    has_color = _curses.has_colors()
+    title = "  bob --install-cron    "
+    width = stdscr.getmaxyx()[1]
+    how = t("account_new.run_how", tool=prefix[0]) if prefix else t("account_new.run_how_root")
+    said = _account.lines(t, offer, prefix)
+    body = [("  " + said[0], "warn"), ("  " + how, "info")] + [
+        ("  " + x, "verbatim" if x.startswith("    ") else "info") for x in said[1:]]
+    if _fl._read(stdscr, _curses, t, title, _fl._wrap(body, width), _ACCOUNT_KEYS, has_color,
+                 topic="cron_account") != _keys.RUN:
+        return
+    steps = list(offer.create) + list(offer.copy)
+    if not _chrome.ask_confirm(stdscr, _curses, t,
+                               t("install_cron.account.run_confirm", account=audit_account.NAME, count=len(steps))):
+        return
+    ran = _account.run(steps, prefix, lambda argv: switch.run_command(stdscr, argv)[0])
+    done = _account.after(t, ran, prefix, audit_account.state())
+    lines = [("  " + x, "body") for x in done]
+    _fl._read(stdscr, _curses, t, title, _fl._wrap(lines, stdscr.getmaxyx()[1]), _ACCOUNT_DONE_KEYS, has_color,
+              topic="cron_account")
 
 
 # ---------------------------------------------------------------------------
@@ -1197,7 +1288,7 @@ def _create_here(stdscr, config, t) -> str:
     and said, where the host has neither /etc/cron.d nor a crontab: what
     --install-cron itself refuses before its first question."""
     from bob.cron import CRON_DIR, use_crontab
-    if not CRON_DIR.is_dir() and not use_crontab():
+    if not CRON_DIR.is_dir() and not use_crontab() and not _timer.available():
         return _chrome.refused(with_privilege(t("install_cron.no_cron_d", path=str(CRON_DIR))))
     from bob.config import UserConfig
     _run_install_cron_curses(stdscr, UserConfig.load(), config, t)
@@ -1281,6 +1372,8 @@ def _run_manage_cron_curses(stdscr, config, t, start_create: bool = False) -> in
                           if entry.email else "")
                 human = cron_to_human(entry.schedule_expr, lang)
                 tag = f"  [{t('manage_cron.legacy_tag')}]" if entry.legacy else ""
+                tag += _account.as_root_tag(entry, t)   # v0.53.0
+                tag += _timer.tag(entry, t)              # v0.53.0 — timer or cron
                 # v0.39.0 (user, 19 November 2026) — numbered, so that d can
                 # take numbers, as the notes and the address book do.
                 rows.append((f"{num:>{len(str(n))}}. {entry.name}", f"{human}{tag}", emails, is_marked))

@@ -325,3 +325,72 @@ jobs:
             -v "$PWD:/src:ro" \
             debian:bookworm-slim \
             sh -c 'mkdir -p /work && cp -r /src/. /work/ && cd /work && sh ci/arm64_smoke.sh'
+
+  debian-package:
+    name: Debian package (debian:13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # v0.53.0 (B-091) — the Debian source in debian/ built no package from
+    # 0.6.0 to 0.52.0 and nothing noticed: nothing built it. Measured on
+    # Debian 13 on 13 December 2026: pybuild installed into a package the
+    # source did not name, the file lists named modules split up in 0.6.0,
+    # and SECURITY.md described an AppArmor profile nothing installed. This
+    # job builds it as a packager would (its test phase runs the suite),
+    # checks it with lintian, installs it and runs an audit from it.
+    container:
+      image: debian:13
+
+    steps:
+      - name: Install the build tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            build-essential devscripts equivs lintian git ca-certificates
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the build dependencies debian/control names
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          src="$PWD"
+          cd /tmp && mk-build-deps -i -r -t "apt-get -y --no-install-recommends" "$src/debian/control"
+
+      - name: Build the package as an ordinary account (its test phase runs the suite)
+        # Debian's build daemons build as an ordinary account. As root, 26
+        # tests that make a file unreadable read it anyway (measured on
+        # Debian 13, 13 December 2026); the suite is written for an account.
+        run: |
+          useradd -m builder
+          cp -a . /home/builder/src
+          chown -R builder: /home/builder/src
+          runuser -u builder -- sh -c 'cd /home/builder/src && dpkg-buildpackage -us -uc -b'
+
+      - name: Lintian — no error
+        run: lintian --fail-on error /home/builder/bodyguard-of-bits_*.changes
+
+      - name: Install the package and audit from it
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get install -y /home/builder/bob_*_all.deb
+          bob --version
+          set +e
+          bob --offline -v > deb_audit.txt 2>&1
+          rc=$?
+          set -e
+          tail -n 40 deb_audit.txt
+          if [ "$rc" -gt 3 ]; then
+            echo "FAIL: the installed package's audit exited $rc"
+            exit 1
+          fi
+          if grep -q "Traceback (most recent call last)" deb_audit.txt; then
+            echo "FAIL: a Python traceback in the installed package's audit"
+            exit 1
+          fi
+          if grep -q "No module named" deb_audit.txt; then
+            echo "FAIL: the package is missing a module"
+            exit 1
+          fi

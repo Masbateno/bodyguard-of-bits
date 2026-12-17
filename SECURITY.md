@@ -131,8 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.52.x         | ✅ current          |
-| 0.51.x         | ❌ end of life      |
+| 0.53.x         | ✅ current          |
+| 0.52.x         | ❌ end of life      |
 | 0.49.x         | ❌ end of life      |
 | 0.48.x         | ❌ end of life      |
 | 0.47.x         | ❌ end of life      |
@@ -176,15 +176,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.52.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.53.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.53.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.54.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.51.x is end-of-life as of the day 0.52.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.51.x
-must `pipx upgrade bodyguard-of-bits` to v0.52.x.
+**v0.52.x is end-of-life as of the day 0.53.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.52.x
+must `pipx upgrade bodyguard-of-bits` to v0.53.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -424,7 +424,57 @@ BOB makes three assumptions about its operating environment:
      and a service (systemd's, or since 0.52.0 OpenRC's) started, stopped, enabled or disabled from
      `--manage-services`, through the calling account's own sudo or doas,
      each command shown and confirmed first; root reads the effect itself and
-     writes it to the admin journal. Still run as root: `--install-completion`,
+     writes it to the admin journal. **Since 0.53.0** (B-055 step 5) a
+     scheduled audit — the script `--install-cron` writes marks it
+     `BOB_SCHEDULED=1` — with no account behind root splits too, its child
+     the system account `bob-audit` (its own group, never the team's, a
+     shell that refuses a login, `/var/lib/bob/audit` 0700 its own): its
+     settings, history, baseline and reports live there, and it mails its
+     own report as that account — until 0.52.0 a `python3` run as root by
+     the script mailed the newest report of the folder. Root keeps the
+     collection, as for `sudo bob`. Without a fitting account (missing, uid
+     0, another group, a member of the team's group, a login shell, another
+     home, a home open to others) the audit stays root and says why, on its
+     error output and in its report; an audit started by hand from a root
+     login stays root. `--install-cron` offers to create the account — the
+     commands shown, run through the caller's own sudo or doas once
+     confirmed, the account read again — and never changes an existing one;
+     a script written before 0.53.0 runs as root until it is written again,
+     which `--manage-cron` says beside the job. On a host run by systemd
+     (block B) a new job is a systemd timer and a hardened service
+     (`/etc/systemd/system/bob-audit-NAME.{timer,service}`) running the same
+     script; a job already in cron moves only when asked from
+     `--manage-cron`, its cron line removed once the timer is enabled and
+     read back (should the cron line not go, the timer is taken back).
+     The service keeps fourteen capabilities, each measured needed on a
+     real Mint, Fedora 44 or Ubuntu Server 26.04, the whole set checked on
+     real Debian 13 and Leap 16 too (`DOCUMENTS/AUTOMATION.md` names them
+     and what each one reads) — among them `CAP_SYS_ADMIN`, without which podman as root
+     cannot be read: a broad capability, kept by the user's choice to see
+     everything cron saw. Around them: `/usr`, `/boot` and `/etc` read-only
+     (`ProtectSystem=full`; the rest of the file system stays writable),
+     the system call filter `@system-service @mount`, no write-and-execute
+     memory, no new namespace, no real-time scheduling, no set-uid file
+     created, kernel tunables and logs untouchable, no module loaded (no
+     `CAP_SYS_MODULE`);
+     `systemd-analyze security` rates it 5.0 MEDIUM, a bare unit 9.4 UNSAFE.
+     It is still root inside these limits, not a sandbox against BOB's own
+     code. Left out because they broke the audit or the mail, measured:
+     `PrivateTmp`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
+     `ProtectKernelModules`. The team's daily summary unit carries the same
+     lines plus `CAP_LINUX_IMMUTABLE`. The child of a scheduled
+     audit is served the collections only — no write, no screen's operation:
+     no person is behind it (measured: a scheduled audit asks for no other).
+     The team's daily summary (`--team mail-summary`, marked the same way by
+     its timer) is prepared by root — the days due and why late, the
+     "missed" written, each mail's text — and handed to sendmail by
+     `bob-audit`, which root serves one operation only: what sendmail
+     answered for a mail of root's own plan, once, written to the team
+     journal as reported by the account; a mail never reported is written
+     so. That account thus reads the masters' addresses and the summaries it
+     sends. Without the account, root sends, and the mail says why. The
+     immediate mails (each action, the first of the day, a change of the
+     masters) are still sent by root at the moment of the action. Still run as root: `--install-completion`,
      `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
      reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused
@@ -571,12 +621,14 @@ What it does **NOT** stop:
   - Attacks that exploit BOB's own input-parsing surface (a malicious
     `sshd_config` BOB tries to audit).
 
-**Real adversarial isolation requires an OS-level boundary.** The Debian
-package ships an AppArmor profile (`debian/apparmor.d/bob`) that confines the
-BOB process itself once enforced. It is in complain mode by default (it logs and
-does not block), so the boundary against malicious plugins exists only after
-`aa-enforce`. Distros that ship BOB inside a confined runtime (snap, flatpak,
-container) inherit their runtime's isolation.
+**Real adversarial isolation requires an OS-level boundary, and BOB ships none
+today.** Until 0.52.0 this document said the Debian package shipped an AppArmor
+profile (`debian/apparmor.d/bob`). It did not: nothing installed that file, the
+Debian source built no package at all, and the profile described 0.4.2, before
+root gave up its rights to the calling account (measured on Debian 13 on 13
+December 2026; the stale profile is removed in 0.53.0). A profile is planned
+for scheduled audits (B-055, step 5). Distros that ship BOB inside a confined
+runtime (snap, flatpak, container) inherit their runtime's isolation.
 
 If you are running BOB unconfined under `sudo`, **you must code-review
 your plugins before installing them**. The sandbox raises the bar
@@ -762,16 +814,17 @@ that what it holds can be trusted.
 If BOB is packaged for a distro that supports MAC (AppArmor on Ubuntu/Debian,
 SELinux on RHEL/Fedora):
 
-  - Ship the optional AppArmor profile (`debian/apparmor.d/bob` once
-    packaged) in `complain` mode by default; offer `enforce` as an opt-in
-    so adventurous users help shake out false positives.
-  - The profile MUST allow read on `/etc/`, `/proc/`, `/sys/`, `/var/log/`,
-    `~/.config/bob/`, `~/.ssh/`, and exec on the system tools BOB invokes
-    (~58 binaries spanning firewall, systemd/journal, audit framework, MAC
-    policy, kernel hardening, antivirus, rootkit scanning, NTP, Secure Boot,
-    package manager). The **canonical and exhaustive list** is the bundled
-    `debian/apparmor.d/bob` profile — adapt paths for the distro layout.
-    A representative sample: `ufw`, `ss`, `iptables`, `ip6tables`, `nft`,
+  - BOB ships no AppArmor or SELinux profile yet. A profile written for it
+    belongs in `complain` mode first; `enforce` once a full audit logs no
+    denial.
+  - Such a profile MUST allow read on `/etc/`, `/proc/`, `/sys/`, `/var/log/`,
+    `~/.config/bob/`, `~/.ssh/`; the capabilities `setuid` and `setgid`
+    (since 0.45.0 root gives up its rights to the calling account); the exec
+    of the calling account's `sudo` or `doas` for `--fix --apply`; and the
+    exec of the system tools BOB invokes, spanning firewall, systemd/journal,
+    audit framework, MAC policy, kernel hardening, antivirus, rootkit
+    scanning, NTP, Secure Boot, package manager — `bob/checks/` names each
+    one it runs. A representative sample: `ufw`, `ss`, `iptables`, `ip6tables`, `nft`,
     `systemctl`, `journalctl`, `openssl`, `smartctl`, `fwupdmgr`,
     `aa-status`, `sestatus`, `mokutil`, `bootctl`, `sysctl`, `ip`,
     `swapon`, `timedatectl`, `chronyc`, `rkhunter`, `chkrootkit`,

@@ -217,7 +217,15 @@ class TestRoundTripThroughTheParser:
         opts = build_audit_options("workstation", "fr", True)
         script = build_script_content("a@b.c", "/var/log/bob", opts)
         line = next(ln for ln in script.splitlines() if "--quiet --detailed" in ln)
-        argv = shlex.split(line)[1:]        # drop the binary path
+        words = shlex.split(line)
+        # v0.53.0 (B-055 step 5): the line opens on BOB_SCHEDULED=1
+        # BOB_NOTIFY_EMAILS=..., assignments the shell gives the audit's
+        # environment, then exec and the binary.
+        while "=" in words[0] and not words[0].startswith("-"):
+            words.pop(0)
+        if words[0] == "exec":
+            words.pop(0)
+        argv = words[1:]                    # drop the binary path
 
         config = parse_args(argv)
         assert (config.profile, config.lang, config.offline) == ("workstation", "fr", True)

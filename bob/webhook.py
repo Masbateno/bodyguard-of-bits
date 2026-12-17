@@ -113,6 +113,9 @@ _FALLBACK_LABELS = {
         "Webhook URL is plain http:// — audit payload would be sent unencrypted. "
         "Use https:// or set BOB_WEBHOOK_ALLOW_INSECURE=1 to override: {url}",
     "webhook.error.http_status":      "HTTP {code} from webhook: {reason}",
+    "webhook.error.redirected":
+        "The webhook answered HTTP {code} and pointed elsewhere ({location}): "
+        "BOB does not follow it, and the message counts as not delivered",
     "webhook.error.connection_failed": "Webhook connection failed: {reason}",
     "webhook.error.request_error":     "Webhook request error: {exc}",
     "webhook.error.non_2xx_status":    "Webhook returned non-2xx status: {status}",
@@ -124,6 +127,54 @@ _FALLBACK_LABELS = {
 # return-template-on-error semantics, same kwarg contract.
 from bob._i18n_safe import make_fallback_t
 _fallback_t = make_fallback_t(_FALLBACK_LABELS)
+
+
+# ---------------------------------------------------------------------------
+# Transport — v0.53.0 (B-096): no redirect is followed
+# ---------------------------------------------------------------------------
+# Measured on Python 3.12.3 against a local server (13 December 2026): on a
+# 302 or 303 urllib's default handler follows with a GET that carries no body,
+# and BOB reported that other address's 200 as a delivered message — while the
+# payload had reached only the server that answered "go elsewhere". (On 307 and
+# 308 urllib refuses a POST: nothing was ever re-sent, so no payload went over
+# plain http after an https start.) A redirect is now an answer of its own,
+# said with its code and destination.
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None   # urllib then raises HTTPError carrying the 3xx
+
+
+def _post(req: "urllib.request.Request", timeout: int):
+    """Send *req*; a redirect comes back as an HTTPError, never followed."""
+    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+
+
+def _destination(location: str, base: str) -> str:
+    """Where a redirect points, said as ``scheme://host[:port]`` only.
+
+    v0.53.0 (outside review, 14 December 2026) — the destination's path and
+    query are left out: a redirect may carry a token there (a signed address),
+    and this text reaches the terminal, the report and cron's mail. "?" when no
+    host can be read."""
+    from urllib.parse import urljoin, urlsplit
+    try:
+        parts = urlsplit(urljoin(base or "", location))
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return "?"
+    if not parts.scheme or not host:
+        return "?"
+    host = f"[{host}]" if ":" in host else host
+    return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
+
+
+def _http_error(exc: "urllib.error.HTTPError", t) -> "WebhookError":
+    if 300 <= exc.code < 400:
+        location = (exc.headers.get("Location") if exc.headers is not None else None) or ""
+        return WebhookError(t("webhook.error.redirected", code=exc.code,
+                              location=_destination(location, exc.geturl() or "") if location else "?"))
+    return WebhookError(t("webhook.error.http_status", code=exc.code, reason=exc.reason))
 
 
 # ---------------------------------------------------------------------------
@@ -385,10 +436,10 @@ def send_webhook(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _post(req, timeout=timeout) as resp:
             status: int = resp.status
     except urllib.error.HTTPError as exc:
-        raise WebhookError(t("webhook.error.http_status", code=exc.code, reason=exc.reason)) from exc
+        raise _http_error(exc, t) from exc
     except urllib.error.URLError as exc:
         raise WebhookError(t("webhook.error.connection_failed", reason=exc.reason)) from exc
     except OSError as exc:
@@ -476,10 +527,10 @@ def test_webhook(url: str, fmt: str = "auto", timeout: int = _TIMEOUT_SECONDS,
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _post(req, timeout=timeout) as resp:
             status: int = resp.status
     except urllib.error.HTTPError as exc:
-        raise WebhookError(t("webhook.error.http_status", code=exc.code, reason=exc.reason)) from exc
+        raise _http_error(exc, t) from exc
     except urllib.error.URLError as exc:
         raise WebhookError(t("webhook.error.connection_failed", reason=exc.reason)) from exc
     except OSError as exc:

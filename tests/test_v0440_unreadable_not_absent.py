@@ -118,9 +118,17 @@ def test_an_unreadable_ufw_log_counts_as_not_read():
 # --- ~/.ssh ----------------------------------------------------------------------
 
 def _probe(monkeypatch, tmp_path, home, user="alice", sudo=""):
-    """SSHSnapshot.from_system with nothing of the host's sshd, as *user*."""
+    """SSHSnapshot.from_system with nothing of the host's sshd, as *user*.
+
+    v0.53.0 (B-091) — sshd counts as installed whatever the host has: the
+    Debian build's container has no sshd, and the check then stopped at
+    ``ssh.not_installed`` before the ~/.ssh verdict these tests are about
+    (green on a workstation and on the CI runner, which both have one). Its
+    unit's state is unknown rather than asked of the host's systemd."""
     monkeypatch.setattr(S, "_SSHD_CONFIG_PATH", tmp_path / "no-sshd_config")
-    monkeypatch.setattr(S, "_command_exists", lambda name: False)
+    monkeypatch.setattr(S, "_command_exists", lambda name: name == "sshd")
+    monkeypatch.setattr(S, "path_exists", lambda path: False)
+    monkeypatch.setattr(S, "unit_active_state", lambda unit: None)
     monkeypatch.setattr("bob.sysinfo.invoking_user_name", lambda: sudo)
     monkeypatch.setattr(S.pwd, "getpwuid",
                         lambda uid: types.SimpleNamespace(pw_dir=str(home), pw_name=user))

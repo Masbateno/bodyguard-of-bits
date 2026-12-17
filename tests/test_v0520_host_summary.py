@@ -450,3 +450,67 @@ def test_a_narrowed_last_audit_is_said_of_a_part():
     for partial, said in ((True, True), (False, False), (None, False)):
         rows = HS.lines(HS.collect(FakeHost(audit=dataclasses.replace(base, partial=partial))), i18n.t)
         assert (narrowed in _text(rows)) is said, partial
+
+
+# ── v0.53.0 (B-095) — a read that failed is never a value ────────────────────
+
+_DENIED = PermissionError(errno.EACCES, "Permission denied")
+
+
+def test_an_unread_route_table_is_not_said_none():
+    host = FakeHost()
+    host.files["/proc/net/route"] = _DENIED
+    host.files["/proc/net/ipv6_route"] = _DENIED
+    rows = HS.lines(HS.collect(host), i18n.t)
+    for label in ("Gateway:", "IPv6 gateway:"):
+        text, kind = _row(rows, label)
+        assert "not read (Permission denied)" in text and kind == "warn", text
+
+
+def test_no_ipv6_on_the_kernel_is_no_gateway_not_a_failed_read():
+    host = FakeHost()
+    del host.files["/proc/net/ipv6_route"]          # ipv6.disable=1: the file is not there
+    rows = HS.lines(HS.collect(host), i18n.t)
+    assert not any(text.lstrip().startswith("IPv6 gateway:") for text, _ in rows)
+    assert "not read" not in _row(rows, "Gateway:")[0]
+
+
+@pytest.mark.parametrize("path", ["/proc/net/tcp", "/proc/net/udp", "/proc/net/tcp6"])
+def test_unread_sockets_are_not_counted_zero(path):
+    host = FakeHost()
+    host.files[path] = _DENIED
+    text, kind = _row(HS.lines(HS.collect(host), i18n.t), "Ports listened on:")
+    assert "not read" in text and path in text and kind == "warn", text
+    assert "TCP: 0" not in text
+
+
+def test_an_ipv4_socket_table_absent_is_not_read():
+    host = FakeHost()
+    del host.files["/proc/net/tcp"]
+    text, _ = _row(HS.lines(HS.collect(host), i18n.t), "Ports listened on:")
+    assert "not read" in text
+
+
+def test_a_disk_whose_size_cannot_be_read_stays_listed():
+    host = FakeHost()
+    host.files["/sys/block/sda/size"] = _DENIED
+    rows = HS.lines(HS.collect(host), i18n.t)
+    assert "Disks:" in _text(rows) and _row(rows, "Disks:")[0].rstrip().endswith("2")
+    sda = next((text, kind) for text, kind in rows if text.strip().startswith("sda ·"))
+    assert "not read (Permission denied)" in sda[0] and sda[1] == "warn"
+
+
+def test_a_file_too_large_to_read_whole_is_said(tmp_path, monkeypatch):
+    big = tmp_path / "big"
+    big.write_text("x" * 64)
+    monkeypatch.setattr(HS, "READ_CAP", 32)
+    with pytest.raises(OSError) as caught:
+        HS.read_whole(str(big))
+    assert caught.value.errno == errno.EFBIG and "not read whole" in caught.value.strerror
+    small = tmp_path / "small"
+    small.write_text("y" * 32)
+    assert HS.read_whole(str(small)) == "y" * 32
+    # The machine's Host reads through it (conftest swaps Host in every test).
+    source = __import__("inspect").getsource(HS)
+    host = source[source.index("class Host:"):source.index("def read_bytes")]
+    assert "return read_whole(path)" in host

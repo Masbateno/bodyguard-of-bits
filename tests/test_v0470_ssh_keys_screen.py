@@ -25,7 +25,7 @@ def test_ssh_opens_a_menu_its_files_and_your_keys(home):
     menu = scr.frames[1]
     assert "1  📄 Files — " in menu and "2  🔑 Your keys — 1 key(s)" in menu
     # v0.48.0 (B-070) — 5, the knowledge base.
-    assert "5  📖 Directives — 41 server and 21 client directives" in menu
+    assert "5  📖 Directives — 46 server and 25 client directives" in menu
     assert "1-5 by number" in menu and "Esc back" in menu
 
 

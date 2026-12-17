@@ -18,9 +18,9 @@ the cyan banner. Terminals with no colour at all keep the `A_REVERSE`
 highlighting each screen already applies as its fallback.
 
 This module never imports curses: the constants are resolved against a
-module handed in by the caller. ``bob-core`` ships without ``bob-tui``
-and must still import, and two non-TUI modules import this one at top
-level on the strength of that. tests/test_v0164_headless_import.py
+module handed in by the caller. BOB must still import on a Python built
+without curses, and two non-TUI modules import this one at top level on
+the strength of that. tests/test_v0164_headless_import.py
 holds it.
 """
 
@@ -111,7 +111,7 @@ def init_palette(curses, *, notice: "int | None" = None) -> bool:
 
     Args:
         curses:  the module itself, passed in so this file never imports it —
-            `bob.tui` may be absent in a headless `bob-core` build.
+            BOB must import on a Python built without curses.
         notice:  colour for pair :data:`NOTICE`, whose meaning is per-screen
             (red for a warning list, cyan for a detail heading). Defaults to
             red. Every other pair is fixed: they are the chart.

@@ -227,7 +227,7 @@ def test_an_audit_as_root_closes_them_and_says_so(monkeypatch, tmp_path, capsys)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr("bob.__main__.os.geteuid", lambda: 0)
     monkeypatch.setattr("bob._sandbox._invoker_identity", lambda: (1003, 1003, [1003]))
-    monkeypatch.setattr(C, "split", lambda identity: 5)
+    monkeypatch.setattr(C, "split", lambda identity, served=None: 5)
     order = []
     monkeypatch.setattr(S, "close_personal", lambda: order.append("close") or [Path("/var/lib/bob/reports")])
     monkeypatch.setattr(S, "ensure", lambda: order.append("ensure"))

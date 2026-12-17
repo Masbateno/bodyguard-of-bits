@@ -1,3 +1,18 @@
+bodyguard-of-bits (0.53.0-1) unstable; urgency=medium
+
+  * BREAKING (scheduled audits): a job --install-cron writes runs its audit
+    as the system account bob-audit (settings, history, reports under
+    /var/lib/bob/audit); on a systemd host, a hardened systemd timer.
+  * BREAKING (command line): standalone actions given together, or with an
+    output format, --target, --check or --skip, are refused (exit 3).
+  * The Debian source builds one package, bob, built in CI.
+  * SSH knowledge base: nine directives that open an access or set a
+    destination.
+  * Fixed: an auth.log stamped in ISO 8601 was not read; a redirected
+    webhook counted as delivered; two reports in one second shared a file.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Thu, 17 Dec 2026 21:00:33 +0100
+
 bodyguard-of-bits (0.52.0-1) unstable; urgency=medium
 
   * BREAKING (command line): --target with --check or --skip is refused
@@ -14,7 +29,7 @@ bodyguard-of-bits (0.52.0-1) unstable; urgency=medium
   * Fixed: --skip=firewall, services or docker said "no effect" while it
     left a section out.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 13 Dec 2026 12:00:00 +0100
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 13 Dec 2026 13:41:04 +0100
 
 bodyguard-of-bits (0.51.0-1) unstable; urgency=medium
 
@@ -31,7 +46,7 @@ bodyguard-of-bits (0.51.0-1) unstable; urgency=medium
   * --manage-team: an "All users" row; the notepads' rights in one grid.
   * i marks the lines a finding names.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 13 Dec 2026 12:00:00 +0100
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 13 Dec 2026 00:40:27 +0100
 
 bodyguard-of-bits (0.50.0-1) unstable; urgency=medium
 
@@ -195,7 +210,7 @@ bodyguard-of-bits (0.42.0-1) unstable; urgency=medium
     the host's own benchmark; texts brought back to what BOB measures;
     posture labels; the French output in French.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 22 Nov 2026 12:00:00 +0000
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 22 Nov 2026 08:19:05 +0100
 
 bodyguard-of-bits (0.41.0-1) unstable; urgency=medium
 
@@ -209,7 +224,7 @@ bodyguard-of-bits (0.41.0-1) unstable; urgency=medium
   * CIS Ubuntu 26.04 4.1.3 (ufw incoming default) cited; --history says
     when partial runs draw no trend; developer host names removed.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 22 Nov 2026 12:00:00 +0000
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 22 Nov 2026 00:47:04 +0100
 
 bodyguard-of-bits (0.40.0-1) unstable; urgency=medium
 
@@ -504,7 +519,7 @@ bodyguard-of-bits (0.28.3-1) unstable; urgency=medium
     actions/checkout 7.0.1, actions/setup-python 7.1.0 and
     docker/setup-qemu-action 4.4.0, each pinned by the commit of its tag.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 31 Oct 2026 12:00:00 +0000
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 31 Oct 2026 08:51:03 +0100
 
 bodyguard-of-bits (0.28.2-1) unstable; urgency=medium
 
@@ -515,7 +530,7 @@ bodyguard-of-bits (0.28.2-1) unstable; urgency=medium
     PyPI; every build installs pip and setuptools by hash; CI runs only
     supported distribution releases. See DOCUMENTS/CI.md.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 31 Oct 2026 12:00:00 +0000
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 30 Oct 2026 23:56:12 +0100
 
 bodyguard-of-bits (0.28.1-1) unstable; urgency=medium
 
@@ -2947,7 +2962,7 @@ bodyguard-of-bits (0.6.0-1) UNRELEASED; urgency=low
     comprehensively: 25 modules deep-audited + ~25
     spot-checked, 0 critical findings outstanding).
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Mon, 25 May 2026 07:30:00 +0200
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Mon, 25 May 2026 19:22:36 +0200
 
 bodyguard-of-bits (0.5.8-1) UNRELEASED; urgency=low
 
@@ -3005,7 +3020,7 @@ bodyguard-of-bits (0.5.8-1) UNRELEASED; urgency=low
     (cron.py 1223L split) — the two deliberately-deferred
     architectural refactors.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Mon, 25 May 2026 21:00:00 +0200
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Mon, 25 May 2026 06:59:22 +0200
 
 bodyguard-of-bits (0.5.7-1) UNRELEASED; urgency=low
 

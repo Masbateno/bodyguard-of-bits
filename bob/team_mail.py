@@ -34,6 +34,7 @@ import socket
 import subprocess
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from dataclasses import dataclass
 
 #: Set by bob/__main__.py from ``--offline``: then nothing leaves the machine.
 OFFLINE = False
@@ -48,6 +49,9 @@ LATE_AFTER = timedelta(minutes=30)
 #: The scheduler's files (seams for the tests).
 UNIT_DIR = Path("/etc/systemd/system")
 UNIT = "bob-team-mail"
+#: v0.53.0 — marks a scheduled run (bob/audit_account.py): the summary then
+#: splits, its mails handed to sendmail by the account bob-audit.
+SCHEDULED_MARK = "BOB_SCHEDULED=1"
 #: Not ``bob-*``: --manage-cron lists those as scheduled audits.
 CRON_FILE = Path("/etc/cron.d/bob_team_mail")
 _CRONTAB_BEGIN = "# BEGIN BOB team-mail"
@@ -310,7 +314,8 @@ def configured_since(journal) -> "datetime | None":
     return since
 
 
-def summary(t, now: "datetime | None" = None, *, _boots_fn=None, _booted_fn=None) -> "list[str]":
+def summary(t, now: "datetime | None" = None, *, _boots_fn=None, _booted_fn=None,
+            _account=None) -> "list[str]":
     """``sudo bob --team mail-summary`` (the daily timer): each summary due
     and not yet written, sent — the late ones said late. What was done."""
     import fcntl
@@ -367,6 +372,14 @@ def summary(t, now: "datetime | None" = None, *, _boots_fn=None, _booted_fn=None
             return lines + [t("team_mail.summary_first_due", day=first.isoformat(), at=at)]
         boots = (_boots_fn or _boots)()
         booted = (_booted_fn or _booted_at)()
+        # v0.53.0 (B-055 step 5, block A — decided with the user, 14 December
+        # 2026): root prepares every mail, then the account bob-audit only
+        # hands them to sendmail (:func:`_send_as_account`); without it, root
+        # sends them, the reason said in each.
+        from bob import audit_account
+        account = (_account or audit_account.for_this_run)(None)
+        notes = _as_root_notes(account, at, t)
+        mails: "list[Mail]" = []
         for day in days:
             planned = _planned(day, at)
             late = now - planned > LATE_AFTER
@@ -374,15 +387,159 @@ def summary(t, now: "datetime | None" = None, *, _boots_fn=None, _booted_fn=None
             if late:
                 _write("mail_missed", what="summary", day=day.isoformat(),
                        planned=planned.isoformat(timespec="minutes"), reason=reason, detail=detail)
-            lines += _send_summary(decl, journal, day, planned, late, reason, detail, to, t)
-            journal = TJ.load()
+                journal = TJ.load()
+            subject, body = _compose(decl, journal, day, planned, late, reason, detail, t, notes)
+            mails += [Mail(len(mails) + i, day.isoformat(), late, master, address, subject, body)
+                      for i, (master, address) in enumerate(to)]
+        if account is not None and account.identity is not None:
+            return lines + _send_as_account(account.identity, mails, lock, t)
+        return lines + _deliver_all(mails, t)
+    finally:
+        try:
+            os.close(lock)
+        except OSError:
+            pass                            # the account's child closed its copy first
+
+
+@dataclass(frozen=True)
+class Mail:
+    """One summary to one master, prepared by root: its place in the plan
+    (what bob-audit reports against), the day, and what the mail carries."""
+    index: int
+    day: str
+    late: bool
+    account: str
+    address: str
+    subject: str
+    body: str
+
+
+#: v0.53.0 — the plan root handed to bob-audit's child: index → [Mail,
+#: reported]. Set by root around its split only (:func:`_send_as_account`).
+_PLAN: "dict[int, list] | None" = None
+
+#: What sendmail may have answered, as _deliver says it (a closed set).
+_REASONS = ("offline", "no_sendmail", "rejected", "error")
+
+
+def _as_root_notes(account, at: str, t) -> "list[str]":
+    """The lines a summary sent by root carries about it (v0.53.0): the
+    account bob-audit missing or unfit; a timer written before 0.53.0."""
+    from bob import audit_account
+    if account is not None and account.identity is None:
+        said = t("team_mail.summary.as_root", account=audit_account.NAME,
+                 why=t("audit_account.why." + account.why))
+        return [said + (" " + t("audit_account.create_hint") if account.why == "absent" else "")]
+    if account is None and _timer_unmarked():
+        return [t("team_mail.summary.old_timer", at=at)]
+    return []
+
+
+def _timer_unmarked() -> bool:
+    """Whether the summary's own scheduling, read by root, was written before
+    0.53.0 (no BOB_SCHEDULED=1): its runs stay root until it is written again."""
+    where, path = scheduled()
+    if not where:
+        return False
+    try:
+        if where == "systemd":
+            text = (UNIT_DIR / f"{UNIT}.service").read_text(encoding="utf-8", errors="replace")
+        elif where == "cron":
+            text = CRON_FILE.read_text(encoding="utf-8", errors="replace")
+        else:
+            text = _crontab_read()
+            text = text[text.find(_CRONTAB_BEGIN):text.find(_CRONTAB_END)]
+    except OSError:
+        return False
+    return SCHEDULED_MARK not in text
+
+
+def _deliver_all(mails: "list[Mail]", t) -> "list[str]":
+    """Root sends (no account to do it): each mail handed to sendmail, each
+    outcome written, what was done said — one line a day."""
+    said: "dict[str, list[str]]" = {}
+    for m in mails:
+        why = _deliver(m.address, m.subject, m.body)
+        _write("mail", what="summary", account=m.account,
+               outcome="sent" if why is None else "not_sent", reason=why or "", day=m.day, late=m.late)
+        said.setdefault(m.day, []).append(_said(m, why, t))
+    return _day_lines(mails, said, t)
+
+
+def _said(m: "Mail", why: "str | None", t) -> str:
+    return (t("team_mail.sent", account=m.account) if why is None
+            else t("team_mail.not_sent", account=m.account, reason=t(f"team_mail.reason.{why}")))
+
+
+def _day_lines(mails: "list[Mail]", said: "dict[str, list[str]]", t) -> "list[str]":
+    days = list(dict.fromkeys(m.day for m in mails))
+    late = {m.day: m.late for m in mails}
+    return [t("team_mail.summary_for", day=d, late=t("team_mail.late_tag") if late[d] else "")
+            + " — " + "; ".join(said.get(d, [])) for d in days if d in said]
+
+
+def _send_as_account(identity, mails: "list[Mail]", lock: int, t) -> "list[str]":
+    """v0.53.0 — the mails, prepared by root, handed to sendmail by the
+    account bob-audit: root splits and answers one operation only
+    (:func:`reported`), for a mail of this plan, once. The child says what it
+    sent; root writes, afterwards, every mail its child never reported."""
+    global _PLAN
+    from bob import _collector
+    from bob import audit_account
+    _PLAN = {m.index: [m, False] for m in mails}
+    _collector.mark_open("team_summary")
+    try:
+        code = _collector.split(identity, frozenset({"team_mail.reported"}))
+    except OSError as exc:
+        _PLAN = None
+        return _deliver_all(mails, t) + [t("team_mail.split_failed", error=exc.strerror or str(exc))]
+    if code is None:                        # the child: bob-audit, the lock not its
+        os.close(lock)
+        said: "dict[str, list[str]]" = {}
+        for m in mails:
+            why = _deliver(m.address, m.subject, m.body)
+            try:
+                reported(index=m.index, outcome="sent" if why is None else "not_sent", reason=why or "")
+            except Exception:               # noqa: BLE001 — root writes it unreported
+                pass
+            said.setdefault(m.day, []).append(_said(m, why, t))
+        return _day_lines(mails, said, t)
+    try:
+        lines, said = [], {}
+        for m, done in _PLAN.values():
+            if done:
+                continue
+            _write("mail", what="summary", account=m.account, outcome="not_sent", reason="unreported",
+                   day=m.day, late=m.late, reported=audit_account.NAME)
+            said.setdefault(m.day, []).append(_said(m, "unreported", t))
+        lines = _day_lines(mails, said, t)
+        if code != 0:
+            lines.append(t("team_mail.child_ended", account=audit_account.NAME, code=code))
         return lines
     finally:
-        os.close(lock)
+        _PLAN = None
 
 
-def _send_summary(decl, journal, day: date, planned: datetime, late: bool, reason: str,
-                  detail: str, to, t) -> "list[str]":
+def reported(index: int, outcome: str, reason: str) -> None:
+    """Root, served to bob-audit's child (bob/_collector.py): what sendmail
+    answered for mail *index* of the plan root made — accepted for a mail of
+    this plan only, once, its outcome and reason consistent; written to the
+    team journal as reported by the account."""
+    from bob import audit_account
+    entry = (_PLAN or {}).get(index)
+    if entry is None or entry[1]:
+        raise ValueError("not a mail of this plan, or already reported")
+    if (outcome == "sent") != (reason == "") or (reason and reason not in _REASONS):
+        raise ValueError("outcome and reason disagree")
+    entry[1] = True
+    m = entry[0]
+    _write("mail", what="summary", account=m.account, outcome=outcome, reason=reason,
+           day=m.day, late=m.late, reported=audit_account.NAME)
+
+
+def _compose(decl, journal, day: date, planned: datetime, late: bool, reason: str,
+             detail: str, t, notes: "list[str]") -> "tuple[str, str]":
+    """The subject and body of *day*'s summary, composed by root."""
     from bob import journals as J
     events = day_lines(journal, day.isoformat(), t)
     head = t("team_mail.summary.subject", host=_host(), day=day.isoformat())
@@ -396,10 +553,8 @@ def _send_summary(decl, journal, day: date, planned: datetime, late: bool, reaso
         else [t("team_mail.summary.nothing")]
     chain = (t("team_mail.summary.chain_intact", count=len(journal.events)) if journal.intact
              else t("team_mail.summary.chain_broken", line=J.broken_where(journal, t)))
-    body += ["", chain, "", _footer(decl, t)]
-    said = _send("summary", to, head, "\n".join(body), day=day.isoformat(), late=late)
-    return [t("team_mail.summary_for", day=day.isoformat(), late=t("team_mail.late_tag") if late else "")
-            + " — " + "; ".join(said)]
+    body += ["", chain] + (["", *notes] if notes else []) + ["", _footer(decl, t)]
+    return head, "\n".join(body)
 
 
 # ---------------------------------------------------------------------------
@@ -432,10 +587,15 @@ def _systemctl(*args: str) -> "str | None":
     return None if done.returncode == 0 else (done.stderr.strip().splitlines() or ["rc " + str(done.returncode)])[-1]
 
 
+
 def _timer_text(at: str) -> "tuple[str, str]":
+    from bob.cron import _timer
     service = ("# BOB — the team's daily summary to its masters (bob --team mail-at / mail-when)\n"
                "[Unit]\nDescription=BOB: the team's daily summary to its masters\n\n"
-               f"[Service]\nType=oneshot\nExecStart={_command()}\n")
+               f"[Service]\nType=oneshot\nEnvironment={SCHEDULED_MARK}\nExecStart={_command()}\n"
+               # v0.53.0 (B-055 step 5, block B) — the scheduled audits'
+               # hardening, and what writing the team journal takes besides.
+               + _timer.hardening(_timer.TEAM_CAPS))
     timer = ("# BOB — written by bob --team; removed by sudo bob --team mail-when off\n"
              "[Unit]\nDescription=BOB: the team's daily summary to its masters\n\n"
              f"[Timer]\nOnCalendar=*-*-* {at}:00\nPersistent=true\n\n"
@@ -509,10 +669,10 @@ def _install(at: str, t) -> "list[str]":
     if CRON_FILE.parent.is_dir():
         atomic_write(CRON_FILE, "# BOB — the team's daily summary (bob --team mail-at / mail-when)\n"
                      "SHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin\n\n"
-                     f"{line}  root  {_command()}\n", mode=0o644)
+                     f"{line}  root  {SCHEDULED_MARK} {_command()}\n", mode=0o644)
         return [t("team_mail.cron_set", path=str(CRON_FILE), at=at)]
     if _use_crontab():
-        _crontab_put(f"{line}  {_command()}")
+        _crontab_put(f"{line}  {SCHEDULED_MARK} {_command()}")
         return [t("team_mail.cron_set", path=_crontab_path(), at=at)]
     return [t("team_mail.no_scheduler")]
 

@@ -21,9 +21,9 @@ arrangement was three copies that happened to agree, which is how the palette
 defect stayed uniform and invisible.
 
 This module never imports curses: the constants are resolved against a
-module handed in by the caller. ``bob-core`` ships without ``bob-tui``
-and must still import, and two non-TUI modules import this one at top
-level on the strength of that. tests/test_v0164_headless_import.py
+module handed in by the caller. BOB must still import on a Python built
+without curses, and two non-TUI modules import this one at top level on
+the strength of that. tests/test_v0164_headless_import.py
 holds it.
 """
 
@@ -314,8 +314,8 @@ NESTED_EXIT  = (BACK,)
 #: re-run with ``--french``.
 
 #: What each action is bound to. Curses constants are resolved lazily so this
-#: module stays importable without a terminal (and without curses at all, for
-#: the headless `bob-core` build the tui package documents).
+#: module stays importable without a terminal (and without curses at all, on
+#: a Python built without it).
 _LITERAL: "dict[str, tuple[int, ...]]" = {
     MOVE:    tuple(ord(c) for c in "jkJK"),
     EDGE:    (ord("g"), ord("G")),

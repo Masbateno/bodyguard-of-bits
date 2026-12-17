@@ -62,7 +62,7 @@ from bob.config import UserConfig
 from bob.display import build_risk_context_entries, print_audit_summary, print_correlations, print_exposure
 from bob.correlation import run_correlations
 from bob.exposure import compute_exposure
-from bob.compare import build_baseline, compute_delta, display_delta, load_baseline, save_baseline, BASELINE_PATH
+from bob.compare import build_baseline, compute_delta, display_delta, load_baseline, save_baseline
 from bob.json_output import build_json_data
 from bob.output import print_banner
 from bob.profiles import load_profile
@@ -710,16 +710,19 @@ def _run(argv=None) -> int:
         i18n.init(lang=config.lang)
         if not _team_gate('purge', 'reset_baseline'):
             return EXIT_OK
-        if path_exists(BASELINE_PATH):
+        # v0.53.0 — read where bob/compare.py says, not a copy taken at
+        # import: bob/audit_account.py re-points it (rehome).
+        from bob import compare as _compare
+        if path_exists(_compare.BASELINE_PATH):
             try:
-                BASELINE_PATH.unlink()
-                print(i18n.t("cli.baseline.deleted", path=BASELINE_PATH))
-                _trace_config("reset_baseline", str(BASELINE_PATH))
+                _compare.BASELINE_PATH.unlink()
+                print(i18n.t("cli.baseline.deleted", path=_compare.BASELINE_PATH))
+                _trace_config("reset_baseline", str(_compare.BASELINE_PATH))
             except OSError as exc:
                 print(i18n.t("cli.baseline.delete_error", error=exc), file=sys.stderr)
                 return EXIT_ERROR
         else:
-            print(i18n.t("cli.baseline.not_found", path=BASELINE_PATH))
+            print(i18n.t("cli.baseline.not_found", path=_compare.BASELINE_PATH))
         return EXIT_OK
 
     i18n.init(lang=config.lang)
@@ -849,10 +852,35 @@ def _run(argv=None) -> int:
                 print(f"  ⚠ {t('shared_reports.not_made', path=shared_reports.DIR, error=exc)}",
                       file=sys.stderr)
             _identity = _invoker_identity()
+            # v0.53.0 (B-055 step 5, block A — designed with the user, 13
+            # December 2026) — a scheduled audit with no account behind root
+            # (the --install-cron script) splits too, its child the account
+            # bob-audit (bob/audit_account.py): its own settings, history and
+            # reports, nothing of root's read. Without a usable account it
+            # stays root, as before, and says why.
+            from bob import audit_account
+            _as_audit_account = False
+            _scheduled_as_root = ""
+            _account = audit_account.for_this_run(_identity)
+            if _account is not None:
+                if _account.identity is not None:
+                    _identity, _as_audit_account = _account.identity, True
+                else:
+                    _scheduled_as_root = _account.why
+                    print(f"  ⚠ {audit_account.said_as_root(_account.why, t)}", file=sys.stderr)
             if _identity is not None:
-                _code = _collector.split(_identity)
+                # v0.53.0 — no person behind bob-audit: collections only.
+                _code = _collector.split(_identity, _collector.collections() if _as_audit_account else None)
                 if _code is not None:
                     return _code
+                if _as_audit_account:
+                    # Its own home from here: the paths computed when the
+                    # modules were imported (by root), its settings, its
+                    # services, its reports.
+                    audit_account.rehome()
+                    user_config = UserConfig.load()
+                    registry = ServiceRegistry.load()
+                    config.output_dir = str(audit_account.LOGS)
 
             if user_config.exists():
                 output.print_info(t("config.found", path=str(user_config.path)))
@@ -945,6 +973,10 @@ def _run(argv=None) -> int:
             engine   = ScoreEngine(profile=active_profile)
             engine.ignore_keys = load_ignore_keys()
             sys_info = collect_system_info(VERSION, config.lang)
+            if _as_audit_account:
+                # Collected by root, which named itself: the audit is the account's.
+                sys_info.user = audit_account.NAME
+                sys_info.config_path = str(audit_account.CONFIG / "config.conf")
             # M-5 (v0.7.4): pass localised labels so `--french` reports have
             # a French header block (pre-v0.7.4: hardcoded English).
             report.write_header(sys_info, labels={
@@ -958,6 +990,9 @@ def _run(argv=None) -> int:
                 "port_config":        t("banner.port_config"),
                 "not_installed":      t("banner.not_installed"),
             })
+            if _scheduled_as_root:
+                # v0.53.0 (B-055 step 5) — what ran as root, and why, in the report itself.
+                report.write_raw(audit_account.said_as_root(_scheduled_as_root, t))
 
             if not config.quiet:
                 not_installed = t("banner.not_installed")
@@ -1229,6 +1264,10 @@ def _run(argv=None) -> int:
                 _exit = EXIT_WARNINGS
             else:
                 _exit = EXIT_OK
+            # v0.53.0 (B-055 step 5, block A) — the scheduled audit mails its
+            # own report, as the account it runs as (bob/cron/_mail.py).
+            from bob.cron import _mail as _cron_mail
+            _cron_mail.after_audit(report.path, _exit, t)
 
         # stdout restored by redirect_stdout — safe to print machine-readable output
         if config.json_mode:

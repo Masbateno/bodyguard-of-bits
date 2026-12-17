@@ -25,6 +25,7 @@ Split into:
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from bob.checks._run import TranslationFunc, _command_exists, _identity_t, _run, strip_unit_glyph
@@ -55,6 +56,11 @@ class ServiceHardeningSnapshot:
     available: bool = False
     units: list[tuple[str, float, str]] = field(default_factory=list)
     total: int = 0
+    #: v0.53.0 (B-055 step 5, block B) — the service this audit runs in, left
+    #: out of the count, and said: a scheduled audit's own unit is not one of
+    #: the host's services. "" when it was not among them (an audit from a
+    #: shell runs in a session scope, not a service).
+    own: str = ""
 
     @classmethod
     def from_system(cls) -> "ServiceHardeningSnapshot":
@@ -64,6 +70,7 @@ class ServiceHardeningSnapshot:
         snap.available = True
 
         running = _running_services()
+        own = _own_unit()
         out = _run("systemd-analyze", "security", "--json=short")
         if not out:
             return snap
@@ -83,6 +90,9 @@ class ServiceHardeningSnapshot:
             # list-units call failed (empty set) fall back to all analysed units.
             if running and unit not in running:
                 continue
+            if own and unit == own:
+                snap.own = own
+                continue
             # The cap bounds how many results are kept, applied *after* the
             # scope filter. Slicing `data` first made it bound which running
             # services were considered at all, alphabetically, on any host
@@ -100,6 +110,29 @@ class ServiceHardeningSnapshot:
         snap.units = rows
         snap.total = len(rows)
         return snap
+
+
+def _own_unit() -> str:
+    """v0.53.0 — the ``.service`` this process runs in, from /proc/self/cgroup
+    (the unified line ``0::``, or v1's ``name=systemd``); "" when none.
+    Measured on a real Mint 22.3 (14 December 2026): run by ``systemd-run``
+    (a service of type simple, "running"), the audit listed that very unit
+    among the host's least-hardened services. The scheduled audits' own
+    oneshot units are "activating" while they run, so the running-services
+    scope leaves them out already (measured, Debian 13): this covers the rest
+    — systemd-run, a unit of one's own."""
+    try:
+        text = Path("/proc/self/cgroup").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        hierarchy, _, path = line.partition(":")[2].partition(":")
+        if hierarchy not in ("", "name=systemd"):
+            continue
+        for part in reversed(path.split("/")):
+            if part.endswith(".service"):
+                return part
+    return ""
 
 
 def _running_services() -> set[str]:
@@ -145,6 +178,9 @@ def check_service_hardening(
         detail=_t("systemd_hardening.summary_detail"),
         key="systemd_hardening.summary",
     )
+    if snapshot.own:
+        result.info(message=_t("systemd_hardening.own_unit", unit=snapshot.own),
+                    key="systemd_hardening.own_unit")
 
     worst = [u for u in snapshot.units if u[2] in _NOTEWORTHY][:_TOP_N]
     if worst:

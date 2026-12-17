@@ -275,7 +275,7 @@ def as_root(monkeypatch, tmp_path):
         reached["audit"] += 1
         raise _Stopped("stopped by the test")
     monkeypatch.setattr(M, "run_checks", audit)
-    monkeypatch.setattr(C, "split", lambda identity: reached["split"].append(identity) or 5)
+    monkeypatch.setattr(C, "split", lambda identity, served=None: reached["split"].append(identity) or 5)
     for mod, name in ((bob.cron, "run_install_cron"), (bob.cron, "run_manage_cron"),
                       (bob.manage_logs, "run_manage_logs")):
         monkeypatch.setattr(mod, name, lambda *a, **k: (_ for _ in ()).throw(_Stopped("stopped")))

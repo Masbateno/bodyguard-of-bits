@@ -43,7 +43,7 @@ import sys
 # v0.16.3 — a top-level import despite bob/tui's "import lazily from non-TUI
 # code" policy, and safe: bob/tui/__init__.py is a docstring and _keys.py
 # deliberately never imports curses (it resolves the constants against a module
-# passed in). A headless bob-core build stays importable.
+# passed in). BOB stays importable on a Python without curses.
 from bob.tui import _keys
 from bob.cis_refs import cis_benchmark_url, get_cis_ref
 from bob._privilege import with_privilege

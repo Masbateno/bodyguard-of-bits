@@ -418,8 +418,9 @@ def _locale(lang):
     return json.loads((LOCALES / f"{lang}.json").read_text(encoding="utf-8"))
 
 
-def test_the_base_holds_41_server_and_21_client_directives_each_one_once():
-    for side, count in (("sshd", 41), ("ssh", 21)):
+def test_the_base_holds_46_server_and_25_client_directives_each_one_once():
+    # 41 and 21 in v0.48.0; five and four more in v0.53.0 (B-081).
+    for side, count in (("sshd", 46), ("ssh", 25)):
         names = [d.key for d in K.directives(side)]
         assert len(names) == count and len(set(names)) == count
 

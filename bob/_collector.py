@@ -305,6 +305,14 @@ def _action_or_none(v) -> bool:
 #: v0.45.0 (B-055 step 3) — the writes the child asks root for, each field
 #: checked; who acts is never sent: root reads it itself (the login uid).
 _WRITES: "dict[str, Op]" = {
+    # v0.53.0 (B-055 step 5, block A — decided with the user, 14 December
+    # 2026) — the team's daily summary, prepared by root, handed to sendmail
+    # by the account bob-audit: what sendmail answered for mail *index* of
+    # root's own plan (bob/team_mail.py); served to that split only.
+    "team_mail.reported": Op("bob.team_mail", "reported", {
+        "index": _int, "outcome": _one_of("sent", "not_sent"),
+        "reason": _one_of("", "offline", "no_sendmail", "rejected", "error")},
+        sites=(("bob.team_mail", "reported"),), scope="team_summary"),
     "team_journal.append": Op("bob.team_journal", "append", {
         "kind": _one_of("attempt", "altered"), "action": _text(64), "attribute": _text(64),
         "outcome": _one_of("confirmed", "abandoned", "unconfirmed", "unattributed", "refused"),
@@ -536,6 +544,10 @@ _SCREENS.update({
                          sites=_sites("set_email", "bob.cron._io", "bob.cron", "bob.cron._manage", "bob.tui.cron")),
     "cron.remove_job": Op("bob.cron._io", "remove_job", {"key": _text(512)},
                           sites=_sites("remove_job", "bob.cron._io", "bob.cron", "bob.cron._manage", "bob.tui.cron")),
+    # v0.53.0 (B-055 step 5, block B) — a cron job moved to a systemd timer,
+    # on the person's request; root finds the job by its key and builds the units.
+    "cron.to_timer": Op("bob.cron._io", "to_timer", {"key": _text(512)},
+                        sites=_sites("to_timer", "bob.cron._io", "bob.cron", "bob.cron._manage", "bob.tui.cron")),
     # Which bob a job runs, and whether it exists: root's answer, as in 0.45.1 —
     # the PATH and argv of the script root writes. Measured on a real Mint
     # (4 December 2026): /usr/local/bin/bob, a link into an account's
@@ -558,7 +570,7 @@ _SCREENS.update({
 # (config) before the split of --install-cron / --manage-cron, and serves
 # them to that split only.
 for _op in ("cron.list_installed", "cron.job_location", "cron.install_job", "cron.set_schedule",
-            "cron.set_email", "cron.remove_job"):
+            "cron.set_email", "cron.remove_job", "cron.to_timer"):
     _SCREENS[_op].scope = "cron"
 _SCREENS["collector.open_scope"] = Op("bob._collector", "open_scope", {"scope": _one_of(*_SCOPE_GATES)},
                                       sites=(("bob._collector", "open_scope"),), dialog=True)
@@ -599,6 +611,10 @@ _SCREENS.update({
     # v0.46.0 (bloc D, found preparing it) — /var/log/bob is root's (0750,
     # group adm): whether a journal is there, and its size, read by root.
     "journals.any_present": Op("bob.journals", "any_present", sites=(("bob.journals", "any_present"),)),
+    # v0.53.0 (B-055 step 5) — which of root's settings exist, names only:
+    # --install-cron offers to copy them to bob-audit's folder.
+    "audit_account.root_settings": Op("bob.audit_account", "root_settings",
+                                      sites=(("bob.audit_account", "root_settings"),)),
     "journals.file_size_text": Op("bob.journals", "file_size_text", {"file": _journal_file},
                                   sites=(("bob.journals", "file_size_text"),), dialog=True),
 })
@@ -721,6 +737,25 @@ def registry() -> "dict[str, Op]":
     return _REGISTRY
 
 
+#: v0.53.0 (B-055 step 5, block A) — what this split serves, None: every
+#: operation (the account behind sudo or doas). Set by root in its parent.
+_SERVED: "frozenset[str] | None" = None
+
+
+def collections() -> "frozenset[str]":
+    """The operations of an audit run as the account bob-audit: every
+    collection — no write, no screen's operation. Found designing the team's
+    summary (14 December 2026): served to every split, the screens' writes
+    (a system file edited from --manage-config, the journals' archives
+    deleted…) were open to the child of a scheduled audit, whom no person is
+    behind — team.gate() lets a session without a login through. Measured in
+    a Debian 13 container the same night: a scheduled audit (by default,
+    another profile and language, --exhaustive, --json) asks for collections
+    only (tests/test_v0530_audit_account.py holds the list)."""
+    return frozenset(op for op, spec in registry().items()
+                     if op not in _WRITES and op not in _SCREENS and spec.scope is None)
+
+
 def _resolve(module: str, path: str):
     target = importlib.import_module(module)
     for part in path.split("."):
@@ -774,6 +809,8 @@ def answer(op: str, kwargs: dict) -> tuple:
     spec = registry().get(op)
     if spec is None:
         return ("err", "Refused", f"not a collection: {op!r}")
+    if _SERVED is not None and op not in _SERVED:
+        return ("err", "Refused", f"{op}: not served to this split")
     if spec.scope is not None and spec.scope not in _SCOPES:
         # Found writing bloc C (3 December 2026): served to every split, the
         # cron jobs were open to the child of an audit, whose perimeter is not
@@ -951,10 +988,12 @@ def install(client: _Client) -> int:
     return count
 
 
-def split(identity) -> "int | None":
+def split(identity, served: "frozenset[str] | None" = None) -> "int | None":
     """Fork: in the parent (root), serve the child and return its exit code;
     in the child, become *identity* (uid, gid, groups), install the proxies
-    and return None — the caller goes on with the audit."""
+    and return None — the caller goes on with the audit. *served*: the only
+    operations root answers this child (v0.53.0; None: every one)."""
+    global _SERVED
     up_r, up_w = os.pipe()        # child → parent: requests
     down_r, down_w = os.pipe()    # parent → child: replies
     registry()                    # discovered once, before the fork
@@ -970,11 +1009,13 @@ def split(identity) -> "int | None":
         os.close(down_r)
         saved = _stdin_to_null()
         before = signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl+C is the child's
+        _SERVED = served
         try:
             with os.fdopen(up_r, "rb") as rfile, os.fdopen(down_w, "wb") as wfile:
                 serve(rfile, wfile)
             _pid, status = os.waitpid(pid, 0)
         finally:
+            _SERVED = None
             signal.signal(signal.SIGINT, before)
             _restore_stdin(saved)
         return os.waitstatus_to_exitcode(status)

@@ -1,12 +1,13 @@
 """
 BOB TUI subpackage — curses-based interactive UIs.
 
-Modules in this subpackage import ``curses`` and are only loaded when an
-interactive flow needs them. The audit pipeline (`bob.runner`, `bob.checks.*`)
-NEVER imports from `bob.tui` — that allows packagers to ship a `bob-core`
-variant without the curses dependency for minimal container / headless / build
-environments. Adding a runtime dependency on `curses` to this subpackage MUST
-keep the rest of `bob.*` importable when `curses` is missing.
+Modules in this subpackage import ``curses`` lazily, when an interactive flow
+needs them. The rest of ``bob.*`` imports from here (``bob.explain`` reads
+``bob.tui._keys`` at module level), so the subpackage ships with every install;
+what holds is that ``bob.*`` stays importable on a Python without ``curses``
+(tests/test_v0164_headless_import.py). v0.53.0 (B-091): the Debian source
+used to split a ``bob-core`` without this subpackage; such a package could not
+run an audit (measured on Debian 13), and the source now builds one package.
 
 Public flows that use this subpackage:
   - bob.cron.run_install_cron / run_manage_cron → bob.tui.cron

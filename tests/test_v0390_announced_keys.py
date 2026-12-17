@@ -183,6 +183,13 @@ class TestTheCronScreens:
         from bob.tui import cron
         _silent(lambda s: cron._curses_edit_sub(s, _entry(), _CONFIG, _t), cron._menu_keys(2))
 
+    def test_the_job_editor_with_the_move_to_a_timer(self, monkeypatch):
+        """v0.53.0 — a cron job that can move to a timer: three entries, 3 announced and taken."""
+        from bob.cron import _timer
+        from bob.tui import cron
+        monkeypatch.setattr(_timer, "movable", lambda entry: True)
+        _silent(lambda s: cron._curses_edit_sub(s, _entry(), _CONFIG, _t), cron._menu_keys(3))
+
     def test_a_numbered_menu_takes_its_own_digits_only(self):
         from bob.tui import cron
         _silent(lambda s: cron._curses_choice_screen(s, _t, "title", "prompt", ["a", "b", "c"], 0),

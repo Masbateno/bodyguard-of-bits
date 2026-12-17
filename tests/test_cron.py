@@ -597,10 +597,13 @@ class TestBuildScriptContent:
         script = build_script_content("a@b.c", "/var/log/bob")
         assert "--quiet --detailed" in script
 
-    def test_exports_audit_email_and_log(self):
+    def test_the_audit_is_given_the_addresses_and_marked_scheduled(self):
+        """v0.53.0 (B-055 step 5) — the audit mails its own report: the script
+        names the addresses and marks the run as scheduled; it no longer reads
+        the report back itself (AUDIT_LOG / AUDIT_EMAIL are gone)."""
         script = build_script_content("a@b.c", "/var/log/bob")
-        assert 'export AUDIT_EMAIL=' in script
-        assert 'export AUDIT_LOG=' in script
+        assert 'BOB_SCHEDULED=1 BOB_NOTIFY_EMAILS="$NOTIFY_EMAILS" exec ' in script
+        assert 'AUDIT_LOG' not in script and 'python3' not in script
 
     def test_pythonpath_export_avoids_trailing_colon(self, monkeypatch):
         """M-3 (v0.7.4): the generated PYTHONPATH export must NOT produce
@@ -649,7 +652,7 @@ class TestBuildScriptContent:
         # the blank line separating the header from the audit command.
         assert script.startswith("#!/bin/sh")
         assert "--quiet --detailed" in script
-        assert "RC=$?" in script
+        assert script.splitlines()[-1].startswith("BOB_SCHEDULED=1 ")
 
 
 # ---------------------------------------------------------------------------

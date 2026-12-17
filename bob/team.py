@@ -1,15 +1,31 @@
 """v0.43.0 (B-045) — a team's declared perimeters: actions outside them said and written.
 
 Decided with the user (22 November 2026). A team leader — the *master* — gives
-each account attributes; an action of BOB outside the attributes of the
-account behind it is **not prevented**: its author is told before, asked to
-confirm (a question ``-y`` does not answer), and the action, confirmed or
-abandoned, is written to the team journal (bob/team_journal.py). Without a
-terminal the question cannot be asked: the action is carried out and written
-as not confirmed. BOB has no access control of its own — one would be
-bypassed by root, and the real authorisation stays Linux's (accounts, groups,
-sudoers). The term is "outside the declared perimeter": BOB measures a gap to a
-declaration, it does not judge a fault.
+each account attributes. An action of BOB outside the attributes of the
+account behind it:
+
+- **is refused** (since v0.45.0, B-055 step 3) when that account's sudo or doas
+  rules do not grant every command — it cannot get round BOB's root part
+  (measured with an account limited to BOB); the refusal is written to the
+  team journal (bob/team_journal.py). See :func:`gate`.
+- **is not prevented** when the account may run anything, or when its rules
+  cannot be read: its author is told before, asked to confirm (a question
+  ``-y`` does not answer), and the action, confirmed or abandoned, is written
+  to the team journal. Without a terminal the question cannot be asked: the
+  action is carried out and written as not confirmed.
+- **goes ahead, said** when BOB cannot name the account behind it (written
+  to the team journal as unattributed) or cannot read the declaration.
+
+The perimeter is thus no access control: the refusal holds only for an action
+that passes through :func:`gate`, when BOB reads that the account's rules are
+limited.
+
+Until v0.53.0 (B-097) this text said only the second case: an outside review
+read it and concluded that BOB refuses nothing. What BOB does not do: stand
+against root, which may do anything without BOB; the authorisation of the
+system stays Linux's (accounts, groups, sudoers), which BOB reads. The term is
+"outside the declared perimeter": BOB measures a gap to a declaration, it does
+not judge a fault.
 
 **Without a declaration, nothing changes**: no question, no journal, no line.
 
@@ -563,8 +579,9 @@ def gate(attribute: str, action: str, t, *, ask=None, say=None) -> bool:
     """Before *action*: True to carry it out, False when its author abandoned it.
 
     Without a declaration: True, silently. Within the author's perimeter:
-    True, silently (nothing written). Outside: said, asked (``-y`` does not
-    answer), written to the team journal whatever the answer.
+    True, silently (nothing written). Outside: refused when the author's sudo
+    or doas rules do not grant every command (v0.45.0); otherwise said, asked
+    (``-y`` does not answer); written to the team journal whatever happens.
 
     *ask* (question → bool) and *say* (one line) replace the terminal for a
     full-screen caller (--manage-logs): there a person is always there."""

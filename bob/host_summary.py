@@ -23,6 +23,7 @@ replace) and a rendering (:func:`lines`, through ``t``).
 
 from __future__ import annotations
 
+import errno
 import os
 import platform
 import re
@@ -46,12 +47,26 @@ class NotRead:
         return f"NotRead({self.why!r})"
 
 
+#: v0.53.0 (B-095) — the most a file is read: past it, the file is not read
+#: whole, and that is said (it was cut at 1 MiB without a word; a busy
+#: server's /proc/net/tcp, ~150 bytes a socket, can pass 1 MiB).
+READ_CAP = 8 << 20
+
+
+def read_whole(path: str) -> str:
+    """A file's text, whole, or OSError — past READ_CAP, EFBIG (said)."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read(READ_CAP + 1)
+    if len(text) > READ_CAP:
+        raise OSError(errno.EFBIG, f"larger than {READ_CAP >> 20} MiB, not read whole")
+    return text
+
+
 class Host:
     """The host as this module reads it — the tests give their own."""
 
     def read(self, path: str) -> str:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            return fh.read(1 << 20)
+        return read_whole(path)
 
     def read_bytes(self, path: str) -> bytes:
         with open(path, "rb") as fh:
@@ -125,7 +140,7 @@ class Summary:
     interfaces: object = None        # [(name, state, [addresses])]
     gateway: object = None           # (ipv4, ipv6)
     dns: object = None               # [servers]
-    listening: object = None         # (tcp, udp)
+    listening: object = None         # (tcp, udp), or NotRead (v0.53.0)
     audit: object = None             # the last audit's baseline, None before one
     firewall: object = None          # [(service, state)]
     mac: object = None               # [(module, mode)]
@@ -262,9 +277,10 @@ def _disks(host: Host) -> object:
         base = f"/sys/block/{name}"
         try:
             size = int(host.read(f"{base}/size").strip() or 0) * 512
-        except (OSError, ValueError):
-            continue
-        if not size:
+        except (OSError, ValueError) as exc:
+            # v0.53.0 (B-095) — kept, its size said not read (it was left out).
+            size = NotRead(_why(exc))
+        if size == 0:
             continue
         model = ""
         for path in (f"{base}/device/model", f"{base}/device/name"):
@@ -406,14 +422,22 @@ def count_listening(tcp: str, udp: str) -> "tuple[int, int]":
     return len(ports(tcp, "0A")), len(ports(udp, "07"))
 
 
-def _read_all(host: Host, paths: "tuple[str, ...]") -> str:
-    texts = []
-    for path in paths:
+def _listening(host: Host) -> object:
+    """(tcp, udp) listening ports, or NotRead. v0.53.0 (B-095) — a file that
+    could not be read made "0 TCP · 0 UDP". An IPv6 table absent is no IPv6
+    on this kernel (ipv6.disable=1): nothing to count, not a failed read."""
+    texts = {}
+    for path in ("/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp", "/proc/net/udp6"):
         try:
-            texts.append(host.read(path))
-        except OSError:
-            continue
-    return "\n".join(texts)
+            texts[path] = host.read(path)
+        except FileNotFoundError as exc:
+            if not path.endswith("6"):
+                return NotRead(f"{path}: {_why(exc)}")
+            texts[path] = ""
+        except OSError as exc:
+            return NotRead(f"{path}: {_why(exc)}")
+    return count_listening(texts["/proc/net/tcp"] + "\n" + texts["/proc/net/tcp6"],
+                           texts["/proc/net/udp"] + "\n" + texts["/proc/net/udp6"])
 
 
 # ── the security state ───────────────────────────────────────────────────────
@@ -561,8 +585,12 @@ def collect(host: "Host | None" = None, step=None, now=None) -> Summary:
     for path, parse in (("/proc/net/route", parse_route), ("/proc/net/ipv6_route", parse_ipv6_route)):
         try:
             gateways.append(parse(host.read(path)))
-        except (OSError, ValueError):
-            gateways.append("")
+        except FileNotFoundError as exc:
+            # No IPv6 on this kernel: no IPv6 gateway to say. No IPv4 table:
+            # not read (v0.53.0, B-095 — it was shown as "none").
+            gateways.append("" if path.endswith("ipv6_route") else NotRead(_why(exc)))
+        except (OSError, ValueError) as exc:
+            gateways.append(NotRead(_why(exc)))
     s.gateway = tuple(gateways)
     try:
         servers = parse_resolv(host.read("/etc/resolv.conf"))
@@ -577,8 +605,7 @@ def collect(host: "Host | None" = None, step=None, now=None) -> Summary:
                 upstream = []
             servers = servers + [f"→ {x}" for x in upstream]
         s.dns = servers
-    s.listening = count_listening(_read_all(host, ("/proc/net/tcp", "/proc/net/tcp6")),
-                                  _read_all(host, ("/proc/net/udp", "/proc/net/udp6")))
+    s.listening = _listening(host)
 
     step(4)
     s.firewall = _firewall(host, s.manager)
@@ -751,12 +778,13 @@ def lines(s: Summary, t) -> "list[tuple[str, str]]":
         row("disks", str(len(s.disks)))
         for name, n, model, rotational, removable in s.disks:
             kind = {True: "hdd", False: "ssd", None: "unknown"}[rotational]
-            words = [name, size(n, t), t(f"host_summary.disk.{kind}")]
+            words = [name, _not_read(t, n) if isinstance(n, NotRead) else size(n, t),
+                     t(f"host_summary.disk.{kind}")]
             if removable:
                 words.append(t("host_summary.disk.removable"))
             if model:
                 words.append(model)
-            more(" · ".join(words))
+            more(" · ".join(words), "warn" if isinstance(n, NotRead) else "body")
     if isinstance(s.filesystems, NotRead):
         row("filesystems", s.filesystems)
     else:
@@ -792,8 +820,11 @@ def lines(s: Summary, t) -> "list[tuple[str, str]]":
     if v6:
         row("gateway6", v6)
     row("dns", s.dns if isinstance(s.dns, NotRead) else (", ".join(s.dns) or t("host_summary.none")))
-    tcp, udp = s.listening
-    row("listening", t("host_summary.listening", tcp=tcp, udp=udp))
+    if isinstance(s.listening, NotRead):
+        row("listening", s.listening)
+    else:
+        tcp, udp = s.listening
+        row("listening", t("host_summary.listening", tcp=tcp, udp=udp))
 
     head("security")
     if s.audit is None:

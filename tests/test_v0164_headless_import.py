@@ -1,11 +1,11 @@
-"""`bob-core` must import on a machine with no curses, and nothing tests it.
+"""BOB must import on a machine with no curses, and nothing tests it.
 
 Three modules state it in their own words — `bob/tui/_keys.py`, `_palette.py`
 and `_chrome.py` "never import curses", resolving the constants against a
 module handed in instead. Two more, `explain.py` and `manage_logs.py`, import
 them at **module level** and say in a comment that this is safe *because of*
-that. The Debian packaging splits `bob-core` from `bob-tui` on the same
-assumption.
+that. (The Debian packaging split a `bob-core` from `bob-tui` on the same
+assumption until v0.53.0, when it became one package: an audit imports bob.tui.)
 
 So it is load-bearing in three places, true today — and never exercised. Every
 machine that runs this suite has curses, so the branch where it is absent does
@@ -84,7 +84,7 @@ def test_it_imports_with_curses_unavailable(module):
         cwd=_ROOT, capture_output=True, text=True,
     )
     assert proc.returncode == 0 and "OK" in proc.stdout, (
-        f"{module} cannot be imported without curses — bob-core would not "
+        f"{module} cannot be imported without curses — BOB would not "
         f"start on a machine that has none:\n{proc.stderr[-1200:]}"
     )
 
