@@ -4,7 +4,7 @@
 
 Ce qui est prévu ou en attente, trié par gravité. Chaque ligne est un point du backlog du mainteneur ; son identifiant ne change jamais (les numéros absents sont des points déjà traités : voir le [journal des modifications](CHANGELOG_FR.md)). **Prévu** donne la version visée, ou `pending` quand aucune n'est fixée.
 
-Dernière mise à jour : 13 décembre 2026.
+Dernière mise à jour : 18 décembre 2026.
 
 ## Gravité
 
@@ -25,8 +25,9 @@ Dernière mise à jour : 13 décembre 2026.
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
-| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5 (confinement) sans version. | pending |
-| 🟢 ÉVOLUTION | B-081 | Ajouter à la base de connaissances SSH les directives qui ouvrent un accès ou fixent une destination, absentes des 62 fiches actuelles (redirections de sockets, ports permis, variables acceptées, sources de clés d'hôte, commande de proxy, agent). | pending |
+| 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5, blocs A (compte `bob-audit`) et B (minuteur systemd durci), en 0.53.0 ; blocs C et D sans version. | sans version (étape 5, blocs C et D) |
+| 🟢 ÉVOLUTION | B-102 | Un audit programmé qui reste root (sans compte `bob-audit` utilisable) le dit sur la sortie d'erreur et dans le rapport texte, pas dans le JSON ; un champ ajouté est-il permis sous `schema_version` « 3 » ? À décider. | à décider après 0.53.1 |
+| 🟢 ÉVOLUTION | B-103 | Mesurer sur les machines de test ce qui n'est que raisonné : l'enfant ne peut être ni tracé ni lu par le compte appelant ; un compte limité à BOB ne change aucune action de root par ses propres fichiers ; les règles sudo et doas de B-099. | après 0.53.1 (décision user du 17 décembre 2026) |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
