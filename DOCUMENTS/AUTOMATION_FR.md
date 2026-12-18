@@ -745,13 +745,19 @@ l'identité de la session ; rien n'est perdu du journal.
   *non confirmée*.
 - La question part sur stderr : une sortie `--json` reste propre.
 - **Appliqué** (0.45.0) : un membre dont les règles n'accordent pas toutes les
-  commandes — lues par `sudo -l` (pas de `ALL`) ou dans `/etc/doas.conf` et
-  `/etc/doas.d` (un `cmd` sur chaque `permit`) — voit l'action *refusée*, et
+  commandes — lues par `sudo -l` (pas de `ALL` lancé en root : depuis 0.53.1,
+  `(postgres) ALL` lance tout en postgres, pas en root) ou dans `/etc/doas.conf`
+  et `/etc/doas.d` (un `cmd` sur chaque `permit`, ou — depuis 0.53.1 — un `deny`
+  placé après : doas applique la dernière règle qui correspond) — voit l'action *refusée*, et
   inscrite ainsi (`✖ … Refusé : dave ne peut lancer que certaines commandes en
   root…`). Mesuré avec un compte limité à BOB, qui ne peut pas contourner le
   refus ; BOB ne juge pas si une commande permise à un membre (un shell, un
   éditeur) donne root quand même. Un membre qui peut tout lancer est interrogé, comme ci-dessus ; quand
-  les règles ne peuvent pas être lues, rien n'est refusé sur une supposition.
+  les règles ne peuvent pas être lues, ou nomment un compte que BOB ne résout pas
+  (un `Runas_Alias`, un groupe de comptes), rien n'est refusé sur une supposition.
+  Sous `sudo bob`, le compte inscrit au journal d'équipe et dont les règles sont
+  lues est celui que root mesure (l'uid de connexion), jamais celui qu'envoie le
+  côté sans privilège (0.53.1).
 
 ### Les maîtres et leurs courriels (0.45.0)
 

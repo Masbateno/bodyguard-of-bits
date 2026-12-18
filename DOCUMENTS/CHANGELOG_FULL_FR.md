@@ -6,6 +6,137 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.53.1] — 18-12-2026
+
+**Patch — une règle sudo pour un autre compte ou un deny doas tardif n'ouvre
+plus le périmètre ; commande polkit citée.**
+
+Ce qui change, pour quel hôte :
+
+- **Une équipe est déclarée, et un membre a des règles sudo qui accordent `ALL`
+  sous un autre compte que root** (`(postgres) ALL`), ou des règles doas où un
+  `deny` suit un `permit` : un correctif de sécurité, et **BREAKING** sur ces
+  hôtes (section 1). Hors de son périmètre, un tel membre est désormais refusé là
+  où les versions 0.45.0 à 0.53.0 l'interrogeaient.
+- **Une équipe est déclarée, et la seule règle `ALL` d'un membre nomme un
+  `Runas_Alias` ou un groupe de comptes** : interrogé, comme avant ; un correctif
+  sysctl que ce membre demande sous `sudo bob` est désormais refusé (section 1).
+- **doas, la seule règle complète d'un membre porte `setenv { … }`** : ce membre
+  était pris pour un membre limité ; il est désormais interrogé hors de son
+  périmètre, et root ne refuse plus un correctif sysctl qu'il demande sous
+  `doas bob` (toujours demandé avant
+  d'être lancé, comme tout correctif, sauf avec `-y`) (section 1).
+- **Un fichier de règles polkit est modifiable par un autre compte que root** :
+  la commande que propose BOB cite le chemin quand il le faut, et aucune n'est
+  proposée pour un fichier de règles qui, suivi, n'est pas un fichier ordinaire
+  (section 3).
+- **Tout autre hôte** : rien ne change dans ce que BOB affiche ou note (la
+  section 2 change qui fournit une valeur censée être la même).
+
+### 1. Sécurité — des règles sudo et doas mal lues pour le périmètre d'équipe
+
+Depuis la 0.45.0, une action hors du périmètre déclaré d'un membre est refusée
+quand ses règles sudo ou doas n'accordent pas toutes les commandes en root, et
+demandée sinon — le membre répond. BOB lisait les règles avec
+`sudo -l -U <membre>` et cherchait `ALL` parmi les commandes de chaque règle, sans
+lire le compte sous lequel la règle les lance.
+
+- `(postgres) ALL` lance tout en postgres, pas en root. Les versions 0.45.0 à
+  0.53.0 le prenaient pour un sudo complet : un membre limité à `sudo bob` qui
+  l'avait aussi était interrogé, pas refusé. Désormais seul un `ALL` lancé en
+  root compte :
+
+  | Règle listée par `sudo -l` | 0.53.0 | 0.53.1 |
+  |---|---|---|
+  | `(ALL : ALL) ALL`, `(root) ALL`, `(#0) ALL` | complet | complet |
+  | `(toor) ALL`, un compte d'uid 0 | complet | complet |
+  | `(postgres) ALL`, `(postgres : ALL) ALL`, `(#26) ALL` | complet | **limité** |
+  | `(: wheel) ALL` (un groupe seul : lancé sous le membre, avec le groupe wheel) | complet | **limité** |
+  | `(ALL, !root) ALL` | complet | **limité** |
+  | `(ADMINS) ALL` (un alias), `(%admins) ALL` (un groupe de comptes) | complet | impossible à dire |
+  | `(root) /usr/local/bin/bob` | limité | limité |
+
+  « Impossible à dire » garde la règle de la 0.45.0 : rien n'est refusé sur une
+  supposition, donc un tel membre est interrogé, comme avant. Un correctif sysctl
+  demandé sous `sudo bob`, que root n'applique que pour un membre qui peut tout
+  lancer, est refusé pour un tel membre, comme il l'était déjà quand les règles
+  ne pouvaient pas être lues.
+- **doas** : BOB s'arrêtait à la première règle `permit` pour le membre (ou l'un
+  de ses groupes) en root sans `cmd`. doas applique la **dernière** règle qui
+  correspond : un `deny` placé après reprend tout. Désormais la dernière de ces
+  règles décide, `deny` compris ; une règle qui nomme un `cmd` ne change toujours
+  rien (comme une exception `!` à côté du `ALL` de sudo).
+- **doas, `setenv { … }`** : une règle qui le portait n'était pas reconnue (ses
+  mots étaient pris pour l'identité), donc un membre dont la seule règle complète
+  le portait comptait comme limité — refusé hors de son périmètre, et correctif
+  sysctl refusé. Une telle règle est désormais reconnue : ce membre est
+  interrogé, et root ne refuse plus le correctif sysctl (toujours demandé
+  avant d'être lancé, sauf avec `-y`).
+- **Pas encore mesuré sur un vrai sudo ou doas** : lu dans le code, et les formes
+  ci-dessus testées sur une sortie de `sudo -l` écrite comme sudo 1.9.17p2
+  l'affiche (mesurée sur Fedora 44 en 0.45.0 pour `(root)` et `(ALL) ALL`).
+  Comment `sudo -l` affiche un alias ou un runas réduit au groupe reste à mesurer
+  sur les machines de test.
+
+### 2. Renforcement — root nomme qui agit
+
+Sous `sudo bob`, l'analyse tourne sous le compte appelant et demande à root, par
+une liste fermée d'opérations, ce qui exige root. Deux d'entre elles prenaient un
+compte de ce côté :
+
+- écrire un événement du journal d'équipe (une action hors d'un périmètre) : le
+  compte de l'événement, nommé aussi dans le courriel envoyé aux maîtres. Root
+  écrivait déjà à côté qui a agi (`by`, tiré de l'uid de connexion) ;
+- lire les règles sudo d'un membre (`sudo -l -U`).
+
+Root utilise désormais pour les deux le compte qu'il mesure lui-même (l'uid de
+connexion, comme `by`), et ignore celui qui est envoyé. Le côté appelant lit le
+même uid de connexion (il est hérité, et changer les identifiants du processus ne
+le change pas) : les deux devraient être le même compte tant que ce côté fait
+tourner le code de BOB, et rien de visible ne devrait changer — raisonné, pas
+mesuré. Si root ne mesure aucun uid de connexion, le compte envoyé est remplacé
+par `?` dans l'événement, et aucune règle n'est lue (« impossible à dire »).
+
+Pour envoyer un autre compte, le côté appelant devrait être piloté par autre
+chose que le code de BOB. Rien ne montre que ce soit possible (les tubes vers root
+ne sont pas hérités ; le processus est celui du compte appelant mais, ayant
+changé d'identifiants, ce compte ne peut pas le tracer — raisonné, à mesurer).
+
+### 3. polkit — la commande proposée
+
+Pour un fichier de règles (`.rules`, `.pkla`) modifiable par un autre compte que
+root, BOB propose, depuis la 0.21.0,
+`sudo chown root:root <chemin> && sudo chmod g-w,o-w <chemin>`.
+
+- Le chemin était écrit tel quel : un nom contenant une espace devenait plusieurs
+  arguments d'une commande root. Il est désormais cité quand il le faut
+  (`shlex.quote` ; un chemin ordinaire ne change pas).
+- L'état du fichier était lu à travers les liens. Un fichier de règles lié à
+  `/dev/null` (modifiable par tous) donnait une commande qui aurait passé
+  `/dev/null` en 0644, plus modifiable par tous. Un fichier de règles qui, suivi,
+  n'est pas un fichier ordinaire ne reçoit plus de commande ; le constat reste,
+  avec son point.
+
+La condition (un dossier ou un fichier de règles qu'un autre compte que root peut
+modifier) donne déjà root à ce compte par polkit : ces changements protègent
+l'hôte de la commande de BOB lui-même, pas de ce compte.
+
+### Tests
+
+`tests/test_v0531_privileged_review.py` (40 tests) : les formes de runas
+ci-dessus, sudo et doas ; l'ordre des règles doas et `setenv` ; le compte que
+root écrit et les règles qu'il lit, quoi qu'on lui envoie ; le côté appelant
+envoie toujours ses arguments par leur nom ; le chemin cité reste un seul
+argument pour le lanceur de commandes de BOB ; aucune commande pour un fichier
+`.rules` ou `.pkla` qui n'est pas un fichier. 16 mutations (`b099/…`, `b100/…`,
+`b101/…`), et trois ancres des mutations du périmètre de la 0.45.0 déplacées
+avec le code. La documentation du périmètre d'équipe (`AUTOMATION`) dit les
+nouvelles règles.
+
+**Tests** 33965 → **34069** (nouveau : `test_v0531_privileged_review.py`), mutations 3894 → **3910**, toutes tuées.
+
+---
+
 ## [0.53.0] — 17-12-2026
 
 **BREAKING (audits programmés, ligne de commande) — les audits programmés sous `bob-audit`, en minuteur systemd durci.**

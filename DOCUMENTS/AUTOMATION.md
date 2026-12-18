@@ -724,14 +724,19 @@ nothing is lost from the journal.
   *not confirmed*.
 - The question goes to stderr: a `--json` output stays clean.
 - **Applied** (0.45.0): a member whose rules do not grant every command —
-  read with `sudo -l` (no `ALL`) or in `/etc/doas.conf` and `/etc/doas.d` (a
-  `cmd` on every `permit`) — has the action *refused*, and written so
+  read with `sudo -l` (no `ALL` run as root: since 0.53.1, `(postgres) ALL`
+  runs anything as postgres, not root) or in `/etc/doas.conf` and
+  `/etc/doas.d` (a `cmd` on every `permit`, or — since 0.53.1 — a later `deny`:
+  doas applies the last rule that matches) — has the action *refused*, and written so
   (`✖ … Refused: dave may run only some commands as root…`). Measured with an
   account limited to BOB, which cannot get round the refusal; BOB does not
   judge whether a command a member may run (a shell, an editor) gives root
   anyway.
   A member who may run anything is asked, as above; when the rules cannot be
-  read, nothing is refused on a guess.
+  read, or name an account BOB does not resolve (a `Runas_Alias`, a group of
+  users), nothing is refused on a guess. Under `sudo bob`, the account named
+  in the team journal and whose rules are read is the one root measures (the
+  login uid), never one the unprivileged side sends (0.53.1).
 
 ### The masters and their mail (0.45.0)
 

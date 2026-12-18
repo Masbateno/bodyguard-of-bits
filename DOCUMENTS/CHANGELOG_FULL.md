@@ -6,6 +6,126 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.53.1] — 2026-12-18
+
+**Patch — sudo rules for another account or a later doas deny no longer open a
+team perimeter; polkit command quoted.**
+
+What changes for which host:
+
+- **A team is declared, and a member has sudo rules granting `ALL` as an account
+  other than root** (`(postgres) ALL`), or doas rules where a `deny` follows a
+  `permit`: a security fix, and **BREAKING** on those hosts (section 1). Outside
+  their perimeter, such a member is now refused where 0.45.0 to 0.53.0 asked them.
+- **A team is declared, and a member's only `ALL` rule names a `Runas_Alias` or a
+  group of users**: asked, as before; a sysctl fix that member asks through
+  `sudo bob` is now refused (section 1).
+- **doas, a member's only full rule carries `setenv { … }`**: that member was
+  taken for a limited one; they are now asked outside their perimeter, and root
+  no longer refuses a sysctl fix they ask for through `doas bob` (still asked
+  before it runs, as any fix, unless `-y` was given) (section 1).
+- **A polkit rules file is writable by an account other than root**: the
+  command BOB proposes is quoted where the path needs it, and none is proposed
+  for a rules file that is no regular file once followed (section 3).
+- **Any other host**: nothing changes in what BOB shows or scores (section 2
+  changes who supplies a value expected to be the same).
+
+### 1. Security — sudo and doas rules misread for the team perimeter
+
+Since 0.45.0, an action outside a member's declared perimeter is refused when the
+member's sudo or doas rules do not grant every command as root, and asked
+otherwise — the member answers. BOB read the rules with `sudo -l -U <member>`
+and looked for `ALL` among the commands of each rule, without reading the
+account the rule runs them as.
+
+- `(postgres) ALL` runs anything as postgres, not as root. 0.45.0 to 0.53.0 took
+  it for a full sudo: a member limited to `sudo bob` that also had it was asked,
+  not refused. Now only an `ALL` run as root counts:
+
+  | Rule listed by `sudo -l` | 0.53.0 | 0.53.1 |
+  |---|---|---|
+  | `(ALL : ALL) ALL`, `(root) ALL`, `(#0) ALL` | full | full |
+  | `(toor) ALL`, an account with uid 0 | full | full |
+  | `(postgres) ALL`, `(postgres : ALL) ALL`, `(#26) ALL` | full | **limited** |
+  | `(: wheel) ALL` (a group only: runs as the member, with the group wheel) | full | **limited** |
+  | `(ALL, !root) ALL` | full | **limited** |
+  | `(ADMINS) ALL` (an alias), `(%admins) ALL` (a group of users) | full | cannot be said |
+  | `(root) /usr/local/bin/bob` | limited | limited |
+
+  "Cannot be said" keeps the rule of 0.45.0: nothing is refused on a guess, so
+  such a member is asked, as before. A sysctl fix asked through `sudo bob`,
+  which root carries out only for a member who may run anything, is refused for
+  such a member, as it already was when the rules could not be read.
+- **doas**: BOB stopped at the first `permit` rule for the member (or one of their
+  groups) as root without `cmd`. doas applies the **last** rule that matches: a
+  `deny` after it takes everything back. Now the last such rule decides, `deny`
+  included; a rule naming a `cmd` still changes nothing (like a `!` exception
+  beside sudo's `ALL`).
+- **doas, `setenv { … }`**: a rule carrying it was not recognised (its words were
+  taken for the identity), so a member whose only full rule carried it counted
+  as limited — refused outside their perimeter, and a sysctl fix refused. Such a
+  rule is now recognised: that member is asked, and root no longer refuses the
+  sysctl fix (still asked before it runs, unless `-y` was given).
+- **Not measured on a real sudo or doas yet**: read in the code, and the forms
+  above tested on `sudo -l` output written as sudo 1.9.17p2 prints it (measured on
+  Fedora 44 in 0.45.0 for `(root)` and `(ALL) ALL`). How `sudo -l` prints an alias
+  or a group-only runas is to be measured on the test machines.
+
+### 2. Hardening — root names who acts
+
+Under `sudo bob`, the analysis runs as the calling account and asks root, through
+a closed list of operations, for what needs root. Two of them took an account
+from that side:
+
+- writing a team-journal event (an action outside a perimeter): the event's
+  account, also named in the mail sent to the masters. Root already wrote who
+  acted (`by`, from the login uid) beside it;
+- reading a member's sudo rules (`sudo -l -U`).
+
+Root now uses the account it measures itself (the login uid, as `by`) for both,
+and ignores the one sent. The calling side reads the same login uid (it is
+inherited, and changing the process's ids does not change it), so the two are
+expected to be the same account whenever that side runs BOB's own code, and
+nothing visible to change — reasoned, not measured. If root measures no login
+uid, the account sent is replaced by `?` in the event, and no rules are read
+("cannot be said").
+
+To send another account, the calling side would have to be controlled by
+something other than BOB's own code. That is not known to be possible (the pipes
+to root are not inherited; the process is the calling account's but, having
+changed its ids, it is not traceable by it — reasoned, to be measured).
+
+### 3. polkit — the proposed command
+
+For a rules file (`.rules`, `.pkla`) writable by an account other than root, BOB
+proposes, since 0.21.0, `sudo chown root:root <path> && sudo chmod g-w,o-w <path>`.
+
+- The path was written as is: a name holding a blank became several arguments
+  of a root command. It is now quoted where it needs to be (`shlex.quote`; an
+  ordinary path is unchanged).
+- The file's state was read through links. A rules file linked to `/dev/null`
+  (writable by all) gave a command that would have made `/dev/null` 0644, no
+  longer writable by all. A rules file that, followed, is no regular file now
+  gets no command; the finding stays, with its point.
+
+The condition (a rules directory or file an account other than root can write)
+already gives that account root through polkit: these changes protect the host
+from BOB's own command, not from that account.
+
+### Tests
+
+`tests/test_v0531_privileged_review.py` (40 tests): the runas forms above, sudo
+and doas; the order of doas rules and `setenv`; the account root writes and the
+rules it reads, whatever is sent; the calling side still sends its arguments by
+name; the quoted path is one argument for BOB's own command runner; no command
+for a `.rules` or `.pkla` file that is no file. 16 mutations (`b099/…`,
+`b100/…`, `b101/…`), and three anchors of 0.45.0's perimeter mutations moved with the code. The
+documentation of the team perimeter (`AUTOMATION`) says the new rules.
+
+**Tests** 33965 → **34069** (new: `test_v0531_privileged_review.py`), mutations 3894 → **3910**, all killed.
+
+---
+
 ## [0.53.0] — 2026-12-17
 
 **BREAKING (scheduled audits, command line) — scheduled audits as `bob-audit`, under a hardened systemd timer.**

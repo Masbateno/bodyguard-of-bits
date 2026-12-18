@@ -202,6 +202,31 @@ def _services(real):
     return call
 
 
+def _account_in_event(real):
+    """v0.53.1 (B-100) — ``team_journal.append``: the account an event names
+    (and the masters' mail with it) is the one root measures itself, the
+    login uid (``team._actor()``), never the one the child sends — as ``by``
+    already was. Root measuring none: "?"."""
+    def call(**kw):
+        if "account" in kw:
+            from bob import team
+            kw["account"] = team._actor() or "?"
+        return real(**kw)
+    return call
+
+
+def _account_whose_rules(real):
+    """v0.53.1 (B-100) — ``team.full_sudo``: the rules read are those of the
+    account root measures (the login uid), never of one the child names —
+    which would tell any account another's sudo rules. Root measuring none:
+    None (it cannot be said; nothing is refused on a guess)."""
+    def call(**kw):
+        from bob import team
+        account = team._actor()
+        return real(account) if account else None
+    return call
+
+
 def _services_args(args, kwargs):
     """The child's side: drop the registry, send the sets as lists."""
     kw = dict(kwargs)
@@ -317,8 +342,9 @@ _WRITES: "dict[str, Op]" = {
         "kind": _one_of("attempt", "altered"), "action": _text(64), "attribute": _text(64),
         "outcome": _one_of("confirmed", "abandoned", "unconfirmed", "unattributed", "refused"),
         "account": _text(64), "master": _text(64), "digest": _text(128)},
-        sites=(("bob.team_journal", "append"),)),
-    "team.full_sudo": Op("bob.team", "full_sudo", {"account": _text(64)}, sites=(("bob.team", "full_sudo"),)),
+        sites=(("bob.team_journal", "append"),), adapt=_account_in_event),
+    "team.full_sudo": Op("bob.team", "full_sudo", {"account": _text(64)}, sites=(("bob.team", "full_sudo"),),
+                         adapt=_account_whose_rules),
     "fix_journal.check_writable": Op("bob.fix_journal", "check_writable", {"name": lambda v: v is None},
                                      sites=(("bob.fix_journal", "check_writable"),)),
     "fix_journal.start": Op("bob.fix_journal", "start", {
@@ -946,7 +972,9 @@ def _proxy(client: _Client, op: str, spec: Op):
             sent = {k: (os.fspath(v) if isinstance(v, os.PathLike) else v)
                     for k, v in bound.arguments.items() if k not in _ROOT_SUPPLIED}
             return client.dialog(op, sent, bound.arguments.get("ask"), bound.arguments.get("say"))
-        if spec.adapt is not None:
+        if spec.adapt is _services:
+            # v0.53.1 — the services' own adapt only: another adapt (B-100)
+            # is root's alone, its arguments sent as their names.
             sent = _services_args(args, kwargs)
         elif sig is not None:
             bound = sig.bind(*args, **kwargs)

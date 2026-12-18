@@ -1,3 +1,15 @@
+bodyguard-of-bits (0.53.1-1) unstable; urgency=medium
+
+  * Security fix, BREAKING on the hosts it concerns (team perimeter): sudo
+    rules granting ALL as an account other than root, or a doas permit
+    followed by a deny, no longer let a member limited to some commands be
+    asked instead of refused.
+  * Under sudo bob, root names the account behind a team event itself.
+  * polkit: the proposed chown/chmod quotes the path; none for a rules file
+    that is no regular file.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 18 Dec 2026 08:00:00 +0100
+
 bodyguard-of-bits (0.53.0-1) unstable; urgency=medium
 
   * BREAKING (scheduled audits): a job --install-cron writes runs its audit

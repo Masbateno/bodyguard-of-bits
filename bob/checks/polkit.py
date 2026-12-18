@@ -43,6 +43,7 @@ Split into:
 from __future__ import annotations
 
 import os
+import shlex
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -78,11 +79,15 @@ class PolkitSnapshot:
                         owned by root — each a privilege-escalation path.
         pkla_any_yes:   Legacy .pkla files that grant ResultAny=yes (auth bypass
                         for any session, including inactive/remote).
+        not_regular:    v0.53.1 (B-101) — those of *writable_rules* that are,
+                        followed, no regular file (a link to /dev/null, a
+                        FIFO): no chown/chmod proposed for them.
     """
     present:        bool = False
     readable:       bool = True
     writable_rules: list[str] = field(default_factory=list)
     pkla_any_yes:   list[str] = field(default_factory=list)
+    not_regular:    list[str] = field(default_factory=list)
 
     @classmethod
     def from_system(cls) -> "PolkitSnapshot":
@@ -119,6 +124,8 @@ class PolkitSnapshot:
                     continue
                 if _is_nonroot_writable(fstat):
                     snap.writable_rules.append(fp)
+                    if not stat.S_ISREG(fstat.st_mode):
+                        snap.not_regular.append(fp)
 
         for root in _PKLA_ROOTS:
             try:
@@ -135,6 +142,8 @@ class PolkitSnapshot:
                     continue
                 if _is_nonroot_writable(fstat):
                     snap.writable_rules.append(fp)
+                    if not stat.S_ISREG(fstat.st_mode):
+                        snap.not_regular.append(fp)
                 try:
                     text = read_text_capped(Path(fp), encoding="utf-8",
                                             errors="replace")
@@ -210,7 +219,11 @@ def check_polkit(snapshot: PolkitSnapshot,
             reason=_t("polkit.rule_writable_reason"),
             points=1,
             detail=_t("polkit.rule_writable_detail", path=path),
-            cmd=f"sudo chown root:root {path} && sudo chmod g-w,o-w {path}",
+            # v0.53.1 (B-101) — quoted (a name may hold a blank), and none for
+            # what is no file once followed: a rule linked to /dev/null gave a
+            # command that made /dev/null root's 0644.
+            cmd="" if path in snapshot.not_regular
+            else f"sudo chown root:root {shlex.quote(path)} && sudo chmod g-w,o-w {shlex.quote(path)}",
             nature="action",
         )
 

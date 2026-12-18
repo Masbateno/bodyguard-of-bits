@@ -123,8 +123,8 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  bob 0.53.0     ~100.2 kLoC Python · 0 runtime deps outside stdlib        │
-│                 33965 unit tests · 33 doc files · 7+ distros field-tested │
+│  bob 0.53.1     ~100.2 kLoC Python · 0 runtime deps outside stdlib        │
+│                 34069 unit tests · 33 doc files · 7+ distros field-tested │
 └─────────────────────────────────────────────────────────────────────────┘
 
 LAYER (top→bottom = imports flow down)
@@ -369,7 +369,7 @@ bodyguard-of-bits/
 │   └── _tty.py                ← safe_input + raw-mode read_line() + prompt_wizard() (Esc-to-cancel); EOFError swallow contract uniform (v0.6.1 I-2)
 ├── .ruff.toml                 ← v0.13.3 correctness-only lint gate (E9/F/B); nothing ignored since v0.14.0
 ├── scripts/lint_locales.py    ← v0.8.2 locale linter (EN/FR parity + placeholder sanity)
-├── tests/                     ← 680 test files, ~11279 functions, 33965 collected (0.53.0)
+├── tests/                     ← 681 test files, ~11293 functions, 34069 collected (0.53.1)
 ├── DOCUMENTS/                 ← public technical documentation
 ├── debian/                    ← Debian source package (one binary, bob; built in CI since 0.53.0)
 ├── packaging/rpm/             ← Fedora COPR RPM spec
@@ -427,7 +427,7 @@ bodyguard-of-bits/
 | `fix_witness.py` | 314 | **v0.40.0** `read_witness` (journald, root-sent lines only — `_UID` is set by journald, not by the sender), `verify` → `Verdict`: line differs from its witness, re-chained after a changed line, two witnesses disagreeing, witness with no line (cut, deleted), no witness though journald covers the date (unproven), witness gone with rotation (said, not a falsification), append-only removed, sealing set up or not |
 | `team.py` | 418 | **v0.43.0** team perimeters (B-045): `load`/`write` the declaration, `allows`/`perimeter`, `fix_attribute` (score domain of the finding), `gate(attribute, action, t, ask=, say=)` — BOB prevents nothing: outside the declared perimeter the author is told, asked (not by `-y`), and the attempt written; `run`/`journal_lines` for `--team`/`--team-journal` |
 | `shared_reports.py` | 150 | **v0.45.0** (B-055 step 3) the team's reports folder: `team_gid`, **v0.45.1** (B-061) `close_personal` (the folders 0.45.0 gave to an account's own group, taken back), `ensure` (root, before the split: made or brought back to root:bob 2770), `for_me` (the kernel's answer: may this account write there), `is_shared` |
-| `_collector.py` | 1093 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller; **v0.53.0** `served`: the only operations answered — `collections()` for bob-audit's audit, `team_mail.reported` for its summary) |
+| `_collector.py` | 1121 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller; **v0.53.0** `served`: the only operations answered — `collections()` for bob-audit's audit, `team_mail.reported` for its summary) |
 | `notepads.py` | 618 | **v0.45.0** (B-052) the team's notepads in `/var/lib/bob/notepads`: `Acl` / `decode` (the kernel's `system.posix_acl_access` format), `effective` (owner, named user and mask, groups, other), `look` (what the reader may do; a reducing mask, an open notepad, an ACL gone, a team notepad behind the team), `plan`/`setup`/`set_rights`/`repair`/`sync_team` (root, read back, written to the team journal), `read_text`/`edit` (in a child as the calling account; rewritten in place) |
 | `team_journal.py` | 68 | **v0.43.0** the team journal: a thin layer over `journals.py` (`append`, `load`, last declaration digest) |
 | `team_mail.py` | 717 | **v0.45.0** (B-045, B-049) the masters' mail: `after_attempt` (called by `team_journal.append`, so as root; `each` / `first` of the day), `masters_changed` (to the other masters), `summary` (`--team mail-summary`: each day due since the mail was set, late ones said with `missed_reason` — off only between two boots `journalctl --list-boots` knows, the running boot lasting until now), `schedule` (`bob-team-mail.timer` with `Persistent=true`, `/etc/cron.d/bob_team_mail`, or root's crontab). Every mail written to the team journal; never raises. **v0.53.0** (B-055 step 5): a scheduled summary (`BOB_SCHEDULED=1`) is prepared by root (`Mail`, `_compose`) and handed to sendmail by `bob-audit` (`_send_as_account`, the op `reported` checked against `_PLAN`); without the account, `_deliver_all` as root, `_as_root_notes` in the mail |
@@ -561,7 +561,7 @@ bodyguard-of-bits/
 | `kexec_lockdown.py` | 174 | system_hardening | kexec_load_disabled + kernel lockdown mode (INFO-only, boot integrity) |
 | `faillock.py` | 170 | access_control | PAM account lockout — pam_faillock/tally2 + deny threshold (CIS §5.3, profile-aware) |
 | `disk_encryption.py` | 390 | system_hardening | root filesystem on LUKS/dm-crypt — /proc/mounts + dm stack walk (profile-gated: desktop / workstation WARN −1, server INFO); **v0.25.0** the data beside an encrypted root (other local filesystems, disk swap) + N/A in a detected container |
-| `polkit.py` | 236 | access_control | polkit rule files — non-root-writable .rules/.pkla = privesc (WARN), ResultAny=yes .pkla (INFO) |
+| `polkit.py` | 249 | access_control | polkit rule files — non-root-writable .rules/.pkla = privesc (WARN), ResultAny=yes .pkla (INFO) |
 | `fail2ban.py` | 715 | detection | Service state, jails, SSH jail detection |
 | `clamav.py` | 544 | detection | DB freshness via mtime, last scan, daemon status |
 | `file_integrity.py` | 260 | detection | AIDE/Tripwire installation, DB existence, last check |
@@ -1081,7 +1081,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Metric | Value | Source |
 |---|---:|---|
 | Python source (bob/) | 53,849 LoC across 137 files (0.26.0 work tree) | `find bob -name '*.py' | xargs wc -l` |
-| Tests | 680 test files, ~11279 functions, **33965 collected** (0.53.0) | `pytest --collect-only -q` |
+| Tests | 681 test files, ~11293 functions, **34069 collected** (0.53.1) | `pytest --collect-only -q` |
 | Runtime deps outside stdlib | **0** | `pyproject.toml` |
 | Optional runtime deps | `geoip2` (IP geolocation) | `pipx inject bodyguard-of-bits geoip2` |
 | Distro CI matrix | 9 distro containers + 1 emulated arm64 job + 1 Debian package job | `.github/workflows/integration.yml` |
@@ -1099,7 +1099,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Doc files | 26 public markdown (20 in `DOCUMENTS/` + 6 at the repo root) + 3 man pages | `DOCUMENTS/` + `man/` |
 | JSON schema_version | `"3"` only (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9) | `bob.json_output.DEFAULT_SCHEMA_VERSION` |
 | Release-engineering CI guards | 5 — 3 workflow-level (integration-first / smoke-after-commit / smoke-plugin) + 2 pytest guards (`tests/test_version_consistency.py`, `tests/test_doc_version_consistency.py`) **plus the ruff correctness gate** (v0.13.3, `bob/` only, nothing ignored since v0.14.0) | `.github/workflows/*.yml` |
-| Version | 0.53.0, released 2026-12-17 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
+| Version | 0.53.1, released 2026-12-18 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
 | Supported branch | 0.43.x (everything ≤ 0.42.x is EOL — latest-minor-only policy) | `SECURITY.md` |
 | First release | v0.1.0 (2026-04-26) | `CHANGELOG.md` |
 

@@ -482,7 +482,7 @@ def _check_declaration(decl: Declaration, t, say=_say) -> None:
             _record(t, "altered", say=say, path=str(MAIL_CONF), mail_digest=decl.mail_digest)
 
 
-def full_sudo(account: str, _run=None, _read=None) -> "bool | None":
+def full_sudo(account: str, _run=None, _read=None, _user=None) -> "bool | None":
     """v0.45.0 (B-055 step 3) — whether *account* may run anything as root
     through sudo or doas: True, False (only some commands — ``sudo bob``),
     or None when it cannot be said (then nothing is refused on a guess).
@@ -491,7 +491,8 @@ def full_sudo(account: str, _run=None, _read=None) -> "bool | None":
     ``LC_ALL=C``: an account limited to BOB lists ``(root) /usr/local/bin/bob``;
     one in ``wheel``, like root, ``(ALL) ALL``. A rule whose commands include
     ``ALL`` is full — a ``!`` exception beside it does not make it less so
-    (it is bypassed by any other command)."""
+    (it is bypassed by any other command) — when it runs them as root
+    (:func:`_runs_as_root`)."""
     import subprocess
     from bob._privilege import privilege_prefix
     if os.geteuid() != 0:
@@ -513,19 +514,55 @@ def full_sudo(account: str, _run=None, _read=None) -> "bool | None":
     # One rule per "(runas) commands" line; a long command list wraps onto
     # indented lines that do not start with "(": joined to their rule, or an
     # ALL there would be missed and an administrator refused.
-    rules: "list[str]" = []
+    rules: "list[list[str]]" = []
     for line in out.split("may run the following commands", 1)[1].splitlines()[1:]:
         line = line.strip()
         if line.startswith("("):
-            rules.append(line.split(")", 1)[1])
+            rules.append(line[1:].split(")", 1))
         elif line and rules:
-            rules[-1] += " " + line
-    for commands in rules:
+            rules[-1][-1] += " " + line
+    unknown = False
+    for runas, commands in (r for r in rules if len(r) == 2):
         for tag in ("NOPASSWD:", "PASSWD:", "SETENV:", "NOSETENV:", "NOEXEC:", "EXEC:"):
             commands = commands.replace(tag, " ")
-        if "ALL" in [c.strip() for c in commands.split(",")]:
+        if "ALL" not in [c.strip() for c in commands.split(",")]:
+            continue
+        # v0.53.1 (B-099) — "(postgres) ALL" runs anything as postgres, not as
+        # root: it was counted full, and an account limited to BOB that also
+        # had it was asked instead of refused.
+        as_root = _runs_as_root(runas, _user)
+        if as_root:
             return True
-    return False
+        unknown = unknown or as_root is None
+    return None if unknown else False
+
+
+def _runs_as_root(runas: str, _user=None) -> "bool | None":
+    """Whether a ``sudo -l`` rule's runas part (``ALL : ALL``, ``root``,
+    ``postgres``, ``: wheel``) lets it run as root: True, False, or None when
+    a name there cannot be resolved (an alias, a group of users, a netgroup).
+    sudoers(5): only a group (``: wheel``) runs as the invoking account; a
+    ``!`` before root or ``#0`` takes root out of the list."""
+    import pwd
+    user = _user or pwd.getpwnam
+    names = [n.strip() for n in runas.split(":", 1)[0].split(",") if n.strip()]
+    if any(n in ("!root", "!#0") for n in names):
+        return False
+    verdict: "bool | None" = False
+    for name in names:
+        if name in ("ALL", "root", "#0"):
+            return True
+        if name.startswith(("!", "#")):
+            continue                        # another uid, or a name taken out
+        if name.startswith(("%", "+")):
+            verdict = None                  # a group of users, a netgroup: not resolved here
+            continue
+        try:
+            if user(name).pw_uid == 0:
+                return True
+        except KeyError:
+            verdict = None                  # an alias, or a name sudo knows and BOB does not
+    return verdict
 
 
 def _read_doas_rules() -> str:
@@ -547,8 +584,13 @@ def _read_doas_rules() -> str:
 
 def _doas_full(account: str, _read=None) -> "bool | None":
     """doas: a ``permit`` rule for the account (or one of its groups) as root
-    with no ``cmd`` gives every command (doas.conf(5))."""
+    with no ``cmd`` gives every command (doas.conf(5)) — unless a later
+    ``deny`` rule for it, as root or any target, with no ``cmd``, takes it
+    back: doas applies the last rule that matches (v0.53.1, B-099; the first
+    ``permit`` was enough until then). A rule naming a ``cmd`` changes nothing
+    here, like a ``!`` exception beside sudo's ALL."""
     import grp
+    import re
     try:
         text = (_read or _read_doas_rules)()
     except OSError:
@@ -557,22 +599,23 @@ def _doas_full(account: str, _read=None) -> "bool | None":
         groups = {g.gr_name for g in grp.getgrall() if account in g.gr_mem}
     except OSError:
         groups = set()
+    full = False
     for raw in text.splitlines():
-        words = raw.split("#", 1)[0].split()
-        if not words or words[0] != "permit":
+        # "setenv { A B=1 }": its words are no identity.
+        line = re.sub(r"\bsetenv\s*\{[^}]*\}", " ", raw.split("#", 1)[0])
+        words = line.split()
+        if not words or words[0] not in ("permit", "deny"):
             continue
         rest = [w for w in words[1:] if w not in ("nopass", "nolog", "persist", "keepenv")]
-        if rest and rest[0] == "setenv":
-            rest = rest[1:]
-        if not rest:
+        if not rest or "cmd" in rest:
             continue
         who = rest[0]
         if who != account and not (who.startswith(":") and who[1:] in groups):
             continue
-        target = rest[rest.index("as") + 1] if "as" in rest[:-1] else "root"
-        if target == "root" and "cmd" not in rest:
-            return True
-    return False
+        target = rest[rest.index("as") + 1] if "as" in rest[:-1] else None
+        if target in (None, "root"):
+            full = words[0] == "permit"
+    return full
 
 
 def gate(attribute: str, action: str, t, *, ask=None, say=None) -> bool:

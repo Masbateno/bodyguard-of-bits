@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.53.0
+Version:        0.53.1
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,15 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.53.1-1
+- Security fix, BREAKING on the hosts it concerns (team perimeter): sudo
+  rules granting ALL as an account other than root, or a doas permit
+  followed by a deny, no longer let a member limited to some commands be
+  asked instead of refused.
+- Under sudo bob, root names the account behind a team event itself.
+- polkit: the proposed chown/chmod quotes the path; none for a rules file
+  that is no regular file.
+
 * Thu Dec 17 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.53.0-1
 - BREAKING (scheduled audits): a job --install-cron writes runs its audit
   as the system account bob-audit (settings, history, reports under
