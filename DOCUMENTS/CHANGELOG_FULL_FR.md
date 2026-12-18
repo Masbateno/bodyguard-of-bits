@@ -6,6 +6,156 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.55.0] — 18-12-2026
+
+**Mineure — sudo bob : les lectures et écritures root des écrans de configuration exigent
+un sudo complet ; la chute de l'enfant fermée au traçage.**
+
+Ce qui change, et pour quel hôte :
+
+- **Un compte est autorisé à `sudo bob` (ou `doas bob`) et pas à tout** : les écrans de
+  configuration ne lisent ni n'écrivent plus de fichiers système en root pour lui (sections 1
+  et 2). **BREAKING sur ces hôtes** : un usage qui éditait `/etc/bash.bashrc` ou lisait un fichier
+  réservé à root depuis `--manage-config` en tant qu'un tel compte est désormais refusé. Toute
+  version depuis la 0.45.0 est concernée.
+- **Un administrateur full-sudo frappé par un `sudo -l` lent ou en échec** : refusé sur le moment
+  avec « réessaie », plus dit qu'il manque d'un droit qu'il a (section 3).
+- **`fs.suid_dumpable=1`** (2 sur la Mint mesurée) : l'enfant de `sudo bob` n'est plus traçable,
+  même l'instant que la 0.54.0 laissait ouvert — un compte pouvait lire sa mémoire (section 4).
+- **N'importe quel hôte, depuis n'importe quel compte** : un fichier de configuration écrit par BOB
+  l'est en entier ou pas du tout, et un fichier système dont les attributs de sécurité ne peuvent
+  pas être remis n'est pas installé (section 5).
+- **`--bob-tui` F7, `--manage-cron`** : l'aide sous une liste de choix est cyan et renvoyée à la
+  ligne, non blanche et coupée (section 6).
+- **Dans tout audit, sur tout hôte** : rien ne change dans ce que BOB affiche ou score, ni dans
+  aucun code de sortie — le changement porte sur ce que les écrans de `--manage-config` laissent un
+  compte limité lire ou écrire.
+
+### 1. Sécurité — les écrans de configuration écrivaient des fichiers système en root pour un compte limité
+
+Depuis la 0.45.0, `sudo bob` se dédouble : root garde une liste fermée de collectes, le reste tourne
+sous le compte appelant. SECURITY.md disait qu'accorder `sudo bob` seul ne donne aucun moyen de
+lancer des commandes en root. Or `--manage-config` faisait écrire par son côté root le contenu de
+fichier choisi par le compte. Mesuré sur une vraie Linux Mint 22.3 (sudo 1.9.15p5, Python 3.12.3,
+18 décembre 2026), avec un compte autorisé seulement à `(root) NOPASSWD: <lanceur de BOB>` et sans
+équipe déclarée : depuis `--manage-config`, le compte a édité `/etc/bash.bashrc` (par son propre
+`nano` ; `sudo -E` refusé, donc pas d'injection d'éditeur) et **root a écrit le fichier système avec
+la ligne choisie par le compte** (propriétaire root, mode 644). Reproduit, corrigé, rejoué avec le
+code corrigé sur la même machine.
+
+Les écritures root des écrans suivent maintenant la même règle que le correctif sysctl natif
+(`fixes.py`, depuis la 0.53.1) : les opérations qui écrivent le contenu d'un fichier système
+refusent sauf si le sudo (ou doas) propre à l'appelant donne tout — `team.full_sudo` du compte que
+root mesure (par son login uid) vaut `True`. C'est une garde grossière — sudo complet ou refusé, pas
+une politique par fichier ni par équipe — une réponse rapide et robuste à la divulgation ci-dessous ;
+une politique plus fine viendra. La garde passe avant le périmètre d'équipe, avec équipe ou sans. Un
+compte limité à `sudo bob` est refusé, sa raison dite (`config_files.err.needs_full_sudo`), et un
+compte dont les règles ne peuvent pas être lues aussi (fail-closed). Une connexion root directe (sans
+dédoublement) n'est pas touchée. La liste est volontairement étroite pour commencer (décidé avec
+l'utilisateur) : les écritures de contenu de `--manage-config` ; les archives de journaux, les
+services, les noyaux et les blocs-notes suivront dans une version ultérieure.
+
+### 2. Sécurité — et il lisait n'importe quel fichier système pour lui (B-110)
+
+Le même dédoublement servait les **lectures** des écrans sans garde : `config_files.root_text`, et
+les copies qu'un écran affiche (`root_copies`, `root_copy_text`, `root_compare`), renvoyaient à
+l'enfant le texte de tout fichier système listé, sans garde d'équipe ni contrôle de sudo complet —
+seul un fichier marqué *privé* (une clé SSH) était retenu. Un compte autorisé seulement à `sudo bob`
+pouvait donc afficher un fichier que seul root peut lire. Mesuré sur la même Mint, avec un fichier
+témoin `/etc/grub.d/01_bob_password` (mode 0600 root, un faux hash PBKDF2, créé par root) : sous la
+0.54.0, ce compte a piloté `--manage-config` → GRUB → Fichiers → ce fichier et **a vu tout son
+contenu, le hash compris** — un fichier qu'il ne peut pas lire en direct. Les identifiants d'un proxy
+APT dans un fichier réservé à root s'afficheraient de la même façon.
+
+Les quatre lectures servies portent maintenant la même garde que la section 1, avant toute lecture.
+L'audit ne passe pas par là (il lit sous le compte). Rejoué sous la 0.55.0, le même point d'entrée en
+tant que ce compte est refusé. L'expurgation ciblée des secrets eux-mêmes (le hash GRUB, les lignes
+de proxy APT) est laissée à une version ultérieure, plus large.
+
+### 3. Le refus distingue « tu ne peux pas » et « réessaie » (B-111)
+
+La garde des sections 1 et 2 lit les règles de l'appelant par `sudo -l` (ou doas). Cette lecture peut
+échouer un instant — un `sudo -l` lent ou capricieux, son délai de 15 s — et rendre « indicible »
+(`None`), distinct de « limité » (`False`). La première forme de la garde refusait les deux avec le
+même message. Un utilisateur sur une vraie Linux Mint, sudo complet (`(ALL : ALL) ALL`), s'est vu
+refuser une édition de fichier Bash une fois, puis l'a obtenue au réessai : le `None` transitoire
+avait été dit « tu ne peux pas ». La garde reste fail-closed — les deux refusent toujours — mais un
+`None` dit `config_files.err.sudo_rules_unreadable` (« réessaie »), un `False` dit `needs_full_sudo`
+(« tu ne peux pas ») ; `True` autorise. L'analyse a été vérifiée correcte contre les vraies règles de
+ce compte (`→ True`).
+
+Mesuré sur une Mint de test, une matrice multi-comptes contre de vraies règles sudoers (comptes
+jetables) : `(ALL : ALL) ALL` → autorisé ; `sudo bob` seul → `needs_full_sudo` ; `(daemon) ALL`
+(tourne sous un compte non-root) → `needs_full_sudo`, confirmant le B-099 de la 0.53.1 ; sans sudo →
+`needs_full_sudo` ; un compte inexistant (règles illisibles) → `sudo_rules_unreadable`. Les cinq cas
+comme attendu.
+
+### 4. La chute de l'enfant fermée au traçage (B-105)
+
+La 0.54.0 fermait l'enfant de `sudo bob` au dump (`prctl(PR_SET_DUMPABLE, 0)`) juste après l'abandon
+de root. Une fenêtre restait : `split()` abandonnait root, puis posait le drapeau — et le noyau remet
+la dumpabilité à `fs.suid_dumpable` chaque fois que l'euid change, donc entre les deux l'enfant était
+de nouveau dumpable là où `fs.suid_dumpable=1`. La chute se fait maintenant en deux temps :
+`setresuid(u, u, 0)` (l'uid sauvegardé reste root, donc le noyau ne laisse pas le compte tracer),
+`prctl(PR_SET_DUMPABLE, 0)`, `setresuid(u, u, u)` (l'euid ne change pas ici, donc le drapeau tient) ;
+le drapeau est relu (`PR_GET_DUMPABLE`) ou l'enfant sort en 3. La copie de root qui sert les
+blocs-notes chute de la même façon (sortie 97). Le lanceur de greffons n'est pas touché : c'est un
+interpréteur neuf qui exécute ensuite le code du propriétaire du greffon.
+
+Mesuré sur la Mint (le vrai code figé à chaque étape, un compte jetable) : sous la 0.54.0 avec
+`fs.suid_dumpable=1` le compte s'attachait et lisait la mémoire et l'environnement de l'enfant ; sous
+la 0.55.0 tout attachement a été refusé à chaque étape, pour `suid_dumpable` 0, 1 et 2.
+
+### 5. Écritures bas niveau : longueur complète, attributs de sécurité, un changement concurrent (B-108)
+
+Plusieurs écritures faisaient un seul `os.write` et le croyaient complet. Un nouvel utilitaire,
+`_atomic.write_all(fd, data)`, boucle sur un `memoryview` jusqu'au dernier octet ; zéro octet écrit
+avec des octets restants est une `OSError`, jamais une boucle sans fin. Toute écriture brute de
+fichier y passe (`config_files`, `annotations`, `notepads`, `fix_journal`, `cron/_crontab`). Quand
+BOB installe un fichier système, un attribut étendu présent sur l'original qui ne peut pas être remis
+(son contexte SELinux, une ACL) arrête maintenant l'installation avant le `rename`, l'original
+laissé — il était avalé avant ; un attribut absent (ENODATA/ENOTSUP) n'est pas une erreur. Et l'inode
+cible est relu par le descripteur de dossier juste avant le `rename` : si le fichier a été remplacé
+depuis le début de l'édition, l'installation s'arrête (`ESTALE`) au lieu d'écraser le contenu plus
+récent. La promesse est bornée : BOB détecte un remplacement vu à cette dernière relecture, pas par
+un compare-and-swap atomique — une fenêtre étroite subsiste, documentée dans le code : une écriture en
+place qui garde le même inode, dans l'instant entre la relecture et le `rename`, n'est pas vue (pas de
+compare-and-swap portable pour un `rename`).
+
+### 6. Écrans de choix : l'aide est cyan, et renvoyée à la ligne (B-104)
+
+Sur les écrans de choix — profil de F7 (0.54.0), étapes profil et langue de `--manage-cron` — les
+lignes d'aide sous la liste étaient blanches et coupées à 80 colonnes. Elles informent, donc elles
+sont cyan maintenant (`CONTEXT_INFO`), comme le veut la convention des couleurs (le jaune est un
+avertissement ou une question) ; sur un terminal sans couleurs, normal. Et elles sont renvoyées à la
+ligne à 80 colonnes au lieu d'être coupées, s'arrêtant au-dessus de la ligne de contexte de l'écran.
+Mesuré dans tmux : les deux lignes de F7 → Profil portent `ESC[36m`.
+
+### 7. Documentation
+
+SECURITY (EN et FR) dit maintenant que root analyse des données qu'un compte sans privilège façonne —
+ses propres fichiers personnels ouverts par root, les lignes de journal, son `/proc` — et nomme chaque
+défense : des lectures qui ne suivent pas un lien hors d'un dossier personnel
+(`sysinfo.not_the_accounts_own`), des lectures bornées avec `errors='replace'`, un `timeout=` sur tout
+sous-processus et aucun shell nulle part, le texte de chaque constat dépouillé des séquences ANSI et
+des octets non imprimables (`output.sanitize`, `scoring.Finding.__post_init__`, depuis la 0.14.1) ; le
+seul cas non défendu — un attaquant qui a déjà root — est nommé comme tel. La liste « Still run as
+root » donne maintenant l'effet de chaque commande. L'en-tête de `bob/_sandbox.py` ne dit plus que BOB
+livre un profil AppArmor (aucun n'est livré ; l'ancien a été retiré en 0.53.0, SECURITY fait
+autorité) ; une garde refuse tout texte de BOB qui annonce un profil livré tant qu'aucun ne l'est.
+
+### Tests
+
+`test_v0550_screen_write_full_sudo.py`, `test_v0550_screen_read_full_sudo.py`,
+`test_v0550_safe_writes.py`, `test_v0550_drop_untraceable.py`, `test_v0550_choice_hint_colour.py`,
+`test_v0550_no_shipped_mac_profile.py` ; 25 mutations (`b104/…` 7, `b105/…` 6, `b110/…` 4, `b107/…`
+et `b108/…` 3 chacune, `b109/…` et `b111/…` 1 chacune), et les ancres de plus anciennes déplacées avec
+le code. SECURITY et CONVENTIONS (EN et FR) disent le nouveau comportement.
+
+**Tests** 34463 → **34631**, mutations 3988 → **4013**, toutes tuées.
+
+---
+
 ## [0.54.0] — 18-12-2026
 
 **Mineure — sudo bob : root ne fait plus confiance aux fichiers de l'appelant (réglages, greffons,

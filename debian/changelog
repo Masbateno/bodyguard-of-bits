@@ -1,3 +1,27 @@
+bodyguard-of-bits (0.55.0-1) unstable; urgency=medium
+
+  * Security (sudo bob), BREAKING on the hosts it concerns: the configuration
+    screens' root reads and writes of system files now need the caller's own
+    sudo or doas to grant everything. An account allowed only sudo bob could
+    have root write a chosen file (/etc/bash.bashrc, /etc/profile.d, APT
+    sources) and read any listed system file (a GRUB password hash, APT proxy
+    credentials); both are now refused. An account whose rules cannot be read
+    just now is told "try again", apart from "may not". A direct root login is
+    unaffected.
+  * Hardening: the child of sudo bob is no longer traceable for the instant
+    between giving up root and closing itself to dumping. Low-level writes
+    check the full length written; a system file whose SELinux context or ACL
+    cannot be restored is not installed; a file replaced before the final
+    re-check is not overwritten.
+  * Choice screens: the help under a list is cyan and wrapped, not white and
+    cut.
+  * Docs: SECURITY names what root parses from account-shaped data and each
+    defence; _sandbox.py no longer claims a shipped AppArmor profile.
+  * No finding key, JSON-schema or CSV-column change; no score or exit-code
+    change in any audit.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 18 Dec 2026 23:30:00 +0100
+
 bodyguard-of-bits (0.54.0-1) unstable; urgency=medium
 
   * Security fixes: under sudo bob, root stops trusting the calling

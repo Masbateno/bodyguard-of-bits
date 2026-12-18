@@ -34,6 +34,7 @@ Like every module above bob/tui, this one never imports curses.
 from __future__ import annotations
 
 import difflib
+import errno
 import glob
 import hashlib
 import os
@@ -44,6 +45,8 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+
+from bob._atomic import write_all
 
 #: The tools, in the order of the screen.
 TOOLS = ("ssh", "bashrc", "sources", "samba", "cups", "kernel", "grub")
@@ -126,6 +129,32 @@ class ConfigError(Exception):
 def _root() -> bool:
     """Whether BOB acts as root here (a seam for the tests)."""
     return os.geteuid() == 0
+
+
+def _require_caller_full_sudo() -> None:
+    """v0.55.0 (B-107) — root writes a system file only for an account whose
+    sudo or doas rules grant everything, as a native sysctl fix is
+    (bob/fixes.apply_native_for_caller). Measured on a real Mint (18 December
+    2026): an account limited to ``sudo bob``, no team, had root write
+    /etc/bash.bashrc with text it chose — root runs it at its next interactive
+    shell. Reached only from the split's child (``edit_begin``,
+    ``restore_asked``), so an invoker always exists; the account is read here,
+    in root's own environment, never sent by the child. Unreadable rules
+    refuse too — a write is not made on a guess — but with their own message
+    (v0.55.0, B-111): rules that could not be read (``None``) say "try again",
+    not "you may not", so a full-sudo administrator whose ``sudo -l`` was
+    transiently slow or failing (seen on a real Mint) is not told it lacks a
+    right it has. A full-sudo administrator is otherwise unaffected; a true
+    root login does not pass here (``edit`` writes direct)."""
+    from bob import team
+    from bob._privilege import privilege_prefix
+    from bob.sysinfo import invoking_user_name
+    account = invoking_user_name()
+    verdict = team.full_sudo(account) if account else False
+    if verdict is True:
+        return
+    key = "sudo_rules_unreadable" if verdict is None else "needs_full_sudo"
+    raise ConfigError(key, account=account or "?", tool=privilege_prefix())
 
 
 def digest(data: bytes) -> str:
@@ -1176,22 +1205,44 @@ def _install(path: Path, text: bytes, before: os.stat_result) -> None:
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dfd)
         try:
-            os.write(fd, text)
+            write_all(fd, text)
             if _root():
                 os.fchown(fd, before.st_uid, before.st_gid)
             os.fchmod(fd, stat.S_IMODE(before.st_mode))
             for name in _KEPT_XATTRS:
+                # v0.55.0 (B-108) — an attribute the file carried must come
+                # back, or nothing is installed: a lost SELinux context or ACL
+                # changes who may read or run the file. Absent (ENODATA) or a
+                # filesystem with no xattrs (ENOTSUP) is not an error; present
+                # but unreadable, or unrestorable, is — raised here, before the
+                # rename, so the original file stays as it was.
                 try:
                     value = os.getxattr(real, name, follow_symlinks=False)
-                except OSError:
-                    continue
+                except OSError as exc:
+                    if exc.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+                        continue
+                    raise
                 try:
                     os.setxattr(fd, name, value)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    raise OSError(exc.errno,
+                                  f"could not restore {name}: {os.strerror(exc.errno or 0)}") from exc
             os.fsync(fd)
         finally:
             os.close(fd)
+        # v0.55.0 (B-108) — a last check that the file was not replaced since
+        # the edit began (``_apply`` compared its content earlier; this catches
+        # a concurrent tmp+rename, a new inode, in the window since). A residual
+        # window remains: an in-place write keeping the same inode, in the
+        # instant between this check and the rename, is not seen — no portable
+        # compare-and-swap for a rename exists.
+        if before.st_ino:
+            try:
+                now = os.stat(real.name, dir_fd=dfd, follow_symlinks=False)
+            except FileNotFoundError:
+                now = None
+            if now is not None and (now.st_dev, now.st_ino) != (before.st_dev, before.st_ino):
+                raise OSError(errno.ESTALE, "the file was replaced since the edit began")
         os.rename(tmp, real.name, src_dir_fd=dfd, dst_dir_fd=dfd)
         os.fsync(dfd)
     except BaseException:
@@ -1301,7 +1352,7 @@ def _create(path: Path, text: bytes, mode: int = 0o644) -> None:
         fd = os.open(real.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
                      dir_fd=dfd)
         try:
-            os.write(fd, text)
+            write_all(fd, text)
             os.fchmod(fd, mode)
             os.fsync(fd)
         finally:
@@ -1757,20 +1808,31 @@ def _copy_named(f: File, name: str) -> Copy:
 
 
 def root_text(tool: str, path: str) -> str:
-    """Served: the text of a file root lists (a private key never)."""
+    """Served: the text of a file root lists (a private key never).
+
+    v0.55.0 (B-110) — gated like the writes (B-107): an account whose sudo or
+    doas rules do not grant everything must not read, through root, the content
+    of a file only root can read (a GRUB password hash in
+    ``/etc/grub.d/01_bob_password``, an APT proxy credential…). The audit does
+    not come here — it reads files as the account; only the ``--manage-config``
+    screen asks root for a listed file's text."""
+    _require_caller_full_sudo()
     return read_text(_listed(tool, path))
 
 
 def root_copies(tool: str, path: str) -> "list[Copy]":
+    _require_caller_full_sudo()        # v0.55.0 (B-110) — a copy is of a root-only file too
     return copies(_listed(tool, path))
 
 
 def root_copy_text(tool: str, path: str, name: str) -> str:
+    _require_caller_full_sudo()        # v0.55.0 (B-110)
     f = _listed(tool, path)
     return copy_text(f, _copy_named(f, name))
 
 
 def root_compare(tool: str, path: str, name: str) -> "list[str]":
+    _require_caller_full_sudo()        # v0.55.0 (B-110)
     f = _listed(tool, path)
     return compare(f, _copy_named(f, name))
 
@@ -1790,6 +1852,7 @@ def edit_begin(tool: str, path: str, t, *, ask=None, say=None) -> "dict | None":
         raise ConfigError("needs_root")
     if not safe_path(path):
         raise ConfigError("unsafe_path", path=path)
+    _require_caller_full_sudo()        # v0.55.0 (B-107)
     if not team.gate(ATTRIBUTES[tool], "config_edit", t, ask=ask, say=say):
         return None
     before_stat, original = _begin_read(f)
@@ -1851,6 +1914,7 @@ def restore_asked(tool: str, path: str, name: str, t, *, ask=None, say=None) -> 
     """Served (a dialog): a file root lists given back the copy root finds by
     its name — :func:`restore`'s checks and perimeter."""
     f = _listed(tool, path)
+    _require_caller_full_sudo()        # v0.55.0 (B-107)
     out = restore(f, _copy_named(f, name), t, ask=ask, say=say)
     if out.kind == "written":
         _WRITTEN.add(tool)

@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from bob import _names
 from bob.tui import _chrome, _keys
-from bob.tui._palette import marked_attr
+from bob.tui._palette import CONTEXT_INFO, marked_attr
 from bob._privilege import with_privilege
 from datetime import datetime  # noqa: F401 — kept: tests/test_cron.py pins it at module level
 from enum import IntEnum
@@ -916,8 +916,20 @@ def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str
             is_cur = (i == sel)
             attr = (_curses.color_pair(1) | _curses.A_BOLD) if (is_cur and has_color) else (_curses.A_REVERSE if is_cur else _curses.A_NORMAL)
             _draw(stdscr, 4 + i, 2, f"  {i + 1}. {opt}  "[:w - 3], attr)
-        for i, line in enumerate(hint.splitlines()):       # v0.54.0 — one row per line
-            _draw(stdscr, 5 + len(options) + i, 2, line[:w - 3])
+        # v0.55.0 (B-104) — the hint informs: cyan, as every line that informs
+        # (CONVENTIONS.md); it was drawn in the screen's plain white.
+        info = _curses.color_pair(CONTEXT_INFO) if has_color else _curses.A_NORMAL
+        # v0.55.0 (B-104) — wrapped, never cut: on 80 columns the end of a
+        # sentence was lost (the cron profile step's, 85 columns in English,
+        # 102 in French); it stops above the context line, the keys untouched.
+        import textwrap
+        below = _chrome.context_row(t, _menu_keys(len(options)), h, w)
+        rows = [piece for line in hint.splitlines()               # v0.54.0 — one row per line
+                for piece in (textwrap.wrap(line, max(1, w - 3)) or [""])]
+        for i, line in enumerate(rows):
+            if 5 + len(options) + i >= below:
+                break
+            _draw(stdscr, 5 + len(options) + i, 2, line, info)
         _draw_footer(stdscr, t, _menu_keys(len(options)), has_color)
         stdscr.refresh()
         ch_i = _read_key(stdscr)

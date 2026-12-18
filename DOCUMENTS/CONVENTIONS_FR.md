@@ -155,6 +155,22 @@ planifié et les protections du journal des correctifs de `--manage-logs`
 s'affichaient en blanc uni. *Gardé :* le message de clôture, les protections
 du journal et son verdict vide, les deux surfaces.
 
+**L'aide d'un écran de choix est une information aussi** (v0.55.0, B-104, vu
+par l'utilisateur le 18 décembre 2026) : les lignes sous la liste d'un écran de
+choix (le profil de F7, les étapes « profil » et « langue » de `--manage-cron`)
+s'affichaient en blanc uni ; elles informent, donc cyan — pas jaune, qui est un
+avertissement ou une question. L'écran de choix commun les dessine : une seule
+règle couvre tout écran qui lui donne une aide. Renvoyées à la ligne, jamais
+coupées : sur 80 colonnes la fin d'une phrase se perdait (l'aide de l'étape
+« profil » de cron, 85 colonnes en anglais, 102 en français) ; elles s'arrêtent
+au-dessus de la ligne de contexte, sans jamais couvrir les touches. *Gardé :*
+chaque ligne de l'aide en cyan, sans attribut sans couleurs, la question et les
+options non ; chaque aide lue en entier sur 80 colonnes, dans les deux langues ;
+sur un écran court, l'aide arrêtée au-dessus de la ligne de contexte ; le choix
+du profil de F7 parcouru en entier ; toute aide donnée à un écran de choix dans
+`bob/` listée, son texte lu comme une information — une nouvelle échoue tant
+qu'elle n'a pas été lue.
+
 **Le nom d'un paquet ou d'un outil est bleu** (v0.50.0, décidé avec
 l'utilisateur le 11 décembre 2026, sur le « pass n'est pas installé » du
 bloc-notes secret) : marqué par `_names.tool`, dessiné dans le bleu de `TOOL`,

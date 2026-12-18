@@ -1072,8 +1072,7 @@ def split(identity, served: "frozenset[str] | None" = None) -> "int | None":
     os.close(up_r)
     os.close(down_w)
     try:
-        _drop(identity)
-        _undumpable()
+        _drop(identity)            # v0.55.0 (B-105) — undumpable before it is the account's
     except OSError as exc:
         print(f"BOB: could not give up root ({exc}); nothing was run", file=sys.stderr)
         os._exit(3)
@@ -1142,6 +1141,35 @@ def _undumpable() -> None:
 
 
 _PR_SET_DUMPABLE = 4
+_PR_GET_DUMPABLE = 3
+
+
+def _dumpable() -> int:
+    """The kernel's dumpable flag of this process (PR_GET_DUMPABLE)."""
+    import ctypes
+    return ctypes.CDLL(None, use_errno=True).prctl(_PR_GET_DUMPABLE, 0, 0, 0, 0)
+
+
+def become(uid: int, gid: int, groups) -> None:
+    """v0.55.0 (B-105) — become *uid*/*gid*/*groups*, never traceable by that
+    account on the way. Found by an external review of 0.54.0 (18 December
+    2026): the child gave up root (setresuid to the account), THEN said
+    PR_SET_DUMPABLE 0 — between the two, under fs.suid_dumpable=1, the
+    account could attach to it. Saying it first does not hold: the kernel
+    sets the flag back to fs.suid_dumpable when the effective uid changes.
+    So: the saved uid stays 0 while the flag is cleared — the kernel lets an
+    account trace only a process whose real, effective AND saved uids are its
+    own — then the saved uid is given up too, the effective one unchanged
+    (the flag is kept), and the flag is read again."""
+    os.setgroups(list(groups))
+    os.setresgid(gid, gid, gid)
+    os.setresuid(uid, uid, 0)
+    _undumpable()
+    os.setresuid(uid, uid, uid)
+    if os.getresuid() != (uid, uid, uid) or os.getresgid() != (gid, gid, gid):
+        raise OSError(0, "the process kept other ids")
+    if _dumpable() != 0:
+        raise OSError(0, "the process became traceable again")
 
 
 def _drop(identity) -> None:
@@ -1149,11 +1177,7 @@ def _drop(identity) -> None:
     uid, gid, groups = identity
     if os.getresuid() == (uid, uid, uid) and os.getresgid() == (gid, gid, gid):
         return  # already that account (the tests; never under sudo)
-    os.setgroups(list(groups))
-    os.setresgid(gid, gid, gid)
-    os.setresuid(uid, uid, uid)
-    if os.getresuid() != (uid, uid, uid) or os.getresgid() != (gid, gid, gid):
-        raise OSError(0, "the process kept other ids")
+    become(uid, gid, groups)
     try:
         pw = pwd.getpwuid(uid)
         os.environ.update(HOME=pw.pw_dir, USER=pw.pw_name, LOGNAME=pw.pw_name)

@@ -17,7 +17,7 @@ import os
 import re
 from pathlib import Path
 
-from bob._atomic import atomic_write
+from bob._atomic import atomic_write, write_all
 
 CRONTABS_DIR = Path("/etc/crontabs")
 ROOT_CRONTAB = CRONTABS_DIR / "root"
@@ -77,7 +77,7 @@ def _write(text: str) -> None:
     # crond re-reads a user's crontab when its name is in cron.update.
     fd = os.open(CRON_UPDATE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        os.write(fd, b"root\n")
+        write_all(fd, b"root\n")
     finally:
         os.close(fd)
 

@@ -32,11 +32,13 @@ What it does **NOT** protect against:
   - Attacks that exploit BOB's own input-parsing surface (e.g. malicious
     ``sshd_config`` BOB tries to audit).
 
-**Real adversarial isolation requires an OS-level boundary.** BOB ships an
-AppArmor profile that enforces filesystem + capability restrictions on the
-BOB process itself; this is the actual boundary against malicious plugins.
-Distros that ship BOB in confined mode (snap, flatpak, container) inherit
-their runtime's isolation. Users running BOB unconfined under ``sudo`` are
+**Real adversarial isolation requires an OS-level boundary, and BOB ships
+none today** (SECURITY.md is the authority on this). It once named a Debian
+AppArmor profile as that boundary; nothing installed it, it described 0.4.2,
+and it was removed in 0.53.0. So there is no shipped profile to lean on: a
+distro that packages BOB in confined mode (snap, flatpak, container) inherits
+its runtime's isolation, and a packager may write a MAC profile (the steps are
+in SECURITY.md). Users running BOB unconfined under ``sudo`` are
 trusted-code-only — code review your plugins before installing them.
 
 ==============================================================================

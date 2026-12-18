@@ -246,8 +246,12 @@ def test_the_child_takes_groups_then_group_then_user(monkeypatch):
     monkeypatch.setattr(C.os, "setresuid", setresuid)
     monkeypatch.setattr(C.os, "getresuid", lambda: state["uid"])
     monkeypatch.setattr(C.os, "getresgid", lambda: state["gid"])
+    monkeypatch.setattr(C, "_undumpable", lambda: None)     # v0.55.0 — the test process stays as it is
+    monkeypatch.setattr(C, "_dumpable", lambda: 0)
     C._drop((1003, 1003, [1003, 10]))
-    assert calls == [("groups", (1003, 10)), ("gid", (1003, 1003, 1003)), ("uid", (1003, 1003, 1003))]
+    # v0.55.0 (B-105) — the user id in two steps, the saved one kept 0 until the flag is cleared
+    assert calls == [("groups", (1003, 10)), ("gid", (1003, 1003, 1003)), ("uid", (1003, 1003, 0)),
+                     ("uid", (1003, 1003, 1003))]
 
 
 def test_a_drop_that_did_not_take_is_refused(monkeypatch):
@@ -255,6 +259,8 @@ def test_a_drop_that_did_not_take_is_refused(monkeypatch):
         monkeypatch.setattr(C.os, name, lambda *a: None)
     monkeypatch.setattr(C.os, "getresuid", lambda: (0, 0, 0))
     monkeypatch.setattr(C.os, "getresgid", lambda: (0, 0, 0))
+    monkeypatch.setattr(C, "_undumpable", lambda: None)     # v0.55.0 — the test process stays as it is
+    monkeypatch.setattr(C, "_dumpable", lambda: 0)
     with pytest.raises(OSError):
         C._drop((1003, 1003, [1003]))
 

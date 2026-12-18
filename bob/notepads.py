@@ -39,6 +39,8 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bob._atomic import write_all
+
 #: Where the notepads live (a seam for the tests).
 DIR = Path("/var/lib/bob/notepads")
 TEAM = "equipe"
@@ -519,10 +521,12 @@ def rights_text(rights: int, t) -> str:
 def _drop(identity) -> None:
     """In a child: become the calling account (as the plugins do, 0.44.0)."""
     uid, gid, groups = identity
-    os.setgroups(list(groups))
-    os.setresgid(gid, gid, gid)
-    os.setresuid(uid, uid, uid)
-    if os.getresuid() != (uid, uid, uid):
+    # v0.55.0 (B-105) — a fork of root: never traceable by the account on the
+    # way (bob/_collector.become); ids or flag not as asked → exit 97.
+    from bob._collector import become
+    try:
+        become(uid, gid, groups)
+    except OSError:
         os._exit(97)
     # sudo leaves root's HOME: the editor would write its history there.
     import pwd
@@ -556,7 +560,7 @@ def _as_caller(job) -> "tuple[int, bytes]":
         except BaseException:  # noqa: BLE001 — a child never returns into BOB
             code, out = 2, b""
         try:
-            os.write(wfd, out[:_MAX])
+            write_all(wfd, out[:_MAX])
         finally:
             os._exit(code)
     os.close(wfd)
@@ -674,7 +678,7 @@ def edit(name: str, t, record, run_editor=None) -> str:
                 return b"unchanged"
             os.lseek(fd, 0, os.SEEK_SET)
             os.ftruncate(fd, 0)
-            os.write(fd, new)
+            write_all(fd, new)
             return b"written"
         finally:
             os.close(fd)

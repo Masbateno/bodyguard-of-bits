@@ -61,6 +61,11 @@ class _Root(C._Client):
 def _fresh(monkeypatch):
     monkeypatch.setattr(CF, "_PENDING", {})
     monkeypatch.setattr(CF, "_WRITTEN", set())
+    # v0.55.0 (B-107) — the split always has an invoker; here a full-sudo one,
+    # so the served writes (edit_begin, restore_asked) are not refused. The
+    # B-107 test (test_v0550_screen_write_full_sudo.py) overrides this.
+    monkeypatch.setattr("bob.sysinfo.invoking_user_name", lambda: "alice")
+    monkeypatch.setattr("bob.team.full_sudo", lambda account, **k: True)
 
 
 @pytest.fixture
@@ -174,7 +179,9 @@ def test_an_edit_is_taken_once(root, ran):
 def test_the_perimeter_is_asked_by_root_before_the_editor(child, ran, monkeypatch):
     from bob import team
     monkeypatch.setattr(team, "_actor", lambda: "dave")
-    monkeypatch.setattr(team, "full_sudo", lambda account, **k: None)
+    # v0.55.0 (B-107) — the privilege gate (full sudo) passes first; the
+    # perimeter then asks a full-sudo member who is outside it (its soft guard).
+    monkeypatch.setattr(team, "full_sudo", lambda account, **k: True)
     team.write(team.Declaration(master="alice", members={"dave": ["audit"]}))
     main, f = system_file()
     asked = []

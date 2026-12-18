@@ -143,6 +143,20 @@ doing this: the message closing a new scheduled audit and the guards of
 `--manage-logs`' journal of fixes were drawn in plain white. *Guarded:* the
 closing message, the journal's guards and its empty verdict, both surfaces.
 
+**A choice screen's help is information too** (v0.55.0, B-104, seen by the
+user on 18 December 2026): the lines under a choice screen's list (F7's
+profile, `--manage-cron`'s profile and language steps) were drawn in plain
+white; they inform, so cyan — not yellow, a warning or a question. They are
+drawn by the common choice screen, so one rule covers every screen that gives
+it a help. Wrapped, never cut: on 80 columns the end of a sentence was lost
+(the cron profile step's help, 85 columns in English, 102 in French); it stops
+above the context line, the keys never covered. *Guarded:* each line of the
+help in cyan, plain without colours, the question and the options not; every
+help read whole on 80 columns, in both languages; a short screen's help
+stopped above the context line; F7's picker driven whole; every help given to
+a choice screen in `bob/` listed, its text read as information — a new one
+fails until it is read.
+
 **A package's or a tool's name is blue** (v0.50.0, decided with the user, 11
 December 2026, on the secret notepad's "pass is not installed"): marked with
 `_names.tool`, drawn in `TOOL`'s blue, bold, inside a line of any colour — the

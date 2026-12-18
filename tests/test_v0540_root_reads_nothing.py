@@ -333,5 +333,9 @@ def test_a_refused_prctl_is_an_error_not_a_silence(monkeypatch):
 
 
 def test_split_makes_the_child_undumpable_right_after_giving_up_root():
+    """v0.55.0 (B-105): the flag is cleared inside the drop, before the saved
+    uid is given up (tests/test_v0550_drop_untraceable.py); the split's child
+    drops before anything else, an error stopping it."""
     src = inspect.getsource(C.split)
-    assert "        _drop(identity)\n        _undumpable()\n    except OSError as exc:" in src
+    assert "        _drop(identity)" in src and "    except OSError as exc:" in src
+    assert "    become(uid, gid, groups)\n" in inspect.getsource(C._drop)

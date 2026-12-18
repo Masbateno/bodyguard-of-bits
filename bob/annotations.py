@@ -55,6 +55,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from bob._atomic import write_all
+
 #: The companion file's suffix, appended to the report's own name.
 SUFFIX = ".note"
 #: Journal format version written in every line.
@@ -427,7 +429,7 @@ def _append(report: Path, make) -> Journal:
         data = "".join(lines).encode()
         if os.fstat(fd).st_size + len(data) > MAX_FILE:
             raise NoteError("too_large")
-        os.write(fd, data)
+        write_all(fd, data)
         os.fsync(fd)
         return parse(_read_fd(fd), report.name)
     finally:
@@ -524,7 +526,7 @@ def purge_many(report: Path, numbers: "list[int]", reason: str) -> Journal:
             except FileExistsError:
                 continue
         try:
-            os.write(tfd, content.encode())
+            write_all(tfd, content.encode())
             os.fchown(tfd, st.st_uid, st.st_gid)
             os.fchmod(tfd, _JOURNAL_MODE)
             os.fsync(tfd)

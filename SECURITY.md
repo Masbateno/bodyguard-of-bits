@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.54.x         | ✅ current          |
+| 0.55.x         | ✅ current          |
+| 0.54.x         | ❌ end of life      |
 | 0.53.x         | ❌ end of life      |
 | 0.52.x         | ❌ end of life      |
 | 0.49.x         | ❌ end of life      |
@@ -177,15 +178,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.54.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.55.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.55.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.56.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.53.x is end-of-life as of the day 0.54.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.53.x
-must `pipx upgrade bodyguard-of-bits` to v0.54.x.
+**v0.54.x is end-of-life as of the day 0.55.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.54.x
+must `pipx upgrade bodyguard-of-bits` to v0.55.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -364,7 +365,20 @@ BOB makes three assumptions about its operating environment:
      apt), checks that the file did not change meanwhile (a change made in the
      instant between that reading and the replacement is not seen), keeps a
      copy, then
-     installs it. **Since 0.48.0** (B-071) the assisted edit writes through
+     installs it. **Since 0.55.0** (B-107) root begins such an edit, or
+     restores a copy over a system file, only for an account whose sudo or
+     doas rules let it run everything as root — as a native sysctl fix
+     already was (the account is read by root, never sent by the child; rules
+     it cannot read refuse too, with a "try again" message distinct from
+     "you may not" since 0.55.0 (B-111), so a transient `sudo -l` failure does
+     not tell a full-sudo administrator it lacks a right it has). An account allowed only `sudo bob` is refused
+     there, exit nothing written: it had been able to have root write a file
+     it runs (measured on a Mint, `/etc/bash.bashrc`). The same rule guards the
+     reads root serves those screens (B-110) — a listed file's text, a kept
+     copy's text or its diff: a limited account cannot have root show it the
+     content of a file only root can read (the PBKDF2 hash in
+     `/etc/grub.d/01_bob_password`, an APT proxy credential). The audit does not
+     come here; it reads files as the account. **Since 0.48.0** (B-071) the assisted edit writes through
      that same path, and sshd's reload after any write of an sshd file from
      `--manage-config` (assisted, `e`, a copy restored) arms a timed rollback
      first:
@@ -495,11 +509,17 @@ BOB makes three assumptions about its operating environment:
      `--test-webhook`), it opens it without following a link, and only a
      regular file with a single link, owned by root or the account, not
      leading out of the home; anything else is refused, its reason said,
-     nothing changed, exit code 3. Once it has become the account, the child
-     closes itself to the account (`prctl(PR_SET_DUMPABLE, 0)`: neither its memory read nor a trace) and stops, exit
-     code 3, if it cannot: with `fs.suid_dumpable=1` the account could read
-     its memory and trace it — even with `ptrace_scope=1` — measured, and
-     now refused for `suid_dumpable` 0, 1 and 2. Found while assembling
+     nothing changed, exit code 3. The child closes itself to the account
+     (`prctl(PR_SET_DUMPABLE, 0)`: neither its memory read nor a trace) and
+     stops, exit code 3, if it cannot: with `fs.suid_dumpable=1` the account
+     could read its memory and trace it — even with `ptrace_scope=1` —
+     measured. In 0.54.0 it did so just after becoming the account, which
+     left a window between the two (found by an external review, measured
+     on the Mint: attached, memory and environment read); since **0.55.0**
+     it does so while its saved user id is still root's, which the kernel
+     requires to be the account's before it lets that account trace it, then
+     gives that id up and reads the flag again — refused at every step for
+     `suid_dumpable` 0, 1 and 2, `ptrace_scope` 0 and 1. Found while assembling
      0.54.0 and measured the same way: `--install-completion` replaced
      `/usr/local/bin/bob` with a link to the account's `~/.local/bin/bob`, a
      file that account writes — an account allowed only `sudo
@@ -513,11 +533,16 @@ BOB makes three assumptions about its operating environment:
      `--reset-baseline` deleted, through a linked `~/.config/bob`, the file of
      that name in a root folder: it now deletes through a descriptor on the
      account's own folder (not a link, inside the home, owned by the account
-     or root). Still run as root: the completion file of
-     `--install-completion`, `--log-max-size`, `--reset-baseline`,
-     `--test-email`, `--test-webhook`, `--reconfigure`, `--ignore` and
-     `--unignore`, each reading the account's files as above, and
-     `--fix-journal`, which only reads. With a team declared, a
+     or root). Still run as root, each on the account's own files opened as
+     above (a regular file with a single link, owned by root or the account,
+     not leading out of the home): `--install-completion` writes BOB's own
+     completion file; `--log-max-size` writes the reports' size ceiling into
+     the account's `config.conf`; `--reconfigure` deletes that `config.conf`;
+     `--ignore` / `--unignore` add or remove a finding key in the account's
+     `ignore.yml`; `--reset-baseline` deletes the account's baseline file;
+     `--test-email` sends one test mail through sendmail to the configured
+     address; `--test-webhook` posts one test notification to the configured
+     URL; and `--fix-journal`, which only reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused
      outside their perimeter (BOB does not judge whether a command they may
      run gives root anyway), and
@@ -525,10 +550,27 @@ BOB makes three assumptions about its operating environment:
      already has full system control; BOB is not a privilege firewall
      against them.
   2. **The local filesystem layout is sane.** BOB reads `/etc/`, `/proc/`,
-     `/var/log/`, `~/.ssh/`, etc. If those paths have been tampered with
-     by an attacker who already has root, BOB's findings may be misleading.
-     BOB is part of the post-compromise audit toolchain, not pre-compromise
-     detection.
+     `/var/log/`, `~/.ssh/`, etc. Some of what root parses is shaped by an
+     ordinary, unprivileged account: the home files root still opens itself
+     (the `--ignore`, `--log-max-size`, `--reconfigure`, `--test-email`,
+     `--test-webhook`, `--reset-baseline` operations above, and the
+     `authorized_keys` it counts for "keys only"), log lines any local process
+     can write, and the `/proc` entries of that account's own processes. That
+     input is defended, not merely trusted: a home file is opened without
+     following a link and taken only when it is a regular file with a single
+     link, owned by root or the account, and does not lead out of the home
+     (`sysinfo.not_the_accounts_own`; the rest of the account's own BOB files
+     the child reads as the account since 0.54.0); every read is bounded (size
+     and line caps, `errors='replace'`); every subprocess carries a `timeout=`
+     and no shell runs (`shell=True` nowhere, and `--fix` refuses a command
+     that would need one); and every line of every finding is stripped of ANSI
+     escapes and non-printable bytes before it is shown or exported
+     (`output.sanitize`, `scoring.Finding.__post_init__`, since 0.14.1), so a
+     value an account chose cannot move the cursor or forge a verdict on a
+     master's screen. What BOB does **not** defend against is a path **tampered
+     with by an attacker who already has root**: there BOB's findings may be
+     misleading. BOB is part of the post-compromise audit toolchain, not
+     pre-compromise detection.
   3. **The host package manager is intact.** Checks like `apt-cache policy`,
      `fwupdmgr get-updates`, `systemctl is-active` rely on legitimate system
      binaries. A compromised package manager that lies will mislead BOB.

@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.54.0
+Version:        0.55.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,23 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.55.0-1
+- Security (sudo bob), BREAKING on the hosts it concerns: the configuration
+  screens' root reads and writes of system files now need the caller's own
+  sudo or doas to grant everything. An account allowed only sudo bob could
+  have root write a chosen file (/etc/bash.bashrc, /etc/profile.d, APT
+  sources) and read any listed system file (a GRUB password hash, APT proxy
+  credentials); both are now refused, "try again" told apart from "may not".
+  A direct root login is unaffected.
+- Hardening: the child of sudo bob is no longer traceable for the instant
+  between giving up root and closing itself to dumping. Low-level writes check
+  the full length written; a system file whose SELinux context or ACL cannot
+  be restored is not installed; a file replaced before the final re-check is
+  not overwritten.
+- Choice screens: the help under a list is cyan and wrapped, not white and cut.
+- Docs: SECURITY names what root parses from account-shaped data and each
+  defence; _sandbox.py no longer claims a shipped AppArmor profile.
+
 * Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.54.0-1
 - Security fixes: under sudo bob, root stops trusting the calling
   account's files. --install-completion no longer links /usr/local/bin/bob

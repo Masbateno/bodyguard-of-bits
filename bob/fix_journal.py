@@ -51,6 +51,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from bob._atomic import write_all
+
 #: Where the journal lives (a seam for the tests).
 DIR = Path("/var/log/bob")
 NAME = "fixes.journal"
@@ -714,8 +716,8 @@ def _rotate(fd: int, dfd: int, name: str, prev: str, stamp) -> "tuple[int, dict 
     stamp(rotated)
     rotated["append_only"] = bool(_set_append_only(fd))
     rotated["prev"] = prev
-    os.write(fd, (json.dumps(rotated, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-                  + "\n").encode())
+    write_all(fd, (json.dumps(rotated, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                   + "\n").encode())
     os.fsync(fd)
     _set_append_only(fd)
     new = os.open(name, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -816,7 +818,7 @@ def _append(event: dict, *, name: "str | None" = None, genesis: "str | None" = N
                 event["append_only"] = _set_append_only(fd)
                 event["prev"] = _digest(_canonical(rotated))
                 line = encoded(event)
-        os.write(fd, line)
+        write_all(fd, line)
         os.fsync(fd)
     finally:
         os.close(fd)

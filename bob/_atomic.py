@@ -103,6 +103,25 @@ def read_text_capped(
     return data
 
 
+def write_all(fd: int, data: bytes) -> None:
+    """Write every byte of *data* to *fd*, looping on a short write.
+
+    v0.55.0 (B-108) — a single ``os.write`` may write fewer bytes than asked
+    (a large buffer, a signal, a pipe full) and return the count with no
+    error; the unwritten tail would be lost in silence. BOB's raw-descriptor
+    writes (a config file installed, a journal line appended, a notepad, a
+    crontab) go through here now; ``atomic_write`` already writes the whole
+    string through a buffered writer. Zero bytes written with data still to
+    go is a failure (``OSError``), never an endless loop. ``os.write`` retries
+    ``EINTR`` itself since Python 3.5 (PEP 475)."""
+    view = memoryview(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:                                  # the kernel should not, but a stub could, return 0
+            raise OSError(errno.EIO, "short write: zero bytes written")
+        view = view[n:]
+
+
 def atomic_write(path: Path, content: str, *, mode: int = 0o600) -> None:
     """Write *content* to *path* atomically (temp file + os.replace).
 

@@ -6415,6 +6415,8 @@
     },
     "err": {
       "needs_root": "Ce fichier est à root : ouvrez bob --manage-config avec sudo.",
+      "needs_full_sudo": "Refusé : {account} ne peut pas tout lancer en root (ses règles {tool}), donc BOB ne lit ni n'écrit ce fichier système pour lui",
+      "sudo_rules_unreadable": "Refusé pour l'instant : les règles {tool} de {account} n'ont pas pu être lues, donc BOB n'agit pas au jugé — réessaie.",
       "bad_copies": "Pas un nombre de copies : {value}",
       "no_path": "{tool} : son fichier principal ne se déplace pas.",
       "unsafe_path": "{path} : BOB ne modifie en root qu'un fichier sous /etc ou /usr/etc, dans des dossiers que root seul peut écrire.",
