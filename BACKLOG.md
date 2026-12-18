@@ -26,8 +26,6 @@ Last updated: 2026-12-18.
 | 🟡 LOW | B-068 | Before running a plugin, the parent reads its file again by name (following a link) for its static check; to read through a descriptor, as the rest does since 0.44.0. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | sans version (étape 5, blocs C et D) |
-| 🟢 ENHANCEMENT | B-102 | A scheduled audit that stays root (no usable `bob-audit` account) says so on its error output and in the text report, not in the JSON; is an added field allowed under `schema_version` "3"? To decide. | à décider après 0.53.1 |
-| 🟢 ENHANCEMENT | B-103 | Measure on the test machines what is only reasoned: the calling account can neither trace nor read the child; an account limited to BOB changes no action of root through its own files; the sudo and doas rules of B-099. | après 0.53.1 (décision user du 17 décembre 2026) |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.
