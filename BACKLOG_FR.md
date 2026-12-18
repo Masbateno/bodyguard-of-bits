@@ -22,6 +22,7 @@ Dernière mise à jour : 18 décembre 2026.
 
 | Gravité | ID | Description | Prévu |
 |---|---|---|---|
+| 🟡 BASSE | B-104 | Sur les écrans de choix (profil dans F7, étapes « profil » et « langue » de `--manage-cron`), les lignes d'aide sous la liste sont blanches ; elles informent, donc cyan comme le veut la convention des couleurs. | 0.55.0 |
 | 🟡 BASSE | B-026 | Test de la CI qui échoue exprès quand une image arrive en fin de support (prochaine échéance : 1er mai 2027). | pending |
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
