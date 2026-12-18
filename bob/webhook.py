@@ -208,7 +208,8 @@ def detect_format(url: str, requested: str) -> str:
 def build_generic_payload(engine: "ScoreEngine", sys_info: "SystemInfo",
                           version: str, *,
                           profile: str = "server",
-                          degraded_sections: "tuple[str, ...] | list[str]" = ()) -> dict:
+                          degraded_sections: "tuple[str, ...] | list[str]" = (),
+                          scheduled_run: "dict | None" = None) -> dict:
     """
     Build a generic JSON payload suitable for Grafana annotations,
     custom HTTP receivers, and automation pipelines.
@@ -247,6 +248,8 @@ def build_generic_payload(engine: "ScoreEngine", sys_info: "SystemInfo",
         "warnings":  engine.warn_count,
         "profile":   profile or "server",
         "degraded_sections": list(degraded_sections),
+        # v0.54.0 (B-102): as in the JSON — a scheduled audit, and who it ran as.
+        "scheduled_run": scheduled_run,
         "domain_scores": {
             domain: _ds[domain]["score"] for domain in DOMAINS
         },
@@ -299,9 +302,13 @@ def _slack_escape(text: str) -> str:
 
 
 def build_slack_payload(engine: "ScoreEngine", sys_info: "SystemInfo",
-                        version: str) -> dict:
+                        version: str, as_root: str = "") -> dict:
     """
     Build a Slack Incoming Webhook payload with colour-coded attachment.
+
+    *as_root* (v0.54.0, B-102): what a scheduled audit that stayed root says,
+    as its report does — one line under the summary, before the findings (cut
+    past their limit, it would not be).
     """
     from bob.scoring import FindingLevel
 
@@ -321,6 +328,8 @@ def build_slack_payload(engine: "ScoreEngine", sys_info: "SystemInfo",
         f"Risk: *{engine.effective_level.value.upper()}* | "
         f"{engine.alert_count} alert(s), {engine.warn_count} warning(s)"
     )
+    if as_root:
+        summary += "\n⚠️  " + _slack_escape(as_root)
 
     # T27 (v0.8.1): include Finding.detail inline so Slack readers see the
     # full context, not just the headline. The detail is concatenated on the
@@ -370,6 +379,7 @@ def send_webhook(
     t=None,
     profile:  str = "server",
     degraded_sections: "tuple[str, ...] | list[str]" = (),
+    scheduled_run: "dict | None" = None,
 ) -> int:
     """
     POST the audit result as JSON to *url*.
@@ -384,6 +394,9 @@ def send_webhook(
         degraded_sections: Sections degraded by the runner's fault barrier —
                  v0.14.1, generic payload only. Lets a monitoring stack tell a
                  clean audit from an incomplete one.
+        scheduled_run: v0.54.0 (B-102) — ``audit_account.scheduled_run``:
+                 the generic payload carries it; Slack's says, in a line, an
+                 audit that stayed root and why.
         timeout: HTTP request timeout in seconds.
         t:       Optional translation function ``t(key, **kwargs) -> str``
                  used to format WebhookError messages. When ``None`` (legacy
@@ -421,11 +434,16 @@ def send_webhook(
 
     effective_fmt = detect_format(url, fmt)
     if effective_fmt == "slack":
-        payload = build_slack_payload(engine, sys_info, version)
+        as_root = ""
+        if scheduled_run and scheduled_run.get("ran_as") == "root":
+            from bob import audit_account, i18n
+            as_root = audit_account.said_as_root(scheduled_run["why"], i18n.t)
+        payload = build_slack_payload(engine, sys_info, version, as_root=as_root)
     else:
         payload = build_generic_payload(
             engine, sys_info, version,
-            profile=profile, degraded_sections=degraded_sections)
+            profile=profile, degraded_sections=degraded_sections,
+            scheduled_run=scheduled_run)
 
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req  = urllib.request.Request(

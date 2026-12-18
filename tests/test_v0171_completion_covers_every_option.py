@@ -119,8 +119,9 @@ class TestInstallCompletionSpeaksTheOperatorsLanguage:
                           .read_text(encoding="utf-8"))
         block = data.get("completion", {})
         for key in ("data_missing", "dir_missing", "installed", "install_failed",
-                    "symlink_created", "symlink_failed", "symlink_skipped_missing",
-                    "symlink_up_to_date",
+                    "symlink_created", "symlink_skipped_missing",
+                    "symlink_up_to_date", "link_offer", "link_ask", "link_declined",
+                    "link_no_tool", "link_occupied", "link_not_made",
                     "symlink_skipped_no_sudo", "reload_title", "reload_how",
                     "needs_root", "needs_root_sudo_warning", "needs_root_how"):
             assert key in block, f"{locale}.json is missing completion.{key}"

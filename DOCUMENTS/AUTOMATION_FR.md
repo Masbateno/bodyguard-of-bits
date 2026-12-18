@@ -94,8 +94,18 @@ convient pas — uid 0, un autre groupe principal, membre du groupe de l'équipe
 shell de connexion, un autre dossier personnel, un dossier absent ou ouvert aux
 autres — est signalé, jamais modifié. Sans compte qui convient, l'audit programmé
 tourne en root, comme avant, et dit pourquoi sur sa sortie d'erreur et dans son
-rapport. Un audit que vous lancez à la main depuis une connexion root reste en
+rapport — et, depuis la 0.54.0, dans le champ `scheduled_run` du JSON et du
+webhook (une ligne dans celui de Slack). Un audit que vous lancez à la main depuis une connexion root reste en
 root.
+
+Depuis la 0.54.0 (B-103), root ne lit aucun fichier des greffons de
+`/var/lib/bob/audit/.config/bob/services.d`, comme sous `sudo bob` : leurs
+services arrivent à root sans binaire désigné par son chemin ni `config_files`,
+leurs ports déclarés restent pris, et une ligne INFO du rapport nomme chacun.
+Mesuré sur une vraie Linux Mint 22.3 (le 18 décembre 2026, `systemd-run`, sans
+session de connexion) : sans compte `bob-audit`, `{"ran_as": "root", "why":
+"absent"}` ; une fois le compte créé par les commandes que montre
+`--install-cron`, `{"ran_as": "bob-audit"}` ; un audit lancé à la main, `null`.
 
 Un script écrit avant la 0.53.0 n'a pas de `BOB_SCHEDULED=1` : son audit tourne
 en root jusqu'à ce que `sudo bob --install-cron` le réécrive, et `--manage-cron`
@@ -460,6 +470,7 @@ Le message Slack inclut :
 - Une ligne de synthèse : version de BOB, hôte, score, écart au durcissement (champ `risk`), et nombre d'alertes et d'avertissements
 - La liste des constats ALERT et WARN, chacun avec son détail, coupée à 2500 caractères (une ellipse marque la coupe)
 - Une pièce jointe colorée : rouge s'il y a une alerte, orange s'il n'y a que des avertissements, vert sinon
+- Un audit programmé resté root (0.54.0) : une ligne sous la synthèse, qui dit pourquoi — comme son rapport
 
 Il ne porte aucun score par domaine, et son score est le nombre brut — il n'affiche pas le `≤` d'un score qui n'est qu'un plafond ; l'enveloppe générique ci-dessous a les champs qui le disent.
 
@@ -485,6 +496,7 @@ Le payload générique est volontairement minimal et stable :
   "warnings": 2,
   "profile": "server",
   "degraded_sections": [],
+  "scheduled_run": null,
   "domain_scores": {"firewall_network": 10, "exposure_services": 9, "access_control": 7, "system_hardening": 8, "health_resilience": 9, "detection": 8},
   "findings": [
     {"level": "ALERT", "key": "ssh.permit_root_login", "message": "Connexion root autorisée via SSH", "qualified_by": [], "detail": "", "note": ""}
@@ -499,6 +511,8 @@ Cette enveloppe générique a son **propre** contrat plat (distinct du schéma d
   - **`profile`** — le profil d'audit qui a produit ces chiffres. Depuis la v0.14.0 le profil change les sévérités des constats, `warnings` et donc le code de sortie : deux payloads du même hôte peuvent légitimement diverger, et sans ce champ rien ne l'explique. À utiliser pour regrouper ou comparer des hôtes.
   - **`degraded_sections`** — les sections dont le check a levé une exception et qui ont été dégradées sur place au lieu d'interrompre l'audit (liste vide sur une exécution saine). **C'est le champ sur lequel alerter.** Un récepteur voyant `score: 9, alerts: 0` ne peut pas distinguer autrement un hôte sain d'un hôte où deux sections n'ont jamais tourné ; le code de sortie reste délibérément piloté par les constats réels (sauf avec `--target`), donc un récepteur voit l'incomplétude ici — les constats INFO `<section>.unavailable` ne figurent pas dans l'enveloppe, qui ne porte que les ALERT et WARN.
   - **`score_is_upper_bound`** — vrai quand un check n'a pas pu lire son entrée. Les déductions qu'il n'a pas faites sont **inconnues, pas nulles**, donc `score` est un plafond. Un audit lancé sans les privilèges nécessaires affiche un score *plus élevé* qu'un audit complet : une règle de supervision portant sur `score` seul peut donc passer au vert sur une exécution plus aveugle. **`unverified`** liste les clés de constat qui l'expliquent, et (v0.16.2) `score_low` / `score_high` encadrent le vrai score tandis que `unscored_domains` nomme les domaines que l'aveuglement a retirés de la moyenne. Depuis la v0.16.0, `--target N` échoue aussi fermé sur un score borné : un portail ne peut pas être satisfait par un plafond.
+
+  - **`scheduled_run`** (0.54.0) — comme dans le schéma de `bob --json` : `null` quand l'exécution n'est pas programmée (ou que BOB ne peut pas le savoir), `{"ran_as": "bob-audit"}`, ou `{"ran_as": "root", "why": …}` quand aucun compte `bob-audit` qui convient n'était là (les raisons sont listées dans `DOCUMENTS/README_TECH_FR.md`).
 
 Une règle de supervision raisonnable est donc « alerter sur `alerts > 0`, et avertir séparément dès que `degraded_sections` est non vide » — la seconde condition signifie que c'est l'audit lui-même qui est en mauvaise santé, pas l'hôte.
 
@@ -754,7 +768,14 @@ l'identité de la session ; rien n'est perdu du journal.
   refus ; BOB ne juge pas si une commande permise à un membre (un shell, un
   éditeur) donne root quand même. Un membre qui peut tout lancer est interrogé, comme ci-dessus ; quand
   les règles ne peuvent pas être lues, ou nomment un compte que BOB ne résout pas
-  (un `Runas_Alias`, un groupe de comptes), rien n'est refusé sur une supposition.
+  (un groupe de comptes, un nom que sudo connaît et pas les comptes de l'hôte),
+  rien n'est refusé sur une supposition. Mesuré sur une vraie Linux Mint 22.3
+  (0.54.0, B-103) : sudo 1.9.15 liste un `Runas_Alias` déjà développé
+  (`(root, alice) ALL`), BOB lit donc les noms qu'il contient ; huit règles sudo
+  et onze règles doas (`permit` puis `deny`, `deny` puis `permit`, `setenv { … }`,
+  `:groupe`, `cmd`, `as` un autre compte) — le verdict de BOB a été chaque fois
+  ce que sudo ou doas a fait. Sur un hôte qui a les deux, BOB lit les règles de
+  sudo, l'outil qu'emploie son `--fix --apply`.
   Sous `sudo bob`, le compte inscrit au journal d'équipe et dont les règles sont
   lues est celui que root mesure (l'uid de connexion), jamais celui qu'envoie le
   côté sans privilège (0.53.1).

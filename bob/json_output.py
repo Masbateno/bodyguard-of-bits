@@ -95,6 +95,12 @@ SCHEMA_V3_REQUIRED_KEYS = frozenset({
     # --check or --skip narrowed it, with the sections named. Until then a
     # script had to infer it from domain_scores' ``reason``. Additive within v3.
     "scope",
+    # v0.54.0 (B-102): a scheduled audit — null when the run is not one (or
+    # BOB cannot tell), else who it ran as: {"ran_as": "bob-audit"}, or
+    # {"ran_as": "root", "why": …} when that account could not be used.
+    # Until then only the error output and the text report said it. Additive
+    # within v3.
+    "scheduled_run",
 })
 
 # Additional top-level keys present in v3 only when ``full=True``.
@@ -165,6 +171,7 @@ def build_json_data(
     config=None,
     degraded_sections: "tuple[str, ...] | list[str]" = (),
     audit_seconds: "float | None" = None,
+    scheduled_run: "dict | None" = None,
 ) -> dict:
     """Serialize audit results to a JSON-ready dict.
 
@@ -198,6 +205,7 @@ def build_json_data(
         hardening_snapshot, ipv6_snapshot, profile=profile, config=config,
         degraded_sections=degraded_sections,
         audit_seconds=audit_seconds,
+        scheduled_run=scheduled_run,
     )
 
 
@@ -226,6 +234,7 @@ def _build_v3(
     config=None,
     degraded_sections: "tuple[str, ...] | list[str]" = (),
     audit_seconds: "float | None" = None,
+    scheduled_run: "dict | None" = None,
 ) -> dict:
     """v3 producer — the only schema BOB emits.
 
@@ -297,6 +306,7 @@ def _build_v3(
         "target":          _target(config),
         "target_met":      _target_met(engine, config),
         "scope":           _scope(config),
+        "scheduled_run":   scheduled_run,
         "score_low":       engine.score_span[0],
         "score_high":      engine.score_span[1],
         "unscored_domains": sorted(getattr(engine, "blinded_domains", []) or []),

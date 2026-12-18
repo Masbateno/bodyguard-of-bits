@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.53.1
+Version:        0.54.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,22 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.54.0-1
+- Security fixes: under sudo bob, root stops trusting the calling
+  account's files. --install-completion no longer links /usr/local/bin/bob
+  to the account's ~/.local/bin/bob as root (an account allowed only
+  sudo bob got root through it): the link is made through the account's
+  own sudo or doas, confirmed. Root reads none of the account's settings,
+  profiles or plugin files; --test-email and --reset-baseline refuse a
+  file that is not the account's own; the child is no longer traceable
+  where fs.suid_dumpable=1.
+- BREAKING on hosts with plugins found by a binary path or reading their
+  port from a file, under sudo bob or a scheduled audit.
+- JSON: a top-level scheduled_run key (additive under schema_version 3),
+  also in the generic webhook, a line in Slack's.
+- --bob-tui F7: your own profiles, and a line saying how to choose one.
+- A plugin's label shows as written again.
+
 * Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.53.1-1
 - Security fix, BREAKING on the hosts it concerns (team perimeter): sudo
   rules granting ALL as an account other than root, or a doas permit

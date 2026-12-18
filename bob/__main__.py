@@ -238,6 +238,14 @@ def _screen_split(scope: "str | None" = None) -> "int | None":
     return _collector.split(identity)
 
 
+def _said_not_own(refused) -> int:
+    """v0.54.0 (B-103) — root, run for an account, refused one of its BOB
+    files (a link, another's file…): said, nothing read nor written."""
+    print("✖ " + i18n.t("cli.not_own_file", path=refused.filename, why=i18n.t("cli.not_own." + refused.reason)),
+          file=sys.stderr)
+    return EXIT_ERROR
+
+
 def require_root() -> None:
     if os.geteuid() != 0:
         from bob._privilege import with_privilege
@@ -250,6 +258,7 @@ def require_root() -> None:
 # call sites read naturally + don't need to be retouched.
 from bob._i18n_safe import t_or_hardcoded as _t_or_hardcoded
 from bob.checks._run import path_exists
+from bob.sysinfo import NotTheAccountsOwn, not_the_accounts_own, unlink_the_accounts_own
 
 
 def _run(argv=None) -> int:
@@ -322,6 +331,8 @@ def _run(argv=None) -> int:
         require_root()
         from bob.manage_logs import ceiling_label, set_ceiling
         user_config = UserConfig.load()
+        if user_config.refused is not None:
+            return _said_not_own(user_config.refused)
         tone, lines = set_ceiling(user_config, config.log_max_size, i18n.t)
         glyph = {"done": "✔", "refused": "✖"}.get(tone, "ℹ")
         for line in lines:
@@ -479,6 +490,9 @@ def _run(argv=None) -> int:
                                  suggestion=_near[0] if _near else "—"),
                   file=sys.stderr)
 
+        _refused = not_the_accounts_own(_ignore_file_path())
+        if _refused is not None:
+            return _said_not_own(_refused)
         added = add_ignore_key(config.ignore_key)
         if added:
             print("✔ " + i18n.t("cli.ignore.added", requested=config.ignore_key))
@@ -505,6 +519,9 @@ def _run(argv=None) -> int:
                 file=sys.stderr,
             )
             return EXIT_ERROR
+        _refused = not_the_accounts_own(_ignore_file_path())
+        if _refused is not None:
+            return _said_not_own(_refused)
         removed = remove_ignore_key(config.unignore_key)
         if removed:
             print("✔ " + i18n.t("cli.ignore.removed", requested=config.unignore_key))
@@ -535,6 +552,8 @@ def _run(argv=None) -> int:
         if not _team_gate('config', 'reconfigure'):
             return EXIT_OK
         user_config = UserConfig.load()
+        if user_config.refused is not None:
+            return _said_not_own(user_config.refused)
         if not user_config.exists():
             print("\u2139  " + i18n.t("cli.reconfigure.nothing"))
             return EXIT_OK
@@ -578,7 +597,10 @@ def _run(argv=None) -> int:
         # Recipient: the address the cron job would notify. Saved addresses
         # first, so the test exercises what is actually configured rather than
         # something typed for the occasion.
-        _addrs = EmailStore.load().all()
+        _store = EmailStore.load()
+        if _store.refused is not None:               # v0.54.0 (B-103)
+            return _said_not_own(_store.refused)
+        _addrs = _store.all()
         if not _addrs:
             print("✖ " + i18n.t("cli.test_email.no_address"), file=sys.stderr)
             return EXIT_ERROR
@@ -653,6 +675,8 @@ def _run(argv=None) -> int:
         # module-level binding and turn line 298 (audit path) into an
         # UnboundLocalError when ``--test-webhook`` isn't set.
         user_config = UserConfig.load()
+        if user_config.refused is not None:
+            return _said_not_own(user_config.refused)
         _url = config.webhook_url or user_config.get_webhook_url()
         if not _url:
             print(
@@ -700,7 +724,9 @@ def _run(argv=None) -> int:
         if not _team_gate("config", "install_completion"):
             return EXIT_OK
         _rc = install_completion()
-        if _rc == 0:
+        # v0.54.0 (B-103) — the link is made in a child, as the account behind
+        # sudo or doas: only root, its parent, writes to the admin journal.
+        if _rc == 0 and os.geteuid() == 0:
             _trace_config("install_completion", "")
         return _rc
 
@@ -715,9 +741,13 @@ def _run(argv=None) -> int:
         from bob import compare as _compare
         if path_exists(_compare.BASELINE_PATH):
             try:
-                _compare.BASELINE_PATH.unlink()
+                # v0.54.0 (B-103) — through a descriptor on the account's own
+                # folder: a linked ~/.config/bob led root's unlink elsewhere.
+                unlink_the_accounts_own(_compare.BASELINE_PATH)
                 print(i18n.t("cli.baseline.deleted", path=_compare.BASELINE_PATH))
                 _trace_config("reset_baseline", str(_compare.BASELINE_PATH))
+            except NotTheAccountsOwn as exc:
+                return _said_not_own(exc)
             except OSError as exc:
                 print(i18n.t("cli.baseline.delete_error", error=exc), file=sys.stderr)
                 return EXIT_ERROR
@@ -816,8 +846,16 @@ def _run(argv=None) -> int:
     try:
         with (redirect_stdout(_devnull) if _devnull else contextlib.nullcontext()):
             output.init(no_color=config.no_color, quiet=config.quiet, min_level=config.min_level)
-            registry    = ServiceRegistry.load()
-            user_config = UserConfig.load()
+            # v0.54.0 (B-103) — root reads nothing of the account behind sudo
+            # or doas: its settings and its services.d are read by the child,
+            # as that account, after the split below. Measured on a real Mint
+            # (18 December 2026): read here by root, a config.conf linked to a
+            # root-only file put that file's key=value lines into the child,
+            # which wrote them back into the account's own config.conf on -p.
+            from bob._sandbox import _invoker_identity as _behind_root
+            _account_behind = _behind_root() is not None
+            registry    = None if _account_behind else ServiceRegistry.load()
+            user_config = None if _account_behind else UserConfig.load()
 
             if config.manage_logs:
                 from bob.manage_logs import run_manage_logs
@@ -862,6 +900,7 @@ def _run(argv=None) -> int:
             _as_audit_account = False
             _scheduled_as_root = ""
             _account = audit_account.for_this_run(_identity)
+            _scheduled_run = audit_account.scheduled_run(_account)    # v0.54.0 (B-102)
             if _account is not None:
                 if _account.identity is not None:
                     _identity, _as_audit_account = _account.identity, True
@@ -881,6 +920,10 @@ def _run(argv=None) -> int:
                     user_config = UserConfig.load()
                     registry = ServiceRegistry.load()
                     config.output_dir = str(audit_account.LOGS)
+                else:
+                    # v0.54.0 (B-103) — the account's own files, read as it.
+                    user_config = UserConfig.load()
+                    registry = ServiceRegistry.load()
 
             if user_config.exists():
                 output.print_info(t("config.found", path=str(user_config.path)))
@@ -1114,6 +1157,7 @@ def _run(argv=None) -> int:
                         t=t,
                         profile=getattr(active_profile, "name", "") or "server",
                         degraded_sections=degraded_sections,
+                        scheduled_run=_scheduled_run,
                     )
                     if not config.quiet:
                         # T74 (v0.8.1): scrub embedded credentials before
@@ -1282,6 +1326,7 @@ def _run(argv=None) -> int:
                 profile=active_profile, config=config,
                 degraded_sections=degraded_sections,
                 audit_seconds=audit_seconds,
+                scheduled_run=_scheduled_run,
             )
             print(_json.dumps(data, ensure_ascii=False, indent=2))
 

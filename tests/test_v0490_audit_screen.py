@@ -40,6 +40,8 @@ def _english(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "curses", _Curses)
     monkeypatch.setattr(screen._keys, "complete_escape", lambda s, c, ch: ch)
     monkeypatch.setattr("bob.manage_logs._init_colors_ml", lambda: False)
+    # v0.54.0 — the picker reads the person's profiles: the test's own folder.
+    monkeypatch.setattr("bob.profiles._USER_PROFILES_DIR", tmp_path / "profiles")
     yield
     i18n.init(before)
 

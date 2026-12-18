@@ -86,8 +86,9 @@ pipx list                          # montre le venv, sa version et son Python
 pipx reinstall bodyguard-of-bits   # reconstruit le venv (ex. après une mise à jour du Python de l'OS)
 ```
 
-`sudo bob` exécute le même code : l'étape `--install-completion` ci-dessus crée
-le lien `/usr/local/bin/bob` vers le lanceur du venv pour que root le trouve
+`sudo bob` exécute le même code : l'étape `--install-completion` ci-dessus propose
+le lien `/usr/local/bin/bob` vers le lanceur du venv, fait par ton propre sudo une
+fois confirmé, pour que root le trouve
 (sinon appelle `sudo ~/.local/bin/bob` directement). La désinstallation retire
 tout le venv proprement — rien ne reste dans le Python système.
 
@@ -133,8 +134,8 @@ ouvre un nouveau terminal — ou recharge-le une fois avec `source ~/.profile`.
 
 **Avec `sudo`, une seule subtilité :** le `PATH` de root n'inclut pas
 `~/.local/bin`. Fais une fois l'étape de complétion de la section installation
-(`sudo ~/.local/bin/bob --install-completion`) — elle crée le lien
-`/usr/local/bin/bob`, et dès lors `sudo bob …` marche de partout. Tant que ce
+(`sudo ~/.local/bin/bob --install-completion`) — elle propose le lien
+`/usr/local/bin/bob`, fait par ton propre sudo une fois confirmé, et dès lors `sudo bob …` marche de partout. Tant que ce
 n'est pas fait, appelle le lanceur par son chemin complet :
 
 ```bash

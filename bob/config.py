@@ -41,7 +41,9 @@ import re
 from pathlib import Path
 
 from bob._atomic import atomic_write
-from bob.sysinfo import chown_to_sudo_user, ensure_user_dir, get_user_home
+from bob._atomic import read_text_capped
+from bob.sysinfo import (NotTheAccountsOwn, chown_to_sudo_user, ensure_user_dir, get_user_home,
+                         root_reads_for_the_account)
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +98,7 @@ class EmailStore:
     def __init__(self, path: Path | None = None) -> None:
         self._path: Path = path or (_DEFAULT_CONFIG_DIR / _EMAILS_FILENAME)
         self._emails: list[str] = []
+        self._refused: "NotTheAccountsOwn | None" = None
 
     @classmethod
     def load(cls, path: Path | None = None) -> "EmailStore":
@@ -108,6 +111,12 @@ class EmailStore:
     def all(self) -> list[str]:
         """Return all saved emails in insertion order."""
         return list(self._emails)
+
+    @property
+    def refused(self) -> "NotTheAccountsOwn | None":
+        """v0.54.0 (B-103) — why root, reading for another account, refused
+        the address book (not that account's own), or None."""
+        return self._refused
 
     def add(self, email: str, t=None) -> None:
         """Add email if not already present and persist to disk.
@@ -152,17 +161,31 @@ class EmailStore:
         if not path_exists(self._path):
             return
         try:
-            with self._path.open(encoding="utf-8") as fh:
-                for line in fh:
-                    addr = line.strip()
-                    if addr and addr not in self._emails:
-                        self._emails.append(addr)
+            # v0.54.0 (B-103) — measured on a real Mint (18 December 2026):
+            # `sudo bob --test-email`, the address book linked to a root-only
+            # file, printed that file's first line as the "address" it could
+            # not use. Root reading for another account reads only its own file.
+            if root_reads_for_the_account(self._path):
+                text = read_text_capped(self._path, max_bytes=_MAX_CONFIG_SIZE, errors="strict")
+            else:
+                with self._path.open(encoding="utf-8") as fh:
+                    text = fh.read()
+            for line in text.splitlines():
+                addr = line.strip()
+                if addr and addr not in self._emails:
+                    self._emails.append(addr)
+        except NotTheAccountsOwn as exc:
+            logger.warning("Emails file %s not read: %s", self._path, exc)
+            self._refused = exc
+            self._emails.clear()
         except (OSError, UnicodeDecodeError) as exc:
             # Same reasoning as UserConfig._load: a corrupt file must not be
             # worse than an absent one.
             logger.warning("Could not read emails file %s: %s", self._path, exc)
 
     def _save(self) -> None:
+        if self._refused is not None:
+            raise NotTheAccountsOwn(self._refused.reason, self._path)
         self._ensure_dir()
         try:
             atomic_write(
@@ -174,6 +197,10 @@ class EmailStore:
         except OSError as exc:
             logger.error("Could not write emails file %s: %s", self._path, exc)
             raise
+
+#: Read at most this much of a settings file.
+_MAX_CONFIG_SIZE = 64 * 1024
+
 
 class UserConfig:
     """
@@ -190,6 +217,9 @@ class UserConfig:
     def __init__(self, path: Path | None = None) -> None:
         self._path: Path = path or (_DEFAULT_CONFIG_DIR / _CONFIG_FILENAME)
         self._data: dict[str, str] = {}
+        #: v0.54.0 (B-103) — root, reading for another account, refused the
+        #: file (not that account's own): nothing is written over it either.
+        self._refused: "NotTheAccountsOwn | None" = None
 
     # ------------------------------------------------------------------
     # Factory
@@ -217,6 +247,12 @@ class UserConfig:
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
+
+    @property
+    def refused(self) -> "NotTheAccountsOwn | None":
+        """v0.54.0 (B-103) — why root, reading for another account, refused
+        this file (not that account's own), or None."""
+        return self._refused
 
     def get(self, key: str) -> str | None:
         """
@@ -425,29 +461,42 @@ class UserConfig:
 
         Silently ignores missing files and malformed lines.
         Lines starting with # are treated as comments and skipped.
+
+        v0.54.0 (B-103) — root reading for another account (sudo, doas)
+        reads only that account's own file
+        (:func:`bob.sysinfo.open_the_accounts_own`). Refused, the file is not read and
+        not written over either (``_save``).
         """
         if not path_exists(self._path):
             logger.debug("Config file not found at %s — starting empty", self._path)
             return
 
         try:
-            with self._path.open(encoding="utf-8") as fh:
-                for line_number, raw in enumerate(fh, start=1):
-                    line = raw.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    if "=" not in line:
-                        logger.debug(
-                            "Config line %d malformed (no '='): %r — skipped",
-                            line_number,
-                            line,
-                        )
-                        continue
-                    key, _, value = line.partition("=")
-                    key = key.strip()
-                    value = value.strip()
-                    if key:
-                        self._data[key] = value
+            if root_reads_for_the_account(self._path):
+                lines = read_text_capped(self._path, max_bytes=_MAX_CONFIG_SIZE, errors="strict").splitlines()
+            else:
+                with self._path.open(encoding="utf-8") as fh:
+                    lines = fh.read().splitlines()
+            for line_number, raw in enumerate(lines, start=1):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" not in line:
+                    logger.debug(
+                        "Config line %d malformed (no '='): %r — skipped",
+                        line_number,
+                        line,
+                    )
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.strip()
+                if key:
+                    self._data[key] = value
+        except NotTheAccountsOwn as exc:
+            logger.warning("Config file %s not read: %s", self._path, exc)
+            self._refused = exc
+            self._data.clear()
         except (OSError, UnicodeDecodeError) as exc:
             # A file that is not valid UTF-8 is the extreme case of the
             # "malformed lines" this loader already promises to ignore, and it
@@ -470,6 +519,8 @@ class UserConfig:
         Raises:
             OSError: If the file cannot be written.
         """
+        if self._refused is not None:
+            raise NotTheAccountsOwn(self._refused.reason, self._path)
         self._ensure_dir()
         try:
             atomic_write(

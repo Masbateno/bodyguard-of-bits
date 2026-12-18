@@ -84,8 +84,9 @@ pipx list                          # shows the venv, its version and Python
 pipx reinstall bodyguard-of-bits   # rebuild the venv (e.g. after an OS Python bump)
 ```
 
-`sudo bob` runs the same code: the `--install-completion` step above symlinks
-`/usr/local/bin/bob` to the venv launcher so root finds it (otherwise call
+`sudo bob` runs the same code: the `--install-completion` step above offers the
+link `/usr/local/bin/bob` to the venv launcher, made through your own sudo once
+you confirm, so root finds it (otherwise call
 `sudo ~/.local/bin/bob` directly). Uninstalling removes the whole venv cleanly —
 nothing is left behind in the system Python.
 
@@ -130,8 +131,8 @@ effect in a **new shell**, so if the terminal you installed from still answers
 
 **With `sudo` there is one wrinkle:** root's `PATH` does not include
 `~/.local/bin`. Run the one-time completion step from the install section
-(`sudo ~/.local/bin/bob --install-completion`) — it symlinks
-`/usr/local/bin/bob`, and from then on `sudo bob …` works from anywhere. Until
+(`sudo ~/.local/bin/bob --install-completion`) — it offers the link
+`/usr/local/bin/bob`, made through your own sudo once you confirm, and from then on `sudo bob …` works from anywhere. Until
 you do, call the launcher by its full path:
 
 ```bash

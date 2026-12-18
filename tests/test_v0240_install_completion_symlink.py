@@ -35,8 +35,13 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(completion, "_DST_BIN", dst_bin)
     monkeypatch.setenv("SUDO_USER", "alice")
     import pwd
-    monkeypatch.setattr(pwd, "getpwnam",
-                        lambda name: types.SimpleNamespace(pw_dir=str(user_home)))
+    # v0.54.0 (B-103) — the link is made in the child, as the account: its
+    # home read from its own uid, the command run through its own sudo (none
+    # here: ln runs as the test's account, in tmp).
+    monkeypatch.setattr(pwd, "getpwuid",
+                        lambda uid: types.SimpleNamespace(pw_dir=str(user_home)))
+    monkeypatch.setattr("bob._sandbox._invoker_identity", lambda: object())
+    monkeypatch.setattr("bob.team.run_prefix", lambda: [])
     return types.SimpleNamespace(user_bin=user_home / ".local" / "bin" / "bob",
                                  dst_bin=dst_bin)
 
@@ -44,7 +49,7 @@ def home(tmp_path, monkeypatch):
 def _run():
     out = io.StringIO()
     with redirect_stdout(out):
-        rc = completion.install_completion()
+        rc = completion.install_completion(_split=lambda: None, ask=lambda _prompt: "y")
     return rc, out.getvalue()
 
 

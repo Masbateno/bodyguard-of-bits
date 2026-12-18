@@ -140,7 +140,8 @@ def test_install_replaces_each_site_and_sends_named_arguments(monkeypatch):
 
 def test_the_services_registry_is_not_sent_and_the_sets_go_as_lists():
     sent = C._services_args(("registry-object",), {"ufw_rules": "r", "loopback_ports": {"53", "22"}})
-    assert sent == {"ufw_rules": "r", "loopback_ports": ["22", "53"]}
+    # v0.54.0 (B-103): the registry's plugins go as data — none in this one.
+    assert sent == {"ufw_rules": "r", "loopback_ports": ["22", "53"], "plugins": []}
 
 
 # --- the split, in a process of its own -------------------------------------------------

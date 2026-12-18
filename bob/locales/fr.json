@@ -246,6 +246,7 @@
     "top_remotes": "Adresses distantes les plus fréquentes"
   },
   "services": {
+    "plugin_files_unread": "Greffon {id} : root ne lit aucun de ses propres fichiers (fichiers de configuration, binaire désigné par son chemin) pour le compte qui lance BOB — ses ports déclarés sont pris.",
     "panorama": {
       "header_service": "SERVICE",
       "header_status": "STATUT",
@@ -1522,6 +1523,14 @@
     "python_deprecated": "Python {running} est déprécié : BOB le supporte au moins jusqu'au {until}, puis une version BREAKING exigera {next} ou plus récent."
   },
   "cli": {
+    "not_own_file": "{path} n'est pas votre propre fichier ({why}) : BOB, lancé en root pour vous, ne le lit ni ne l'écrit. Rien n'a été changé.",
+    "not_own": {
+      "link": "un lien",
+      "not_regular": "pas un fichier ordinaire",
+      "links": "un fichier à plusieurs liens",
+      "owner": "il ne vous appartient pas",
+      "outside": "il mène hors de votre dossier personnel"
+    },
     "list": {
       "header": "Sections --check / --skip disponibles ({count} au total) :",
       "prefix_matching": "Correspondance par préfixe : 'kernel' couvre kernel_hardening et kernel_modules.",
@@ -5088,7 +5097,6 @@
     "installed": "Complétion bash installée : {path}",
     "install_failed": "Échec de l'installation du script de complétion : {error}",
     "symlink_created": "Lien symbolique créé : {dst} → {src}",
-    "symlink_failed": "Échec de la création du lien symbolique : {error}",
     "symlink_skipped_missing": "Lien symbolique ignoré — bob introuvable dans ~/.local/bin (installation pipx ?)",
     "symlink_up_to_date": "Lien symbolique déjà en place : {dst} → {src}",
     "symlink_skipped_no_sudo": "Lien symbolique ignoré — lancez via sudo ou doas pour détecter le binaire utilisateur",
@@ -5097,7 +5105,13 @@
     "enable_hint": "Astuce — activer l'autocomplétion (une fois) : {cmd}",
     "needs_root": "--install-completion exige les droits root.",
     "needs_root_sudo_warning": "« sudo bob » ne fonctionnera pas — sudo utilise un PATH restreint qui n'inclut pas les binaires pipx.",
-    "needs_root_how": "Copiez et lancez exactement cette commande :"
+    "needs_root_how": "Copiez et lancez exactement cette commande :",
+    "link_offer": "Pour que sudo trouve votre bob, cette commande fait de /usr/local/bin/bob un lien vers lui, par votre propre sudo ou doas (BOB, en root, ne le fait plus) :\n     {cmd}",
+    "link_ask": "La lancer maintenant ? [y/N]",
+    "link_declined": "Pas lancée. Pour faire le lien plus tard : {cmd}",
+    "link_no_tool": "Ni sudo ni doas pour faire le lien. La commande, à lancer en root : {cmd}",
+    "link_occupied": "{dst} est un programme, pas un lien : BOB ne le remplace jamais. Retirez-le d'abord si votre bob doit prendre sa place.",
+    "link_not_made": "Pas de lien : {dst} ne mène pas à {src} après la commande (code {code})."
   },
   "selection": {
     "bad": "« {selection} » n'est pas une sélection : un numéro, des numéros séparés par des virgules, un intervalle comme 2-5, ou all",
@@ -5989,7 +6003,7 @@
     },
     "audit_home": {
       "title": "Lancer un audit",
-      "body": "Un audit, celui de la ligne de commande, lancé d'ici (F7).\n- Profil, Sections, Exhaustif, Langue de l'audit : ce que l'audit suivant demande ; les défauts de la ligne de commande (aucun donné, toutes, non). Sa langue est celle de l'écran (l) tant qu'Entrée ne choisit pas le français ou l'anglais pour l'audit seul : sa sortie et son rapport. Un profil choisi est gardé pour les audits suivants, comme --profile ; les sections toujours actives (pare-feu, services, ports…) tournent quoi qu'on coche.\n- Lancer l'audit : la commande exacte d'abord (sudo bob -d …, par votre propre sudo ou doas : un audit est à root), puis x et y. BOB se met en pause ; l'audit tourne sur le terminal comme en ligne de commande — Ctrl+C l'arrête — et Entrée revient à BOB, sur le rapport qu'il a écrit, dans l'aperçu de --manage-logs.\n- Dernier rapport : le plus récent que BOB voit, ouvert dans cet aperçu.\n- Ses correctifs : ceux que --fix --apply lance, à choisir (Entrée).\n\nRien ne part sans sa commande montrée et y."
+      "body": "Un audit, celui de la ligne de commande, lancé d'ici (F7).\n- Profil, Sections, Exhaustif, Langue de l'audit : ce que l'audit suivant demande ; les défauts de la ligne de commande (aucun donné, toutes, non). Sa langue est celle de l'écran (l) tant qu'Entrée ne choisit pas le français ou l'anglais pour l'audit seul : sa sortie et son rapport. Un profil choisi, de BOB ou à vous (~/.config/bob/profiles), est gardé pour les audits suivants, comme --profile ; les sections toujours actives (pare-feu, services, ports…) tournent quoi qu'on coche.\n- Lancer l'audit : la commande exacte d'abord (sudo bob -d …, par votre propre sudo ou doas : un audit est à root), puis x et y. BOB se met en pause ; l'audit tourne sur le terminal comme en ligne de commande — Ctrl+C l'arrête — et Entrée revient à BOB, sur le rapport qu'il a écrit, dans l'aperçu de --manage-logs.\n- Dernier rapport : le plus récent que BOB voit, ouvert dans cet aperçu.\n- Ses correctifs : ceux que --fix --apply lance, à choisir (Entrée).\n\nRien ne part sans sa commande montrée et y."
     },
     "audit_sections": {
       "title": "Les sections de l'audit",
@@ -7284,6 +7298,13 @@
     "title": "Lancer un audit",
     "row_profile": "Profil : {profile}",
     "profile_saved": "aucun donné — celui gardé : {profile}",
+    "profile_how": "Aucun profil donné : Entrée sur la ligne Profil en choisit un — de BOB ou à vous — comme --profile.",
+    "profile_yours": "{name} (à vous)",
+    "profile_yours_instead": "{name} (à vous, pris à la place de celui de BOB)",
+    "profile_folder": "Les vôtres : les profils (NOM.conf) de {folder}.",
+    "profile_folder_none": "Les vôtres seraient dans {folder} (NOM.conf) : aucun.",
+    "profile_folder_unread": "Les vôtres ne sont pas listés : {folder} n'a pas pu être lu.",
+    "profile_skipped": "Non proposés, leur nom n'étant pas celui d'un profil (lettres, chiffres, . _ -) : {count} fichier(s) là.",
     "profile_detected": "aucun donné — le choix de BOB (desktop sur un hôte graphique, server sinon)",
     "row_sections": "Sections : {sections}",
     "sections_all": "toutes",

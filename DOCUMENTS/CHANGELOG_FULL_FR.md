@@ -6,6 +6,188 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.54.0] — 18-12-2026
+
+**Mineure — sudo bob : root ne fait plus confiance aux fichiers de l'appelant (réglages, greffons,
+liens) ; scheduled_run ; profils dans F7.**
+
+Ce qui change, pour quel hôte :
+
+- **Un compte a le droit de lancer `sudo bob` (ou `doas bob`) mais pas tout** : correctifs de
+  sécurité, section 1. Le plus grave donnait root à ce compte (1.1) ; toutes les versions depuis
+  la 0.45.0, la première à dire qu'un tel compte n'obtient pas root, sont concernées.
+- **`sudo bob --install-completion`** : le fichier de complétion est installé comme avant ; le
+  lien `/usr/local/bin/bob` → votre `~/.local/bin/bob` est désormais montré, demandé et fait par
+  votre propre sudo ou doas, et jamais par-dessus un `/usr/local/bin/bob` qui est un programme
+  (1.1).
+- **Greffons de `~/.config/bob/services.d`, sous `sudo bob` ou dans un audit programmé** : root
+  ne lit aucun de leurs fichiers. Un greffon trouvé seulement par un binaire désigné par son chemin
+  n'est plus trouvé ; celui dont le port venait d'une entrée `config_files` prend ses ports
+  déclarés ; une ligne INFO nomme chacun. **BREAKING sur ces hôtes** : constats et score peuvent
+  changer (1.3).
+- **Un fichier de `~/.config/bob` qui est un lien, a plusieurs noms, appartient à un autre compte
+  ou mène hors du dossier personnel** : sous `sudo bob`, les commandes encore lancées en root le
+  refusent et disent pourquoi, code de sortie 3 (1.4). `--ignore`, `--unignore`, `--reconfigure`,
+  `--test-email` et `--test-webhook` n'exigent pas root : lancées sans sudo, elles lisent le
+  fichier comme avant.
+- **`fs.suid_dumpable=1`** (2 sur la Linux Mint mesurée) : l'enfant de `sudo bob` n'est plus ni
+  traçable ni lisible par le compte appelant (1.5).
+- **JSON et webhooks** : une nouvelle clé de premier niveau, `scheduled_run` (section 3).
+- **`--bob-tui`, F7 *Lancer un audit*** : vos propres profils, et une ligne qui dit comment en
+  choisir un (section 4).
+- **Tout autre hôte** : rien ne change dans ce que BOB affiche ou note, hormis la clé
+  `scheduled_run`.
+
+### 1. Sécurité — ce qu'un compte autorisé seulement à `sudo bob` pouvait faire par ses propres fichiers
+
+Depuis la 0.45.0, `sudo bob` lancé par un compte se dédouble : root garde les collectes, dans une
+liste fermée, et l'audit tourne sous ce compte. SECURITY_FR.md disait qu'accorder `sudo bob` seul
+ne donne ni audit en root ni moyen de lancer des commandes en root. Mesuré sur une vraie Linux
+Mint 22.3 (sudo 1.9.15p5, Python 3.12.3, le 18 décembre 2026), avec un compte autorisé seulement à
+`(root) NOPASSWD: <le lanceur de BOB>` : root agissait encore à travers les propres fichiers de ce
+compte. Chaque cas ci-dessous a été reproduit, corrigé, puis rejoué avec le code corrigé sur la même
+machine.
+
+#### 1.1 Critique — `--install-completion` donnait root
+
+Root remplaçait `/usr/local/bin/bob` par un lien vers `~/.local/bin/bob` du compte appelant — un
+fichier que ce compte écrit. Avec BOB installé pour le système dans `/usr/local/bin/bob` et le
+compte autorisé seulement à `sudo /usr/local/bin/bob`, le compte a mis un script de deux lignes
+dans `~/.local/bin/bob`, lancé `sudo /usr/local/bin/bob --install-completion`, puis `sudo
+/usr/local/bin/bob` : le script a tourné en root (`uid=0`). Dès lors, quiconque lançait
+`/usr/local/bin/bob` en root lançait le script du compte. Le code date de la 0.1.0 ; avant la
+0.45.0, BOB ne prétendait pas qu'un tel compte était limité.
+
+Désormais (décidé avec l'utilisateur) : root installe le fichier de complétion, propre à BOB, comme
+avant. Le lien est fait par le compte : BOB se dédouble, l'enfant — le compte, à qui root ne sert
+aucune opération — montre la commande (`sudo ln -sfn -- ~/.local/bin/bob /usr/local/bin/bob`, ou
+doas), la demande, la lance par le propre sudo ou doas du compte, et relit le lien (un code 0 ne
+prouve rien). Un `/usr/local/bin/bob` qui est un programme, pas un lien, n'est jamais remplacé, et
+BOB le dit. Rejoué : le propre sudo du compte limité a refusé la commande (sa règle ne couvre que
+BOB), aucun lien, rien n'a tourné en root ; un compte autorisé à tout a obtenu son lien ; un
+programme en place est resté intact. Seul root écrit la ligne du journal d'administration, comme
+avant.
+
+#### 1.2 Haute — un `config.conf` en lien était recopié dans celui du compte
+
+Root chargeait le `~/.config/bob/config.conf` du compte avant le dédoublement, en suivant un lien.
+Lié à un fichier de lignes `clé=valeur` que seul root peut lire, ces lignes arrivaient dans
+l'enfant, qui les écrivait dans le `config.conf` du compte au `-p` (mesuré : une ligne `psk=`).
+Désormais, root ne lit ni les réglages, ni les profils, ni le `services.d` du compte ; l'enfant les
+lit, sous ce compte, après le dédoublement.
+
+#### 1.3 Haute/moyenne — les fichiers d'un greffon étaient lus par root — BREAKING sur les hôtes qui ont de tels greffons
+
+Pour servir la collecte des services, root chargeait le `services.d` du compte et lisait les
+fichiers qu'un greffon nommait dans `detection.config_files` : un greffon qui nommait un fichier que
+seul root peut lire faisait paraître dans le rapport du compte le port écrit dedans ; un fichier
+absent ne montrait rien — un oracle d'existence. Désormais, l'enfant envoie ses greffons à root
+comme des données (256 au plus ; celui qui n'est pas un service valide, ou dont l'identifiant est
+pris, est écarté) et root ne garde de la détection de chacun que ses noms de binaires nus et ses
+noms de snaps, à côté de ses paquets, unités et ports déclarés : jamais un binaire désigné par son
+chemin, jamais une entrée `config_files`. Une ligne INFO nomme chaque greffon dont root n'a pas lu
+les fichiers. Sous `sudo bob` et dans un audit programmé, un greffon trouvé seulement par un binaire
+désigné par son chemin n'est plus trouvé, et celui dont le port venait d'un fichier prend ses ports
+déclarés — lu dans le code ; mesuré avec un tel greffon (trouvé seulement par
+`/usr/local/bin/<nom>` : *non installé* sous `sudo bob` ; depuis une connexion root, trouvé et son
+port examiné). Un audit depuis une connexion root lit les greffons propres à root comme avant.
+
+#### 1.4 Les commandes encore lancées en root
+
+Lancées par `sudo bob`, `--install-completion` (son fichier de complétion), `--log-max-size`,
+`--reset-baseline`, `--test-email`, `--test-webhook`, `--reconfigure`, `--ignore` et `--unignore`
+tournent en root, avant tout dédoublement. Seules les trois premières exigent root ; les autres
+marchent sans, sous le compte appelant, et lisent alors ses fichiers comme avant. Trouvé à
+l'assemblage de cette version et mesuré de même :
+
+- `--test-email`, le carnet d'adresses (`~/.config/bob/emails`) en lien vers un fichier que seul
+  root peut lire, affichait la première ligne de ce fichier comme l'adresse qu'il ne pouvait pas
+  employer.
+- `--reset-baseline`, avec `~/.config/bob` en lien vers un dossier de root, supprimait le
+  `last_baseline.json` de ce dossier.
+
+Sous `sudo bob`, quand root ouvre lui-même un fichier de `~/.config/bob`, `~/.local/share/bob` ou
+`~/.cache/bob` du compte, il l'ouvre désormais sans suivre de lien et ne prend qu'un fichier
+ordinaire à un seul nom, appartenant au compte ou à root, qui ne mène pas hors du dossier
+personnel ; il supprime la référence par un descripteur sur le dossier propre au compte, vérifié de
+même. Tout le reste est refusé, sa raison dite (`… n'est pas votre propre fichier (un lien) : BOB,
+lancé en root pour vous, ne le lit ni ne l'écrit. Rien n'a été changé.`), code de sortie 3. Un
+gestionnaire de fichiers de configuration qui met `config.conf` en lien reçoit ce refus de ces
+commandes sous `sudo` ; lancées sans sudo, les cinq qui n'exigent pas root suivent le lien comme
+avant.
+
+#### 1.5 L'enfant était traçable là où `fs.suid_dumpable=1`
+
+Après avoir quitté root, la possibilité de vider la mémoire de l'enfant suivait
+`fs.suid_dumpable`. Avec 1, le compte appelant lisait sa mémoire et s'y attachait, même avec
+`kernel.yama.ptrace_scope=1` (un ancêtre peut s'attacher). Qu'un traceur ait pu aussi parler à root
+à la place de l'enfant n'a pas été essayé — une conjecture seulement (les tubes vers root étaient
+ouverts dans l'enfant ; root vérifie chaque demande). Avec 0 ou 2 (2 sur la Mint mesurée), c'était
+refusé. Aucune empreinte de mot de passe n'a été trouvée dans la mémoire de l'enfant. L'enfant se
+ferme désormais (`prctl(PR_SET_DUMPABLE, 0)`) juste après avoir quitté root, et s'arrête (code de
+sortie 3) s'il ne le peut pas ; rejoué refusé pour `suid_dumpable` 0, 1, 2 et `ptrace_scope` 0, 1.
+La 0.53.1 avait écrit cela « raisonné, à mesurer ».
+
+### 2. Les règles sudo et doas de la 0.53.1, mesurées
+
+La 0.53.1 lisait les règles d'un membre dans `sudo -l` et doas.conf, et disait ne pas l'avoir
+encore mesuré sur un vrai sudo ou doas. Mesuré sur la même Mint :
+
+- sudo 1.9.15p5, huit comptes : `(ALL : ALL) ALL`, `(ALL : ALL) NOPASSWD: ALL` et un alias
+  contenant root comptés complets ; `(postgres) ALL`, `(compte : root) ALL` (lance sous ce compte,
+  avec le groupe root), `(ALL, !root) ALL` et une règle qui ne nomme que BOB comptés limités —
+  chaque fois ce que fait sudo.
+- Un `Runas_Alias` : sudo 1.9.15 le liste déjà développé (`(root, alice) ALL`), BOB lit donc les
+  noms qu'il contient. Le « impossible à dire » du tableau de la 0.53.1 pour un alias ne se
+  présente pas avec ce sudo.
+- opendoas, onze règles (`permit` puis `deny`, `deny` puis `permit`, `setenv { … }`, `:groupe`,
+  `cmd`, `as` un autre compte) : le verdict de BOB a été chaque fois ce qu'a fait `doas -n true`.
+  Sur un hôte qui a les deux, BOB lit les règles de sudo — l'outil qu'emploie son `--fix --apply`.
+
+### 3. `scheduled_run` dans le JSON et les webhooks (B-102)
+
+Un audit programmé qui reste en root (aucun compte `bob-audit` qui convient) le disait seulement
+sur sa sortie d'erreur et dans son rapport texte. Le JSON porte désormais une clé de premier
+niveau, `scheduled_run` : `null` quand l'exécution n'est pas programmée ; `{"ran_as": "bob-audit"}`
+; ou `{"ran_as": "root", "why": …}` avec la raison (`absent`, `uid0`, …, listées dans
+README_TECH_FR). Additif sous `schema_version` « 3 » (le contrat gelé permet une nouvelle clé de
+premier niveau). Le webhook générique porte la même clé ; le texte de Slack gagne une ligne quand
+l'audit a tourné en root. Mesuré sur la Mint en root (`systemd-run`, sans session de connexion) :
+sans compte, `{"ran_as": "root", "why": "absent"}` ; après les commandes que montre
+`--install-cron`, `{"ran_as": "bob-audit"}` ; un audit lancé à la main, `null`.
+
+### 4. `--bob-tui`, F7 : les profils
+
+*Lancer un audit* ne proposait que les profils de BOB. Il propose désormais aussi les vôtres
+(`~/.config/bob/profiles/NOM.conf`, comme les lit `--profile`), marqués *(à vous)*, ou *(à vous,
+pris à la place de celui de BOB)* quand il porte le nom d'un profil intégré ; le dossier est
+nommé sous la liste, dit vide ou illisible, et les fichiers dont le nom n'est pas celui d'un profil
+sont comptés, pas proposés. Quand aucun profil n'est choisi, une ligne au-dessus de l'aide de
+l'écran dit comment en choisir un. Un profil choisi est gardé pour les audits suivants, comme
+avant.
+
+### 5. Le libellé d'un greffon
+
+Depuis la 0.42.0, le libellé d'un service de greffon (que BOB ne sait pas traduire) s'affichait à
+l'écran `[services.labels.<id>]` : la recherche prenait la réponse « clé absente » de BOB pour une
+traduction. Il s'affiche de nouveau tel que le greffon l'écrit. Vu en mesurant 1.3 sur la Mint.
+
+### 6. Dépôt
+
+`CLAUDE.md`, le fichier d'instructions de l'assistant de développement, n'est plus dans le dépôt.
+
+### Tests
+
+`test_v0540_root_reads_nothing.py` (34), `test_v0540_root_commands.py` (18),
+`test_v0540_scheduled_run.py` (18), `test_v0540_audit_profiles.py` (11), un dans
+`test_v0450_doc_language_parity.py` ; 78 mutations (`b103/…` 50, `b102/…` 14, `v054/…` 14), et les
+ancres de trois plus anciennes déplacées avec le code. SECURITY, AUTOMATION, README, README_TECH et
+RASPBERRY_PI (EN et FR) disent le nouveau comportement.
+
+**Tests** 34069 → **34463**, mutations 3910 → **3988**, toutes tuées.
+
+---
+
 ## [0.53.1] — 18-12-2026
 
 **Patch — une règle sudo pour un autre compte ou un deny doas tardif n'ouvre

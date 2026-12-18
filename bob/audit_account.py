@@ -126,6 +126,19 @@ def for_this_run(invoker, environ=None, _euid=None, _state=None) -> "State | Non
     return (_state or state)()
 
 
+def scheduled_run(account: "State | None") -> "dict | None":
+    """v0.54.0 (B-102, decided with the user on 18 December 2026) — what the
+    JSON and the webhook say of a scheduled audit: None, not one (or BOB
+    cannot tell: a script written before 0.53.0 carries no BOB_SCHEDULED=1);
+    ``{"ran_as": "bob-audit"}``; or ``{"ran_as": "root", "why": …}``, *why*
+    one of State's reasons. Additive within the JSON's schema "3"."""
+    if account is None:
+        return None
+    if account.identity is not None:
+        return {"ran_as": NAME}
+    return {"ran_as": "root", "why": account.why}
+
+
 def said_as_root(why: str, t) -> str:
     """What a scheduled audit that stayed root says, on its error output and
     in its report: why, and — the account missing — where to create it."""

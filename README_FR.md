@@ -7,7 +7,7 @@
 # BOB — Bodyguard Of Bits
 
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Release](https://img.shields.io/badge/version-0.53.1-brightgreen)
+![Release](https://img.shields.io/badge/version-0.54.0-brightgreen)
 ![PyPI](https://img.shields.io/pypi/v/bodyguard-of-bits?label=pypi&color=blue)
 ![Downloads](https://img.shields.io/pypi/dm/bodyguard-of-bits?label=downloads&color=blue)
 ![CI](https://github.com/Masbateno/bodyguard-of-bits/actions/workflows/tests.yml/badge.svg)
@@ -99,7 +99,7 @@ pipx install bodyguard-of-bits
 
 ## Activer `sudo bob` + complétion bash
 
-pipx installe le binaire `bob` dans `~/.local/bin/`, qui **n'est pas** dans le `PATH` restreint de sudo. Lancez `--install-completion` une fois avec le chemin absolu — il crée le lien symbolique `/usr/local/bin/bob` et installe le script de complétion bash :
+pipx installe le binaire `bob` dans `~/.local/bin/`, qui **n'est pas** dans le `PATH` restreint de sudo. Lancez `--install-completion` une fois avec le chemin absolu — il installe le script de complétion bash et propose le lien symbolique `/usr/local/bin/bob` → votre `~/.local/bin/bob`, fait par votre propre sudo une fois confirmé (depuis la 0.54.0 ; un `/usr/local/bin/bob` qui est un programme n'est jamais remplacé) :
 
 ```bash
 sudo ~/.local/bin/bob --install-completion

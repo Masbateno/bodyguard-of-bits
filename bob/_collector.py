@@ -192,13 +192,23 @@ def _str_or_none(v) -> bool:
 
 def _services(real):
     """``ServiceSnapshot.collect`` / ``collect_all``: the registry loaded by
-    root (the child's object is not sent), the port sets sent as lists."""
+    root (the child's object is not sent), the port sets sent as lists.
+
+    v0.54.0 (B-103, measured on a real Mint, 18 December 2026) — root loaded
+    the registry with the plugins of the account behind sudo, and read the
+    config files they named: an account allowed only ``sudo bob`` got the
+    port of a root-only file into its audit. Root loads BOB's own services
+    now; the plugins come from the child, read as the account, and root
+    takes them stripped of every file they name (bob/registry.py)."""
     def call(**kw):
-        from bob.registry import ServiceRegistry
+        from bob.registry import ServiceRegistry, taken_from_the_child
+        sent = kw.pop("plugins", None) or []
         for name in ("loopback_ports", "all_listening_ports"):
             if kw.get(name) is not None:
                 kw[name] = set(kw[name])
-        return real(ServiceRegistry.load(), **kw)
+        own = ServiceRegistry.load(plugins=False)
+        plugins = taken_from_the_child(sent, {s.id for s in own.all()})
+        return real(ServiceRegistry(own.all() + plugins, frozenset(s.id for s in plugins)), **kw)
     return call
 
 
@@ -228,10 +238,15 @@ def _account_whose_rules(real):
 
 
 def _services_args(args, kwargs):
-    """The child's side: drop the registry, send the sets as lists."""
+    """The child's side: the registry's plugins sent as data (v0.54.0,
+    B-103 — root reads none of the account's files), the sets as lists."""
     kw = dict(kwargs)
+    registry = kw.pop("registry", None)
     if args:
-        args = args[1:]
+        registry, args = args[0], args[1:]
+    from bob.registry import MAX_SENT_PLUGINS, as_sent
+    plugins = getattr(registry, "plugins", None)
+    kw["plugins"] = [as_sent(s) for s in plugins()][:MAX_SENT_PLUGINS] if callable(plugins) else []
     for name, value in zip(("ufw_rules", "loopback_ports", "all_listening_ports"), args, strict=False):
         kw[name] = value
     for name in ("loopback_ports", "all_listening_ports"):
@@ -240,8 +255,15 @@ def _services_args(args, kwargs):
     return kw
 
 
+def _plugin_entries(v) -> bool:
+    """v0.54.0 (B-103) — the plugins a child sends: a bounded list of
+    objects; each is checked again, as a plugin file's entry, by root."""
+    from bob.registry import MAX_SENT_PLUGINS
+    return isinstance(v, list) and len(v) <= MAX_SENT_PLUGINS and all(isinstance(e, dict) for e in v)
+
+
 _PORTS = {"ufw_rules": _str_or_none, "loopback_ports": lambda v: v is None or _is_str_list(v),
-          "all_listening_ports": lambda v: v is None or _is_str_list(v)}
+          "all_listening_ports": lambda v: v is None or _is_str_list(v), "plugins": _plugin_entries}
 
 #: Measured outside ``from_system`` on the real Fedora 44 (28 November 2026).
 _FUNCTIONS: "dict[str, Op]" = {
@@ -1051,6 +1073,7 @@ def split(identity, served: "frozenset[str] | None" = None) -> "int | None":
     os.close(down_w)
     try:
         _drop(identity)
+        _undumpable()
     except OSError as exc:
         print(f"BOB: could not give up root ({exc}); nothing was run", file=sys.stderr)
         os._exit(3)
@@ -1102,6 +1125,23 @@ def in_child() -> bool:
     """Whether this process is the split's child: the calling account, root's
     collections and writes asked of the parent."""
     return _IN_CHILD
+
+
+def _undumpable() -> None:
+    """v0.54.0 (B-103) — the child, not traceable by the account it became.
+    Measured on a real Mint (18 December 2026): with fs.suid_dumpable=1 the
+    kernel left the child dumpable after its setresuid, and the calling
+    account read its memory and attached to it — from the process that ran
+    sudo, ptrace_scope=1 did not stop it — with root's pipes at hand. With
+    0 or 2 it was refused. Said here, whatever the host's setting."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(_PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, "prctl(PR_SET_DUMPABLE, 0): " + os.strerror(err))
+
+
+_PR_SET_DUMPABLE = 4
 
 
 def _drop(identity) -> None:

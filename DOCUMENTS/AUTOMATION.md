@@ -92,8 +92,18 @@ account is read again afterwards. An account named `bob-audit` that exists but
 does not fit — uid 0, another primary group, a member of the team's group, a
 login shell, another home, a home missing or open to others — is said, never
 changed. Without a fitting account the scheduled audit runs as root, as before,
-and says why on its error output and in its report. An audit you start by hand
+and says why on its error output and in its report — and, since 0.54.0, in the
+`scheduled_run` field of the JSON and of the webhook (a line in Slack's). An audit you start by hand
 from a root login stays root.
+
+Since 0.54.0 (B-103) root reads none of the files of the plugins in
+`/var/lib/bob/audit/.config/bob/services.d`, as under `sudo bob`: their services
+reach root without a binary given by its path nor `config_files`, their declared
+ports still used, and an INFO line of the report names each one. Measured on a
+real Linux Mint 22.3 (18 December 2026, `systemd-run`, no login session): with no
+`bob-audit` account, `{"ran_as": "root", "why": "absent"}`; once the account is
+made by the commands `--install-cron` shows, `{"ran_as": "bob-audit"}`; an audit
+started by hand, `null`.
 
 A script written before 0.53.0 has no `BOB_SCHEDULED=1`: its audit runs as root
 until `sudo bob --install-cron` writes it again, and `--manage-cron` says so
@@ -444,6 +454,7 @@ The Slack message includes:
 - A summary line: BOB version, host, score, hardening gap (the `risk` field), and the alert and warning counts
 - The list of ALERT and WARN findings, each with its detail, cut at 2500 characters (an ellipsis marks the cut)
 - A colour-coded attachment: red when there is an alert, orange when there are only warnings, green otherwise
+- A scheduled audit that stayed root (0.54.0): one line under the summary, why — as its report says it
 
 It carries no per-domain scores, and its score is the plain number — it does not show the `≤` of a score that is only a ceiling; the generic envelope below has the fields that say so.
 
@@ -469,6 +480,7 @@ The generic payload is intentionally minimal and stable:
   "warnings": 2,
   "profile": "server",
   "degraded_sections": [],
+  "scheduled_run": null,
   "domain_scores": {"firewall_network": 10, "exposure_services": 9, "access_control": 7, "system_hardening": 8, "health_resilience": 9, "detection": 8},
   "findings": [
     {"level": "ALERT", "key": "ssh.permit_root_login", "message": "Root login allowed via SSH", "qualified_by": [], "detail": "", "note": ""}
@@ -483,6 +495,8 @@ This generic envelope is its **own** flat contract (distinct from the `bob --jso
   - **`profile`** — the audit profile that produced these numbers. Since v0.14.0 the profile changes finding severities, `warnings` and therefore the exit code, so two payloads from the same host can legitimately disagree; without this field nothing explains why. Use it to group or compare hosts.
   - **`degraded_sections`** — the sections whose check raised and were degraded in place instead of aborting the audit (empty list on a healthy run). **This is the field to alert on.** A receiver seeing `score: 9, alerts: 0` cannot otherwise tell a clean host from one where two sections never ran; the exit code deliberately stays driven by the real findings (unless `--target` is set), so a receiver sees the incompleteness here — the `<section>.unavailable` INFO findings are not in the envelope, which carries ALERT and WARN only.
   - **`score_is_upper_bound`** — true when a check could not read its input. The deductions it did not make are **unknown, not zero**, so `score` is a ceiling. An audit run without the privileges it needs reads *higher* than a full one, which is why a monitoring rule on `score` alone can go green on a blinder run. **`unverified`** lists the finding keys behind it, and (v0.16.2) `score_low` / `score_high` bound the true score while `unscored_domains` names the domains blindness removed from the average. Since v0.16.0 `--target N` also fails closed on a bounded score: a gate cannot be satisfied by a ceiling.
+
+  - **`scheduled_run`** (0.54.0) — as in the `bob --json` schema: `null` when the run is not a scheduled one (or BOB cannot tell), `{"ran_as": "bob-audit"}`, or `{"ran_as": "root", "why": …}` when no fitting `bob-audit` account was there (the reasons are listed in `DOCUMENTS/README_TECH.md`).
 
 A reasonable monitoring rule is therefore *"page on `alerts > 0`, and warn separately whenever `degraded_sections` is non-empty"* — the second condition means the audit itself is unhealthy, not the host.
 
@@ -733,8 +747,14 @@ nothing is lost from the journal.
   judge whether a command a member may run (a shell, an editor) gives root
   anyway.
   A member who may run anything is asked, as above; when the rules cannot be
-  read, or name an account BOB does not resolve (a `Runas_Alias`, a group of
-  users), nothing is refused on a guess. Under `sudo bob`, the account named
+  read, or name an account BOB does not resolve (a group of users, a name
+  sudo knows and the host's accounts do not), nothing is refused on a guess.
+  Measured on a real Linux Mint 22.3 (0.54.0, B-103): sudo 1.9.15 lists a
+  `Runas_Alias` already expanded (`(root, alice) ALL`), so BOB reads the names
+  in it; eight sudo rules and eleven doas rules (`permit` then `deny`, `deny`
+  then `permit`, `setenv { … }`, `:group`, `cmd`, `as` another account) — BOB's
+  verdict was each time what sudo or doas did. On a host with both, BOB reads
+  sudo's rules, the tool its `--fix --apply` uses. Under `sudo bob`, the account named
   in the team journal and whose rules are read is the one root measures (the
   login uid), never one the unprivileged side sends (0.53.1).
 

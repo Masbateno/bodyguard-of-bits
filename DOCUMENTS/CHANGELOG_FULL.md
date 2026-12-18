@@ -6,6 +6,171 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.54.0] — 2026-12-18
+
+**Minor — sudo bob: root stops trusting the caller's files (settings, plugins, links);
+scheduled_run; F7 profiles.**
+
+What changes for which host:
+
+- **An account is allowed `sudo bob` (or `doas bob`) and not everything**: security fixes,
+  section 1. The most serious one gave that account root (1.1); every version since 0.45.0,
+  the first to say such an account gets no root, is concerned.
+- **`sudo bob --install-completion`**: the completion file is installed as before; the link
+  `/usr/local/bin/bob` → your `~/.local/bin/bob` is now shown, asked and made through your own
+  sudo or doas, and never made over a `/usr/local/bin/bob` that is a program (1.1).
+- **Plugins in `~/.config/bob/services.d`, under `sudo bob` or a scheduled audit**: root reads
+  none of their files. A plugin found only by a binary given by its path is no longer found; one
+  whose port came from a `config_files` entry uses its declared ports; an INFO line names each
+  such plugin. **BREAKING on those hosts**: findings and score may change (1.3).
+- **A file of `~/.config/bob` that is a link, has more than one name, is another account's or
+  leads out of the home**: under `sudo bob`, the commands still run as root refuse it and say
+  why, exit code 3 (1.4). `--ignore`, `--unignore`, `--reconfigure`, `--test-email` and
+  `--test-webhook` need no root: run without sudo, they read the file as before.
+- **`fs.suid_dumpable=1`** (2 on the Linux Mint measured): the child of `sudo bob` is no longer
+  traceable nor readable by the calling account (1.5).
+- **JSON and webhooks**: a new top-level key `scheduled_run` (section 3).
+- **`--bob-tui`, F7 *Run an audit***: your own profiles, and a line saying how to choose one
+  (section 4).
+- **Any other host**: nothing changes in what BOB shows or scores but the `scheduled_run` key.
+
+### 1. Security — what an account allowed only `sudo bob` could do through its own files
+
+Since 0.45.0, `sudo bob` run by an account splits: root keeps the collections, from a closed list,
+and the audit runs as that account. SECURITY.md said that granting `sudo bob` alone gives no audit
+as root and no way to run commands as root. Measured on a real Linux Mint 22.3 (sudo 1.9.15p5,
+Python 3.12.3, 18 December 2026), with an account allowed only `(root) NOPASSWD: <BOB's launcher>`,
+root still acted through that account's own files. Each case below was reproduced, fixed, then
+replayed with the fixed code on the same machine.
+
+#### 1.1 Critical — `--install-completion` gave root
+
+Root replaced `/usr/local/bin/bob` with a link to the calling account's `~/.local/bin/bob` — a
+file that account writes. With BOB installed for the system at `/usr/local/bin/bob` and the
+account allowed only `sudo /usr/local/bin/bob`, the account put a two-line script at
+`~/.local/bin/bob`, ran `sudo /usr/local/bin/bob --install-completion`, then `sudo
+/usr/local/bin/bob`: the script ran as root (`uid=0`). From then on, anyone running
+`/usr/local/bin/bob` as root ran the account's script. The code dates from 0.1.0; before 0.45.0
+BOB did not claim such an account was limited.
+
+Now (decided with the user): root installs the completion file, BOB's own, as before. The link
+is made by the account: BOB splits, the child — the account, served no operation of root's —
+shows the command (`sudo ln -sfn -- ~/.local/bin/bob /usr/local/bin/bob`, or doas), asks, runs it
+through the account's own sudo or doas, and reads the link again (a code 0 proves nothing). A
+`/usr/local/bin/bob` that is a program, not a link, is never replaced, and BOB says so. Replayed:
+the limited account's own sudo refused the command (its rule covers BOB only), no link, nothing
+ran as root; an account allowed everything got its link; a program in place was left untouched.
+Only root writes the admin-journal line, as before.
+
+#### 1.2 High — a linked `config.conf` was copied into the account's own
+
+Root loaded the account's `~/.config/bob/config.conf` before the split, following a link. Linked
+to a root-only file of `key=value` lines, those lines reached the child, which wrote them into the
+account's own `config.conf` on `-p` (measured: a `psk=` line). Now root reads none of the account's
+settings, profiles or `services.d`; the child reads them, as the account, after the split.
+
+#### 1.3 High/medium — a plugin's files were read by root — BREAKING on hosts with such plugins
+
+To serve the services collection, root loaded the account's `services.d` and read the files a
+plugin named in `detection.config_files`: a plugin naming a root-only file put the port written in
+it into the account's report; an absent file showed nothing — an existence oracle. Now the child
+sends its plugins to root as data (at most 256; one that is not a valid service, or whose id is
+taken, is dropped) and root keeps of each one's detection only its bare binary names and snap
+names, beside its packages, units and declared ports: never a binary given by its path, never a
+`config_files` entry. An INFO line names each plugin whose files root did not read. Under `sudo
+bob` and in a scheduled audit, a plugin found only by a binary given by its path is no longer found,
+and one whose port came from a file uses its declared ports — read in the code; measured with one
+such plugin (found by `/usr/local/bin/<name>` only: *not installed* under `sudo bob`; from a root
+login, found and its port examined). An audit from a root login reads root's own plugins as before.
+
+#### 1.4 The commands still run as root
+
+Run through `sudo bob`, `--install-completion` (its completion file), `--log-max-size`,
+`--reset-baseline`, `--test-email`, `--test-webhook`, `--reconfigure`, `--ignore` and `--unignore`
+run as root, before any split. Only the first three require root; the others work without it,
+as the calling account, and then read its files as before. Found while assembling this release and measured the same way:
+
+- `--test-email`, the address book (`~/.config/bob/emails`) linked to a root-only file, printed
+  that file's first line as the address it could not use.
+- `--reset-baseline`, with `~/.config/bob` linked to a root folder, deleted that folder's
+  `last_baseline.json`.
+
+Under `sudo bob`, when root opens a file of the account's `~/.config/bob`, `~/.local/share/bob` or
+`~/.cache/bob` itself, it now opens it without following a link and takes only a regular file
+with one name, owned by the account or root, that does not lead out of the home; it deletes the
+baseline through a descriptor on the account's own folder, checked the same way. Anything else
+is refused, its reason said (`… is not your own file (a link): BOB, run as root for you, neither
+reads nor writes it. Nothing was changed.`), exit code 3. A dotfile manager that links
+`config.conf` gets that refusal from these commands under `sudo`; run without sudo, the five
+that do not require root follow the link as before.
+
+#### 1.5 The child was traceable where `fs.suid_dumpable=1`
+
+After giving up root, the child's dumpability followed `fs.suid_dumpable`. With 1 the calling
+account read its memory and attached to it, even with `kernel.yama.ptrace_scope=1` (an ancestor
+may attach). Whether a tracer could also have spoken to root in the child's place was not tried — a
+conjecture only (the pipes to root were open in the child; root checks each request). With
+0 or 2 (2 on the Mint measured) it was refused. No password hash was found in the child's memory.
+The child now closes itself (`prctl(PR_SET_DUMPABLE, 0)`) right after giving up root, and stops
+(exit code 3) if it cannot; replayed refused for `suid_dumpable` 0, 1, 2 and `ptrace_scope` 0, 1.
+0.53.1 had written this "reasoned, to be measured".
+
+### 2. The sudo and doas rules of 0.53.1, measured
+
+0.53.1 read a member's rules from `sudo -l` and doas.conf, and said it was not yet measured on a
+real sudo or doas. Measured on the same Mint:
+
+- sudo 1.9.15p5, eight accounts: `(ALL : ALL) ALL`, `(ALL : ALL) NOPASSWD: ALL` and an alias
+  holding root counted full; `(postgres) ALL`, `(user : root) ALL` (runs as that user, with the
+  group root), `(ALL, !root) ALL` and a rule naming BOB only counted limited — each what sudo does.
+- A `Runas_Alias`: sudo 1.9.15 lists it already expanded (`(root, alice) ALL`), so BOB reads the
+  names in it. The 0.53.1 table's "cannot be said" for an alias does not arise with this sudo.
+- opendoas, eleven rules (`permit` then `deny`, `deny` then `permit`, `setenv { … }`, `:group`,
+  `cmd`, `as` another account): BOB's verdict was each time what `doas -n true` did. On a host
+  with both, BOB reads sudo's rules — the tool its `--fix --apply` uses.
+
+### 3. `scheduled_run` in the JSON and the webhooks (B-102)
+
+A scheduled audit that stays root (no fitting `bob-audit` account) said so on its error output
+and in its text report only. The JSON now carries a top-level key, `scheduled_run`: `null` when
+the run is not a scheduled one; `{"ran_as": "bob-audit"}`; or `{"ran_as": "root", "why": …}` with
+the reason (`absent`, `uid0`, …, listed in README_TECH). Additive under `schema_version` "3" (the
+frozen contract allows a new top-level key). The generic webhook carries the same key; Slack's
+text gains a line when the audit ran as root. Measured on the Mint as root (`systemd-run`, no
+login session): no account, `{"ran_as": "root", "why": "absent"}`; after the commands
+`--install-cron` shows, `{"ran_as": "bob-audit"}`; a run by hand, `null`.
+
+### 4. `--bob-tui`, F7: profiles
+
+*Run an audit* offered BOB's profiles only. It now also offers yours (`~/.config/bob/profiles/
+NAME.conf`, as `--profile` reads them), marked *(yours)*, or *(yours, used in place of BOB's)*
+when it has a built-in's name; the folder is named under the list, said empty or unreadable, and
+files whose name is not a profile's are counted, not offered. When no profile is chosen, a line
+above the screen's help says how to choose one. A profile chosen is kept for the audits after, as
+before.
+
+### 5. A plugin's label
+
+Since 0.42.0, a plugin service's label (one BOB has no translation for) showed on screen as
+`[services.labels.<id>]`: the lookup took BOB's "missing key" answer for a translation. It shows
+as the plugin wrote it again. Seen measuring 1.3 on the Mint.
+
+### 6. Repository
+
+`CLAUDE.md`, the instructions file for the development assistant, is no longer in the repository.
+
+### Tests
+
+`test_v0540_root_reads_nothing.py` (34), `test_v0540_root_commands.py` (18),
+`test_v0540_scheduled_run.py` (18), `test_v0540_audit_profiles.py` (11), one in
+`test_v0450_doc_language_parity.py`; 78 mutations (`b103/…` 50, `b102/…` 14, `v054/…` 14), and the
+anchors of three older ones moved with the code. SECURITY, AUTOMATION, README, README_TECH and
+RASPBERRY_PI (EN and FR) say the new behaviour.
+
+**Tests** 34069 → **34463**, mutations 3910 → **3988**, all killed.
+
+---
+
 ## [0.53.1] — 2026-12-18
 
 **Patch — sudo rules for another account or a later doas deny no longer open a

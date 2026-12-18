@@ -9,7 +9,11 @@ every release, not documentation in the strict sense, and stays in English only.
 This guard fails on any new document at the repository root or under
 ``DOCUMENTS/`` that arrives in one language only, and on an exemption that no
 longer names a real file (an exemption must not outlive its document).
-Gitignored working notes (``*.local.md``) are not documents.
+Gitignored working notes (``*.local.md``) are not documents, nor is
+``CLAUDE.md``: kept on the maintainer's machine, out of the repository since
+18 December 2026 (it was English only, exempted, from 3 December 2026) — the
+same tree reads it there and not on the CI runner, and the guard says the same
+in both.
 """
 
 from __future__ import annotations
@@ -21,15 +25,25 @@ ROOT = Path(__file__).resolve().parent.parent
 #: English-only on purpose, with the reason.
 _ENGLISH_ONLY = {
     "DOCUMENTS/SNAPSHOT.md": "a working map of the code, decided on 29 November 2026",
-    "CLAUDE.md": "guidance for Claude Code, not documentation; English only, decided on 3 December 2026",
 }
 
+#: Not documents: local, never tracked (in .git/info/exclude).
+_PRIVATE = {"CLAUDE.md"}
 
-def _documents():
-    for folder in (ROOT, ROOT / "DOCUMENTS"):
+
+def _documents(root=ROOT):
+    for folder in (root, root / "DOCUMENTS"):
         for path in sorted(folder.glob("*.md")):
-            if not path.name.endswith(".local.md"):
-                yield path.relative_to(ROOT).as_posix()
+            if not path.name.endswith(".local.md") and path.name not in _PRIVATE:
+                yield path.relative_to(root).as_posix()
+
+
+def test_a_local_claude_md_is_no_document(tmp_path):
+    # v0.54.0 — on the maintainer's machine, not on the runner: the same answer.
+    (tmp_path / "DOCUMENTS").mkdir()
+    for name in ("CLAUDE.md", "PROTOCOLS.local.md", "README.md", "DOCUMENTS/CI.md"):
+        (tmp_path / name).write_text("x\n")
+    assert list(_documents(tmp_path)) == ["README.md", "DOCUMENTS/CI.md"]
 
 
 def test_every_english_document_has_its_french_version():

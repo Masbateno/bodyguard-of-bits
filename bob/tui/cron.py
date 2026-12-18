@@ -916,8 +916,8 @@ def _curses_choice_screen(stdscr, t, title: str, prompt: str, options: "list[str
             is_cur = (i == sel)
             attr = (_curses.color_pair(1) | _curses.A_BOLD) if (is_cur and has_color) else (_curses.A_REVERSE if is_cur else _curses.A_NORMAL)
             _draw(stdscr, 4 + i, 2, f"  {i + 1}. {opt}  "[:w - 3], attr)
-        if hint:
-            _draw(stdscr, 5 + len(options), 2, hint[:w - 3])
+        for i, line in enumerate(hint.splitlines()):       # v0.54.0 — one row per line
+            _draw(stdscr, 5 + len(options) + i, 2, line[:w - 3])
         _draw_footer(stdscr, t, _menu_keys(len(options)), has_color)
         stdscr.refresh()
         ch_i = _read_key(stdscr)

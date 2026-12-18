@@ -246,6 +246,7 @@
     "top_remotes": "Top remote IPs"
   },
   "services": {
+    "plugin_files_unread": "Plugin {id}: root reads none of its own files (config files, a binary given by its path) for the account running BOB — its declared ports are used.",
     "panorama": {
       "header_service": "SERVICE",
       "header_status": "STATUS",
@@ -1522,6 +1523,14 @@
     "python_deprecated": "Python {running} is deprecated: BOB supports it until at least {until}, then a BREAKING release will require {next} or later."
   },
   "cli": {
+    "not_own_file": "{path} is not your own file ({why}): BOB, run as root for you, neither reads nor writes it. Nothing was changed.",
+    "not_own": {
+      "link": "a link",
+      "not_regular": "not a regular file",
+      "links": "a file with more than one link",
+      "owner": "it is not yours",
+      "outside": "it leads outside your home"
+    },
     "list": {
       "header": "Available --check / --skip sections ({count} total):",
       "prefix_matching": "Prefix matching: 'kernel' matches kernel_hardening and kernel_modules.",
@@ -5088,7 +5097,6 @@
     "installed": "Bash completion installed: {path}",
     "install_failed": "Failed to install completion script: {error}",
     "symlink_created": "Symlink created: {dst} → {src}",
-    "symlink_failed": "Failed to create symlink: {error}",
     "symlink_skipped_missing": "Symlink skipped — bob not found in ~/.local/bin (pipx install?)",
     "symlink_up_to_date": "Symlink already in place: {dst} → {src}",
     "symlink_skipped_no_sudo": "Symlink skipped — run via sudo or doas to detect user binary",
@@ -5097,7 +5105,13 @@
     "enable_hint": "Tip — enable tab-completion (run once): {cmd}",
     "needs_root": "--install-completion requires root.",
     "needs_root_sudo_warning": "'sudo bob' will not work — sudo uses a restricted PATH that does not include pipx binaries.",
-    "needs_root_how": "Copy and run this exact command:"
+    "needs_root_how": "Copy and run this exact command:",
+    "link_offer": "So that sudo finds your bob, this command makes /usr/local/bin/bob a link to it, through your own sudo or doas (BOB, as root, no longer makes it):\n     {cmd}",
+    "link_ask": "Run it now? [y/N]",
+    "link_declined": "Not run. To make the link later: {cmd}",
+    "link_no_tool": "Neither sudo nor doas to make the link through. The command, to run as root: {cmd}",
+    "link_occupied": "{dst} is a program, not a link: BOB never replaces it. Remove it first if your bob should take its place.",
+    "link_not_made": "No link: {dst} does not lead to {src} after the command (code {code})."
   },
   "selection": {
     "bad": "\"{selection}\" is not a selection: a number, numbers separated by commas, a range such as 2-5, or all",
@@ -5989,7 +6003,7 @@
     },
     "audit_home": {
       "title": "Run an audit",
-      "body": "An audit, the command line's own, run from here (F7).\n- Profile, Sections, Exhaustive, Audit language: what the next audit is asked; the command line's defaults (none given, all, no). Its language is the screen's (l) until Enter chooses English or French for the audit alone: its output and its report. A profile chosen is kept for the audits after, as --profile is; the sections always on (firewall, services, ports…) run whatever is ticked.\n- Run the audit: the exact command first (sudo bob -d …, through your own sudo or doas: an audit is root's), then x and y. BOB pauses; the audit runs on the terminal as on the command line — Ctrl+C stops it — and Enter comes back to BOB, on the report it wrote, in --manage-logs's preview.\n- Last report: the newest BOB sees, opened in that preview.\n- Its fixes: the ones --fix --apply runs, to choose (Enter).\n\nNothing runs without its command shown and y."
+      "body": "An audit, the command line's own, run from here (F7).\n- Profile, Sections, Exhaustive, Audit language: what the next audit is asked; the command line's defaults (none given, all, no). Its language is the screen's (l) until Enter chooses English or French for the audit alone: its output and its report. A profile, BOB's or yours (~/.config/bob/profiles), chosen is kept for the audits after, as --profile is; the sections always on (firewall, services, ports…) run whatever is ticked.\n- Run the audit: the exact command first (sudo bob -d …, through your own sudo or doas: an audit is root's), then x and y. BOB pauses; the audit runs on the terminal as on the command line — Ctrl+C stops it — and Enter comes back to BOB, on the report it wrote, in --manage-logs's preview.\n- Last report: the newest BOB sees, opened in that preview.\n- Its fixes: the ones --fix --apply runs, to choose (Enter).\n\nNothing runs without its command shown and y."
     },
     "audit_sections": {
       "title": "The sections of the audit",
@@ -7284,6 +7298,13 @@
     "title": "Run an audit",
     "row_profile": "Profile: {profile}",
     "profile_saved": "none given — the one kept: {profile}",
+    "profile_how": "No profile given: Enter on the Profile line chooses one — BOB's or yours — as --profile does.",
+    "profile_yours": "{name} (yours)",
+    "profile_yours_instead": "{name} (yours, used in place of BOB's)",
+    "profile_folder": "Yours: the profiles (NAME.conf) in {folder}.",
+    "profile_folder_none": "Yours would be in {folder} (NAME.conf): none there.",
+    "profile_folder_unread": "Yours are not listed: {folder} could not be read.",
+    "profile_skipped": "Not offered, their name not a profile's (letters, digits, . _ -): {count} file(s) there.",
     "profile_detected": "none given — BOB's choice (desktop on a graphical host, server otherwise)",
     "row_sections": "Sections: {sections}",
     "sections_all": "all",

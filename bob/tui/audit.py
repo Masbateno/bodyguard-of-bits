@@ -24,8 +24,10 @@ Like every module under bob/tui, this one never imports curses at top level.
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
+from typing import NamedTuple
 
 from bob.tui import _keys
 
@@ -81,6 +83,51 @@ def profiles() -> "list[str]":
     """The profiles BOB ships, by name."""
     from bob.profiles import _BUILTIN_PROFILES_DIR
     return sorted(p.stem for p in _BUILTIN_PROFILES_DIR.glob("*.conf"))
+
+
+#: v0.54.0 — a personal profile's name, as the picker offers it: what a file
+#: name says on the screen without a control character, a blank or a hidden
+#: file's dot.
+_PROFILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+
+
+class Personal(NamedTuple):
+    """The person's own profiles (the folder --profile searches first), as
+    read: their names; the folder refused (``unreadable``: none listed, and
+    said); the ``.conf`` files not offered, their name not a profile's."""
+
+    names: "list[str]"
+    unreadable: bool
+    skipped: int
+
+
+def personal_profiles() -> Personal:
+    """v0.54.0 — asked by the user (18 December 2026): the profiles --profile
+    takes from ``~/.config/bob/profiles``, beside BOB's own. iterdir, never
+    glob: a glob answers nothing to a refused folder."""
+    from bob._fs import strict_is_file
+    from bob.profiles import _USER_PROFILES_DIR
+    try:
+        entries = sorted(_USER_PROFILES_DIR.iterdir())
+    except (FileNotFoundError, NotADirectoryError):
+        return Personal([], False, 0)
+    except OSError:
+        return Personal([], True, 0)
+    names, skipped = [], 0
+    for entry in entries:
+        if not entry.name.endswith(".conf"):
+            continue
+        try:
+            if not strict_is_file(entry):
+                continue
+        except OSError:
+            skipped += 1
+            continue
+        if _PROFILE_NAME.match(entry.name[:-5]):
+            names.append(entry.name[:-5])
+        else:
+            skipped += 1
+    return Personal(names, False, skipped)
 
 
 def sections() -> "list[str]":
@@ -253,7 +300,12 @@ def run(stdscr, config, t) -> int:
         if cursor not in rows:
             cursor = ROWS.index("run")
         body = _home_rows(t, choices, last)
-        body += [("", "body")] + _fl._wrap([("  " + _said(t, "how"), "info")], stdscr.getmaxyx()[1])
+        said = [("  " + _said(t, "how"), "info")]
+        if not choices.profile:
+            # v0.54.0 — asked by the user (18 December 2026): none given, the
+            # line says one can be (Enter on Profile), as --profile does.
+            said.insert(0, ("  " + t("audit_tui.profile_how"), "info"))
+        body += [("", "body")] + _fl._wrap(said, stdscr.getmaxyx()[1])
         _fl._draw(stdscr, curses, t, title, body, _HOME_KEYS, has_color, 0, cursor, status)
         status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
@@ -297,15 +349,39 @@ def _said(t, key: str, **kw) -> str:
 
 
 def _pick_profile(stdscr, t, choices: Choices) -> str:
-    """The profile, among BOB's own — or none given (BOB's choice). Said: an
-    explicit profile is kept for the audits after (as --profile is)."""
+    """The profile, among BOB's own and the person's (v0.54.0) — or none
+    given (BOB's choice). Said: an explicit profile is kept for the audits
+    after (as --profile is); where the person's are, or that their folder
+    could not be read, or how many of its files are not offered."""
+    from bob.profiles import _USER_PROFILES_DIR
+    from bob.sysinfo import get_user_home
     from bob.tui.cron import _curses_choice_screen
-    names = profiles()
-    options = [t("audit_tui.profile_none")] + names
+    builtin, mine = profiles(), personal_profiles()
+    folder = str(_USER_PROFILES_DIR)
+    if _USER_PROFILES_DIR.is_relative_to(get_user_home()):
+        folder = "~/" + _USER_PROFILES_DIR.relative_to(get_user_home()).as_posix()
+    names = builtin + [n for n in mine.names if n not in builtin]
+    options = [t("audit_tui.profile_none")]
+    for name in names:
+        if name not in mine.names:
+            options.append(name)
+        elif name in builtin:
+            options.append(t("audit_tui.profile_yours_instead", name=name))
+        else:
+            options.append(t("audit_tui.profile_yours", name=name))
+    hint = [t("audit_tui.profile_kept")]
+    if mine.unreadable:
+        hint.append(t("audit_tui.profile_folder_unread", folder=folder))
+    elif mine.names:
+        hint.append(t("audit_tui.profile_folder", folder=folder))
+    else:
+        hint.append(t("audit_tui.profile_folder_none", folder=folder))
+    if mine.skipped:
+        hint.append(t("audit_tui.profile_skipped", count=mine.skipped))
     current = names.index(choices.profile) + 1 if choices.profile in names else 0
     picked = _curses_choice_screen(stdscr, t, "  bob --bob-tui    " + t("audit_tui.title"),
                                    t("audit_tui.profile_prompt"), options, current,
-                                   hint=t("audit_tui.profile_kept"))
+                                   hint="\n".join(hint))
     if picked is not None:
         choices.profile = "" if picked == 0 else names[picked - 1]
     return ""

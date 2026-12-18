@@ -83,7 +83,14 @@ def read_text_capped(
     # pointing it at /proc.
     data_parts: "list[str]" = []
     remaining = max_bytes + 1
-    with path.open(encoding=encoding, errors=errors) as fh:
+    # v0.54.0 (B-103) — root reading in the BOB folders of the account behind
+    # sudo or doas reads only that account's own file (bob/sysinfo.py).
+    from bob import sysinfo
+    if sysinfo.root_reads_for_the_account(path):
+        fh = os.fdopen(sysinfo.open_the_accounts_own(path), encoding=encoding, errors=errors)
+    else:
+        fh = path.open(encoding=encoding, errors=errors)
+    with fh:
         while remaining > 0:
             chunk = fh.read(min(remaining, _READ_CHUNK))
             if not chunk:

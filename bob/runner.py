@@ -229,6 +229,18 @@ _ALWAYS_ON_SECTIONS:  tuple[str, ...] = tuple(s.name for s in _SECTIONS if s.alw
 from bob._v090_renames import SECTION_RENAMES_V090 as _RENAMED_SECTIONS_V090
 
 
+def plugin_files_unread(registry, t) -> "CheckResult":
+    """v0.54.0 (B-103) — one INFO per plugin that names files of its own:
+    split from root, root read none of them for this account."""
+    from bob.registry import reads_files
+    result = CheckResult()
+    for plugin in registry.plugins():
+        if reads_files(plugin):
+            result.info(message=t("services.plugin_files_unread", id=plugin.id),
+                        key="services.plugin_files_unread")
+    return result
+
+
 def _requires_exhaustive(_snapshot, t=None, *, section_name: str) -> "CheckResult":
     """The one finding of a slow section asked for by name without --exhaustive."""
     result = CheckResult()
@@ -924,6 +936,14 @@ def run_checks(
         registry, ufw_rules=ufw_network, loopback_ports=loopback_only_ports,
         all_listening_ports=all_listening_ports,
     )
+    # v0.54.0 (B-103) — split from root, the plugins went to root stripped
+    # of the files they name (bob/registry.py): said, plugin by plugin.
+    from bob import _collector as _split
+    if _split._IN_CHILD:
+        _unread = plugin_files_unread(registry, t)
+        if _unread.findings:
+            engine.apply(_unread, section="services")
+            display_result(_unread, report, config.verbose, quiet=config.quiet, recurrence=_pr)
     audited_ports: set[str] = set()
 
     _SEVERITY_ORDER = {"critical": 0, "critique": 0, "high": 1, "élevé": 1,

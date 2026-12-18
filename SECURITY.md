@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.53.x         | ✅ current          |
+| 0.54.x         | ✅ current          |
+| 0.53.x         | ❌ end of life      |
 | 0.52.x         | ❌ end of life      |
 | 0.49.x         | ❌ end of life      |
 | 0.48.x         | ❌ end of life      |
@@ -176,15 +177,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.53.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.54.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.54.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.55.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.52.x is end-of-life as of the day 0.53.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.52.x
-must `pipx upgrade bodyguard-of-bits` to v0.53.x.
+**v0.53.x is end-of-life as of the day 0.54.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.53.x
+must `pipx upgrade bodyguard-of-bits` to v0.54.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -474,9 +475,49 @@ BOB makes three assumptions about its operating environment:
      so. That account thus reads the masters' addresses and the summaries it
      sends. Without the account, root sends, and the mail says why. The
      immediate mails (each action, the first of the day, a change of the
-     masters) are still sent by root at the moment of the action. Still run as root: `--install-completion`,
-     `--log-max-size` and `--reset-baseline`, and `--fix-journal`, which only
-     reads. With a team declared, a
+     masters) are still sent by root at the moment of the action.
+     **Since 0.54.0** (B-103, measured on a real Linux Mint 22.3) root reads
+     nothing of the calling account's own BOB files: its `config.conf`,
+     profiles and `services.d` are read by the child, as that account,
+     after the split. Read by root, a `config.conf` linked to a file only
+     root may read put that file's `key=value` lines into the child, which
+     wrote them back into the account's own `config.conf` on `-p`. The
+     services the child declares in `services.d` reach root as data — at
+     most 256, an entry that is not a valid service or whose id is taken
+     dropped — stripped of every file of the account's choosing: root keeps
+     bare binary names and snap names, never a binary given by its path nor
+     a `config_files` entry (one naming a file only root may read put a port
+     written in it into the report; its absence answered whether the file
+     exists). An INFO line names each plugin whose files root did not read;
+     its declared ports are still used. Where root still opens a file of the
+     account's `~/.config/bob`, `~/.local/share/bob` or `~/.cache/bob`
+     itself (`--ignore`, `--log-max-size`, `--reconfigure`,
+     `--test-webhook`), it opens it without following a link, and only a
+     regular file with a single link, owned by root or the account, not
+     leading out of the home; anything else is refused, its reason said,
+     nothing changed, exit code 3. Once it has become the account, the child
+     closes itself to the account (`prctl(PR_SET_DUMPABLE, 0)`: neither its memory read nor a trace) and stops, exit
+     code 3, if it cannot: with `fs.suid_dumpable=1` the account could read
+     its memory and trace it — even with `ptrace_scope=1` — measured, and
+     now refused for `suid_dumpable` 0, 1 and 2. Found while assembling
+     0.54.0 and measured the same way: `--install-completion` replaced
+     `/usr/local/bin/bob` with a link to the account's `~/.local/bin/bob`, a
+     file that account writes — an account allowed only `sudo
+     /usr/local/bin/bob` put a script there, and the next `sudo bob` ran it as
+     root. Root now installs only the completion file (BOB's own); the link is
+     made by the account, split from root and served no operation, through
+     its own sudo or doas, the command shown and confirmed, the link read
+     again; a `/usr/local/bin/bob` that is a program is never replaced.
+     `--test-email` printed the first line of a root-only file the address
+     book was linked to: the book is read like `config.conf` above.
+     `--reset-baseline` deleted, through a linked `~/.config/bob`, the file of
+     that name in a root folder: it now deletes through a descriptor on the
+     account's own folder (not a link, inside the home, owned by the account
+     or root). Still run as root: the completion file of
+     `--install-completion`, `--log-max-size`, `--reset-baseline`,
+     `--test-email`, `--test-webhook`, `--reconfigure`, `--ignore` and
+     `--unignore`, each reading the account's files as above, and
+     `--fix-journal`, which only reads. With a team declared, a
      member whose sudo or doas rules do not grant every command is refused
      outside their perimeter (BOB does not judge whether a command they may
      run gives root anyway), and
@@ -498,7 +539,7 @@ BOB crosses three trust boundaries during a run:
 
 | Boundary                       | Inbound to BOB                       | BOB-side defense                                                 |
 |--------------------------------|--------------------------------------|------------------------------------------------------------------|
-| **User-controlled config**     | `~/.config/bob/config.conf`, `services.d/*.json`, `checks.d/*.py`, `profiles/*.conf` | Strict JSON Schema validation (`bob/data/schemas/`), ANSI sanitization (`bob.plugin_checks`), file size limits, Python identifier check on `config_key` |
+| **User-controlled config**     | `~/.config/bob/config.conf`, `services.d/*.json`, `checks.d/*.py`, `profiles/*.conf` | Strict JSON Schema validation (`bob/data/schemas/`), ANSI sanitization (`bob.plugin_checks`), file size limits, Python identifier check on `config_key`; under `sudo bob`, read by the calling account's process, never by root, and a plugin's own files never read by root (0.54.0) |
 | **System file content**        | `/etc/ssh/sshd_config`, `/var/log/auth.log`, cron files, sudoers… | Bounded reads (`errors='replace'`, size caps, max-line counts), regex never anchors on user content, `_C_LOCALE_ENV` for subprocess to avoid locale-dependent parsing |
 | **Subprocess output**          | `ufw status`, `ss -tulnp`, `iptables -L`, `journalctl`, `openssl x509` … | All subprocess calls have `timeout=`, capture mode, no `shell=True` anywhere — `--fix` runs each command as an argv list and refuses one that needs a shell — output never `eval`'d or interpolated into another command |
 

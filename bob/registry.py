@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterator
 
@@ -103,7 +103,11 @@ def shown_label(label: str, t) -> str:
     """
     key = "services.labels." + service_label_to_subkey(label)
     text = t(key)
-    return text if isinstance(text, str) and text and not text.startswith(key) else label
+    # v0.54.0 — BOB's t() says a missing key as "[key]": a plugin's label (no
+    # translation) showed as "[services.labels.<id>]" on every screen since
+    # 0.42.0 (seen measuring B-103 on a real Mint, 18 December 2026).
+    missing = not isinstance(text, str) or not text or text.startswith(key) or text == f"[{key}]"
+    return label if missing else text
 
 
 # ---------------------------------------------------------------------------
@@ -369,16 +373,18 @@ class ServiceRegistry:
         services: Ordered list of Service objects.
     """
 
-    def __init__(self, services: list[Service]) -> None:
+    def __init__(self, services: list[Service], plugin_ids: "frozenset[str]" = frozenset()) -> None:
         self._services: list[Service] = services
         self._by_id: dict[str, Service] = {s.id: s for s in services}
+        #: v0.54.0 (B-103) — the ids that came from the person's services.d.
+        self._plugin_ids = frozenset(plugin_ids)
 
     # ------------------------------------------------------------------
     # Factory
     # ------------------------------------------------------------------
 
     @classmethod
-    def load(cls, path: Path | None = None) -> "ServiceRegistry":
+    def load(cls, path: Path | None = None, plugins: bool = True) -> "ServiceRegistry":
         """
         Load and validate the services registry from a JSON file.
 
@@ -429,9 +435,15 @@ class ServiceRegistry:
 
         # Merge user plugins from services.d/
         # IMPORTANT: plugins must be loaded before cls() so _by_id includes plugin services.
-        _load_plugins(services, ids_seen)
+        # v0.54.0 (B-103) — *plugins* False: BOB's own services alone. Root
+        # serving a split never reads the person's services.d (measured on a
+        # real Mint, 18 December 2026: a plugin naming a root-only file got
+        # its port into the audit of an account allowed only `sudo bob`).
+        builtin = len(services)
+        if plugins:
+            _load_plugins(services, ids_seen)
 
-        return cls(services)
+        return cls(services, frozenset(s.id for s in services[builtin:]))
 
     # ------------------------------------------------------------------
     # Public API
@@ -440,6 +452,10 @@ class ServiceRegistry:
     def all(self) -> list[Service]:
         """Return all services in definition order."""
         return list(self._services)
+
+    def plugins(self) -> list[Service]:
+        """v0.54.0 (B-103) — the services the person's services.d added."""
+        return [s for s in self._services if s.id in self._plugin_ids]
 
     def get(self, service_id: str) -> Service | None:
         """
@@ -468,3 +484,48 @@ class ServiceRegistry:
 
     def __iter__(self) -> Iterator[Service]:
         return iter(self._services)
+
+
+# ---------------------------------------------------------------------------
+# v0.54.0 (B-103) — a split's plugins: read by the child, taken back by root
+# ---------------------------------------------------------------------------
+
+#: The most plugin services a child may send root.
+MAX_SENT_PLUGINS = 256
+
+
+def as_sent(service: Service) -> dict:
+    """A plugin service as the child sends it to root: the JSON shape
+    ``Service.from_dict`` reads back."""
+    d = service.detection
+    return {"id": service.id, "label": service.label, "packages": list(service.packages),
+            "services": list(service.services), "ports": list(service.ports), "risk": service.risk,
+            "detection": {"binary": list(d.binary), "snap": list(d.snap), "config_files": list(d.config_files)}}
+
+
+def reads_files(service: Service) -> bool:
+    """Whether a service names files of its own: config files, or a binary
+    by its path. Root reads neither for a plugin it is sent."""
+    return bool(service.detection.config_files) or any("/" in b for b in service.detection.binary)
+
+
+def taken_from_the_child(entries: list, ids_taken: "set[str]") -> "list[Service]":
+    """The plugin services a child sent, as root takes them: each checked as
+    a plugin file's entry is, a duplicate id or an invalid entry left out —
+    and stripped of every file it names (its config files, a binary given by
+    its path): root never reads, for an account, a file that account chose.
+    Its declared ports and names (packages, units, commands found on PATH,
+    snaps) stay."""
+    taken: "list[Service]" = []
+    for entry in entries[:MAX_SENT_PLUGINS]:
+        try:
+            service = Service.from_dict(entry)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if service.id in ids_taken:
+            continue
+        ids_taken.add(service.id)
+        d = service.detection
+        taken.append(replace(service, detection=Detection(
+            binary=tuple(b for b in d.binary if "/" not in b), snap=d.snap, config_files=())))
+    return taken

@@ -81,6 +81,74 @@ def redirected_out_of_home(lexical: "str | Path", real: "str | None") -> bool:
     return real is None or not _within(real, os.path.realpath(home))
 
 
+#: v0.54.0 (B-103) — BOB's own folders in a home.
+_BOBS_OWN = (".config/bob", ".local/share/bob", ".cache/bob")
+
+
+#: Why a file is not the account's own: its ``reason`` -> the words of the error.
+_NOT_OWN = {"link": "a link", "not_regular": "not a regular file", "links": "a file of more than one link",
+            "owner": "not owned by the account", "outside": "outside the account's home"}
+
+
+class NotTheAccountsOwn(OSError):
+    """v0.54.0 (B-103) — root, reading for the account behind sudo or doas,
+    refused a file in that account's BOB folders; ``reason`` one of _NOT_OWN."""
+
+    def __init__(self, reason: str, path: "str | Path"):
+        super().__init__(errno.EPERM, _NOT_OWN[reason], str(path))
+        self.reason = reason
+
+
+def root_reads_for_the_account(path: "str | Path") -> bool:
+    """Root, run by an account behind sudo or doas, about to read a file in
+    that account's BOB folders (settings, ignore list, history, baseline…)."""
+    if os.geteuid() != 0 or not invoking_user_name():
+        return False
+    home = os.path.abspath(str(get_user_home()))
+    lexical = os.path.abspath(str(path))
+    return any(_within(lexical, os.path.join(home, d)) for d in _BOBS_OWN)
+
+
+def open_the_accounts_own(path: "str | Path") -> int:
+    """v0.54.0 (B-103) — a descriptor on the account's own file, for root.
+
+    Measured on a real Mint (18 December 2026): an account allowed only
+    ``sudo bob`` linked its config.conf to a root-only file; root read it and
+    ``-p`` wrote that file's lines into the account's config.conf (and
+    ``--ignore`` copies the whole of what it read back into ignore.yml).
+    Opened here: never through a link (O_NOFOLLOW), never outside the home (a
+    linked parent: the descriptor's real path), a regular file of one link (a
+    hard link to another's file has two), owned by the account — or by root,
+    as older versions left some. Anything else raises
+    :class:`NotTheAccountsOwn`; O_NONBLOCK: a FIFO does not hold root."""
+    import pwd
+    import stat
+    try:
+        fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise NotTheAccountsOwn("link", path) from exc
+        raise
+    try:
+        st = os.fstat(fd)
+        try:
+            owners = {0, pwd.getpwnam(invoking_user_name()).pw_uid}
+        except KeyError:
+            owners = {0}
+        reason = ("not_regular" if not stat.S_ISREG(st.st_mode)
+                  else "links" if st.st_nlink != 1
+                  else "owner" if st.st_uid not in owners
+                  else "outside" if redirected_out_of_home(path, fd_real_path(fd))
+                  else "")
+        if reason:
+            raise NotTheAccountsOwn(reason, path)
+        os.set_blocking(fd, True)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 class RedirectedOutOfHome(OSError):
     """A write under the invoking user's home, refused: it resolves outside it."""
 
@@ -608,3 +676,54 @@ def _awall_banner() -> str:
     if not st.readable:
         return "?"
     return ", ".join(st.enabled) if st.enabled else "-"
+
+
+def unlink_the_accounts_own(path: "str | Path") -> None:
+    """v0.54.0 (B-103) — root deletes a file of the account's BOB folders for
+    it (``--reset-baseline``) through a descriptor on its folder: the folder
+    not a link, inside the home once resolved (a linked parent: the
+    descriptor's real path), owned by the account or root; then the name
+    removed in that folder — a link there is removed, never followed.
+
+    Measured on a real Mint (18 December 2026): an account allowed only
+    ``sudo bob`` made ~/.config/bob a link to a root folder, and
+    ``sudo bob --reset-baseline`` deleted that folder's last_baseline.json.
+    Not root reading for another account: a plain unlink, as before."""
+    if not root_reads_for_the_account(path):
+        os.unlink(str(path))
+        return
+    import pwd
+    folder, name = os.path.split(os.path.abspath(str(path)))
+    try:
+        dfd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise NotTheAccountsOwn("link", folder) from exc
+        raise
+    try:
+        try:
+            owners = {0, pwd.getpwnam(invoking_user_name()).pw_uid}
+        except KeyError:
+            owners = {0}
+        if os.fstat(dfd).st_uid not in owners:
+            raise NotTheAccountsOwn("owner", folder)
+        if redirected_out_of_home(folder, fd_real_path(dfd)):
+            raise NotTheAccountsOwn("outside", folder)
+        os.unlink(name, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+
+
+def not_the_accounts_own(path: "str | Path") -> "NotTheAccountsOwn | None":
+    """v0.54.0 (B-103) — before root writes a file of the account's BOB
+    folders for it: why it is not that account's own, or None (absent, or
+    its own, or BOB not reading for another account)."""
+    if not root_reads_for_the_account(path) or not os.path.lexists(str(path)):
+        return None
+    try:
+        os.close(open_the_accounts_own(path))
+    except NotTheAccountsOwn as exc:
+        return exc
+    except OSError:
+        return None
+    return None
