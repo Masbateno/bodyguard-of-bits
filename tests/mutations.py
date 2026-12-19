@@ -311,8 +311,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/cis-reference-count-stale",
         file="DOCUMENTS/README_TECH.md",
-        old="241 entries (92 formal CIS, 135 best-practice, 7 Docker, 7 Kubernetes)",
-        new="178 entries (92 formal CIS, 135 best-practice, 7 Docker, 7 Kubernetes)",
+        old="242 entries (92 formal CIS, 136 best-practice, 7 Docker, 7 Kubernetes)",
+        new="178 entries (92 formal CIS, 136 best-practice, 7 Docker, 7 Kubernetes)",
         kills=(f"{_CLAIMS}::TestTheCataloguesMatch",),
         reason="the count drifted by 18 entries across several releases",
     ),
@@ -895,7 +895,7 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/locale-key-total-stale",
         file="DOCUMENTS/SNAPSHOT.md",
-        old="locale auto-detect (POSIX), 6712 keys EN/FR",
+        old="locale auto-detect (POSIX), 6724 keys EN/FR",
         new="locale auto-detect (POSIX), 3123 keys EN/FR",
         kills=(f"{_LIVECOUNT}::test_no_document_misstates_the_locale_key_total",),
         reason="the locale total sat at '2014 keys' against files holding 2595 "
@@ -935,8 +935,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/explain-count-stale-beside-dated-note",
         file="DOCUMENTS/SNAPSHOT.md",
-        old="`--explain` TUI + `EXPLAIN_KEYS` (241 keys, 62 prefixes) + `EXPLAIN_KEY_ALIASES`",
-        new="`--explain` TUI + `EXPLAIN_KEYS` (241 keys, 61 prefixes) + `EXPLAIN_KEY_ALIASES`",
+        old="`--explain` TUI + `EXPLAIN_KEYS` (242 keys, 62 prefixes) + `EXPLAIN_KEY_ALIASES`",
+        new="`--explain` TUI + `EXPLAIN_KEYS` (242 keys, 61 prefixes) + `EXPLAIN_KEY_ALIASES`",
         kills=(f"{_SWEEP}::test_no_counter_in_a_current_state_document_is_stale[DOCUMENTS/SNAPSHOT.md]",),
         reason="a stale prefix count on a SNAPSHOT row that also cites a release "
                "was invisible to the sweep for several releases",
@@ -2194,8 +2194,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/cis-breakdown-mis-split",
         file="DOCUMENTS/README_TECH.md",
-        old="241 entries (92 formal CIS, 135 best-practice, 7 Docker, 7 Kubernetes)",
-        new="241 entries (86 formal CIS, 135 best-practice, 7 Docker, 7 Kubernetes)",
+        old="242 entries (92 formal CIS, 136 best-practice, 7 Docker, 7 Kubernetes)",
+        new="242 entries (86 formal CIS, 136 best-practice, 7 Docker, 7 Kubernetes)",
         kills=(f"{_LIVECOUNT}::"
                "test_the_readme_tech_cis_breakdown_matches_the_live_categories",),
         reason="v0163 checks only that the parts sum to the total, so a wrong "
@@ -6460,8 +6460,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id='docs/dev-cis-breakdown-unguarded',
         file='DOCUMENTS/README_DEV_FR.md',
-        old='241 entrées : 92 CIS formels, 135 best-practice, 7 Docker, 7 Kubernetes)',
-        new='241 entrées : 87 CIS formels, 120 best-practice, 7 Docker, 7 Kubernetes)',
+        old='242 entrées : 92 CIS formels, 136 best-practice, 7 Docker, 7 Kubernetes)',
+        new='242 entrées : 87 CIS formels, 120 best-practice, 7 Docker, 7 Kubernetes)',
         kills=('tests/test_v0211_live_count_claims.py::test_the_readme_tech_cis_breakdown_matches_the_live_categories',),
         reason='README_DEV_FR said 89 best-practice and README_DEV 94 while the live count was 95; no guard read that form',
     ),
@@ -16899,8 +16899,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id='readme-tech/uniform-count-elsewhere',
         file='DOCUMENTS/README_TECH.md',
-        old='and 117 apply equally to every profile',
-        new='and 116 apply equally to every profile',
+        old='and 118 apply equally to every profile',
+        new='and 117 apply equally to every profile',
         kills=('tests/test_v0163_readme_tech_claims.py::TestTheCataloguesMatch::test_the_profile_differentiated_key_counts[en]', ),
         reason='the 0.34.0 assembly found 116 in the sentence while 117 appeared elsewhere',
     ),
@@ -20524,8 +20524,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id='b055/plugin-invoker-not-passed',
         file='bob/_sandbox.py',
-        old='            args=(str(plugin_path), q, _invoker_identity(), *_plugin_place(plugin_path)),\n',
-        new='            args=(str(plugin_path), q, None, *_plugin_place(plugin_path)),\n',
+        old='            args=(str(plugin_path), q, _invoker_identity(), *_plugin_place(plugin_path), expected_sha),\n',
+        new='            args=(str(plugin_path), q, None, *_plugin_place(plugin_path), expected_sha),\n',
         kills=('tests/test_v0440_plugins_drop_root.py::test_the_runner_hands_the_invoking_account_to_the_child',),
         reason='the account behind sudo must reach the child that runs plugins',
     ),
@@ -20540,8 +20540,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id='b055/plugin-source-read-by-name',
         file='bob/_sandbox.py',
-        old='        with builtins.open(fd, "r", encoding="utf-8", closefd=True) as f:\n',
-        new='        with builtins.open(plugin_path, "r", encoding="utf-8") as f:\n',
+        old='        with builtins.open(fd, "rb", closefd=True) as f:\n',
+        new='        with builtins.open(plugin_path, "rb") as f:  # mutated: read by name again\n',
         kills=('tests/test_v0440_plugins_drop_root.py::test_the_worker_reads_the_source_from_the_descriptor_it_checked',),
         reason='read by name again the file could be swapped after the check',
     ),
@@ -25688,7 +25688,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         new='if v.lower() in () else v',
         kills=('tests/test_v0480_ssh_knowledge_screen.py::test_an_old_value_name_sshd_prints_is_said_as_such',),
         reason="OpenSSH 9.6's without-password would be shown bare, a value the panel's list does not name",
-    ),    Mutation(
+    ),
+    Mutation(
         id='b070/block-of-a-flush-left-line-unsaid',
         file='bob/tui/ssh_knowledge.py',
         old='if s.line.block and s.state not in ("in_block", "match_all"):',
@@ -29687,8 +29688,8 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id='kernel/modprobe-reloaded',
         file='bob/config_files.py',
-        old='    if f.tool == "kernel" and f.kind == "modprobe":',
-        new='    if False:',
+        old='    if f.tool == "kernel" and f.kind == "modprobe":\n        return None, "reload_modprobe"',
+        new='    if False:\n        return None, "reload_modprobe"',
         kills=('tests/test_v0510_kernel_config.py::test_sysctl_files_applied_by_sysctl_system_modprobe_s_never_reloaded',),
         reason='v0.51.0 — sysctl --system proposed after a modprobe file: nothing it applies',
     ),
@@ -33208,5 +33209,169 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         new='            if False and now is not None and (now.st_dev, now.st_ino) != (before.st_dev, before.st_ino):\n',
         kills=('tests/test_v0550_safe_writes.py::test_a_file_replaced_during_the_edit_is_not_overwritten',),
         reason="v0.55.0 — a file replaced since the edit began must not be overwritten",
+    ),
+    Mutation(
+        id='b112/require-all-granted-not-read-as-open',
+        file='bob/cups_knowledge.py',
+        old='            return "unknown" if auth_gates else "all"   # all granted, no mandatory auth\n',
+        new='            return "unknown"   # all granted, no mandatory auth\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_require_all_granted_is_read_as_open_to_all',),
+        reason="v0.56.0 (B-112) — a <Location> with `Require all granted` and no mandatory auth opens it "
+               "to everyone; missing that reading would let a network-open admin path go unflagged",
+    ),
+    Mutation(
+        id='c01/authtype-refilter-drops-satisfy-any',
+        file='bob/checks/cups.py',
+        old='            loc.path for loc in _ck.locations(text) if loc.grant == "all"\n',
+        new='            loc.path for loc in _ck.locations(text) if loc.grant == "all" and loc.authtype.lower() in ("", "none")\n',
+        kills=('tests/test_v0210_cups_service.py::TestFromSystemParsing::test_satisfy_any_with_basic_auth_reaches_the_open_finding',),
+        reason="v0.56.0 (C-01) — _grant_of already folds AuthType and Satisfy into `all`; re-filtering on "
+               "AuthType here drops a block opened by a permissive address rule under `Satisfy any`",
+    ),
+    Mutation(
+        id='c01/authtype-does-not-gate-open-address',
+        file='bob/cups_knowledge.py',
+        old='    auth_gates = bool(authtype) and authtype.strip().lower() != "none" and not satisfy_any\n',
+        new='    auth_gates = False  # mutated: an AuthType no longer gates an open address\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_an_authtype_without_satisfy_any_gates_an_open_address_to_unknown',
+               'tests/test_v0510_cups_knowledge.py::test_require_all_granted_with_an_authtype_is_unknown_not_open'),
+        reason="v0.56.0 (C-01) — an AuthType with the default Satisfy requires auth on top of an open "
+               "address rule (and on top of Require all granted); ignoring it would read an auth-gated "
+               "block as open to everyone",
+    ),
+    Mutation(
+        id='c02/deny-allow-partial-deny-not-unknown',
+        file='bob/cups_knowledge.py',
+        old='            if denies and not allow_all:\n                return "unknown"             # a partial Deny carves someone out, nothing re-admits all\n',
+        new='            if False and denies and not allow_all:\n                return "unknown"             # a partial Deny carves someone out, nothing re-admits all\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_classic_order_deny_allow_a_partial_deny_is_not_everyone',),
+        reason="v0.56.0 (C-02, refined) — `Order deny,allow` is allow-by-default; a partial Deny (a subnet) "
+               "carves that subnet out, so the block is not open to EVERYONE — reading it `all` overstates it",
+    ),
+    Mutation(
+        id='b112/deny-all-override-ignored',
+        file='bob/cups_knowledge.py',
+        old='            if deny_all:\n                return "restricted"          # Allow all then Deny all → the Deny wins\n',
+        new='            if False and deny_all:\n                return "restricted"          # Allow all then Deny all → the Deny wins\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_classic_order_allow_deny_with_allow_all_is_open',),
+        reason="v0.56.0 (B-112) — `Order allow,deny` with `Allow all` AND `Deny all` is not open to "
+               "everyone (the Deny wins); ignoring the Deny all would raise a false positive",
+    ),
+    Mutation(
+        id='b112/allow-deny-partial-deny-overstated-as-all',
+        file='bob/cups_knowledge.py',
+        old='            if denies:\n                return "unknown"             # Allow all but a partial Deny carves someone out\n',
+        new='            if False and denies:\n                return "unknown"             # Allow all but a partial Deny carves someone out\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_classic_order_allow_deny_allow_all_with_a_partial_deny_is_not_everyone',),
+        reason="v0.56.0 (B-112, refined) — `Order allow,deny` with `Allow all` and a partial Deny admits "
+               "everyone but that subnet, so it is not open to EVERYONE — reading it `all` overstates it",
+    ),
+    Mutation(
+        id='b112/deny-allow-deny-all-not-restricted',
+        file='bob/cups_knowledge.py',
+        old='            if deny_all and not allow_all:\n                return "restricted"          # Deny all, not overridden by an Allow all\n',
+        new='            if False and deny_all and not allow_all:\n                return "restricted"          # Deny all, not overridden by an Allow all\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_classic_order_deny_allow_a_partial_deny_is_not_everyone',),
+        reason="v0.56.0 (B-112) — `Order deny,allow` with a `Deny all` not overridden by an `Allow all` "
+               "closes the block; ignoring that would read a fully-denied block as open",
+    ),
+    Mutation(
+        id='b112/open-address-ignores-partial-deny',
+        file='bob/cups_knowledge.py',
+        old='    open_by_address = allow_all and not denies\n',
+        new='    open_by_address = allow_all  # mutated: a partial Deny no longer narrows the open address\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_satisfy_any_allow_all_with_a_partial_deny_is_not_everyone',),
+        reason="v0.56.0 (B-112) — under `Satisfy any` the address branch opens the block only when it "
+               "plainly admits everyone; an `Allow all` with a partial Deny does not, so it is `unknown`",
+    ),
+    Mutation(
+        id='b112/satisfy-any-not-read',
+        file='bob/cups_knowledge.py',
+        old='        if satisfy_any:\n',
+        new='        if False:  # mutated: Satisfy any ignored, a named Require read as restricted\n',
+        kills=('tests/test_v0510_cups_knowledge.py::test_satisfy_any_with_a_permissive_allow_is_open_not_restricted',),
+        reason="v0.56.0 (B-112) — `Satisfy any` lets the address rule grant access on its own; ignoring "
+               "it reads a block as `restricted` when `Allow from all` leaves it open to everyone",
+    ),
+    Mutation(
+        id='b112/open-location-exposure-not-gated',
+        file='bob/checks/cups.py',
+        old='        paths = ", ".join(snapshot.open_locations)\n        if snapshot.listens_non_loopback:\n',
+        new='        paths = ", ".join(snapshot.open_locations)\n        if False:  # mutated: a network-reachable open location is not warned\n',
+        kills=('tests/test_v0210_cups_service.py::TestOpenLocations::test_open_location_on_a_networked_cupsd_warns_and_names_it',),
+        reason="v0.56.0 (B-112) — an open <Location> on a network-reachable cupsd must WARN and deduct, "
+               "not drop to the localhost-only INFO",
+    ),
+    Mutation(
+        id='b113/no-reboot-marker-for-grub',
+        file='bob/config_files.py',
+        old='    if f.tool == "grub":\n        return "takes_effect_reboot"\n',
+        new='    if f.tool == "grub":\n        return ""  # mutated: no reboot marker\n',
+        kills=('tests/test_v0510_grub.py::test_the_screen_says_the_change_takes_effect_only_after_a_reboot',),
+        reason="v0.56.0 (B-113) — update-grub remakes grub.cfg but the running kernel keeps its boot "
+               "settings until the next boot; the screen must say a reboot is needed, not imply it is live",
+    ),
+    Mutation(
+        id='b113/no-initramfs-marker-for-modprobe',
+        file='bob/config_files.py',
+        old='    if f.tool == "kernel" and f.kind == "modprobe":\n        return "takes_effect_initramfs"\n',
+        new='    if f.tool == "kernel" and f.kind == "modprobe":\n        return ""  # mutated: no initramfs marker\n',
+        kills=('tests/test_v0510_kernel_config.py::test_a_modprobe_change_may_need_an_initramfs_rebuild_and_a_reboot',),
+        reason="v0.56.0 (B-113) — a modprobe.d option built into the initramfs is not made live by a "
+               "module reload; the screen must say the initramfs is rebuilt and the host rebooted",
+    ),
+    Mutation(
+        id='b114/init-master-seized-by-limited-account',
+        file='bob/team.py',
+        old='        if account != "root" and full_sudo(account) is not True:\n            raise TeamError("init_not_full_sudo", account=account)\n',
+        new='        if False:\n            raise TeamError("init_not_full_sudo", account=account)\n',
+        kills=('tests/test_v0430_team.py::test_init_is_refused_for_an_account_not_read_as_full_sudo',),
+        reason="v0.56.0 (B-114) — init creates the team's authority, so it must fail closed: a BOB-limited "
+               "account, or one whose rules cannot be read, must not name itself master and seize the perimeter",
+    ),
+    Mutation(
+        id='b114/root-session-bootstrap-reads-sudo-rules',
+        file='bob/team.py',
+        old='        if account != "root" and full_sudo(account) is not True:\n',
+        new='        if full_sudo(account) is not True:\n',
+        kills=('tests/test_v0430_team.py::test_init_from_a_direct_root_session_needs_no_sudo_rules',),
+        reason="v0.56.0 (B-114) — a direct root session must bootstrap the team without reading root's "
+               "sudo/doas rules (root often has none, e.g. doas on Alpine), yet is plainly privileged",
+    ),
+    Mutation(
+        id='t03/parent-plugin-read-unbounded',
+        file='bob/_sandbox.py',
+        old='        if len(raw) > _MAX_PLUGIN_READ:\n            raise SandboxRejected(\n                f"Plugin {plugin_path.name!r} exceeds {_MAX_PLUGIN_READ // 1024} KB",\n',
+        new='        if False:\n            raise SandboxRejected(\n                f"Plugin {plugin_path.name!r} exceeds {_MAX_PLUGIN_READ // 1024} KB",\n',
+        kills=('tests/test_v0440_plugin_links.py::test_the_parent_refuses_a_plugin_larger_than_the_cap',),
+        reason="v0.56.0 — the parent must bound the plugin read: a file grown past the inventory cap, or "
+               "one reaching run() with no inventory, must be refused, not read whole into BOB's memory",
+    ),
+    Mutation(
+        id='t03/worker-plugin-read-unbounded',
+        file='bob/_sandbox.py',
+        old='        if len(raw) > _MAX_PLUGIN_READ:\n            result_queue.put(_worker_error(plugin_path, "plugin.sandbox.too_big",\n',
+        new='        if False:\n            result_queue.put(_worker_error(plugin_path, "plugin.sandbox.too_big",\n',
+        kills=('tests/test_v0440_plugin_links.py::test_the_worker_refuses_a_plugin_larger_than_the_cap',),
+        reason="v0.56.0 — the worker must bound its own read before the digest gate, so a file swapped for "
+               "a huge one after the parent's check does not run away with the worker's memory",
+    ),
+    Mutation(
+        id='b068/plugin-digest-not-rechecked',
+        file='bob/_sandbox.py',
+        old='            if _hashlib.sha256(raw).hexdigest() != expected_sha:\n',
+        new='            if _hashlib.sha256(raw).hexdigest() == expected_sha:  # mutated: accept swapped bytes\n',
+        kills=('tests/test_v0440_plugin_links.py::test_the_worker_refuses_bytes_not_matching_the_validated_digest',),
+        reason="v0.56.0 (B-068) — the worker must run only the bytes the parent validated; a file "
+               "swapped between validation and execution (digest mismatch) must be refused, not run",
+    ),
+    Mutation(
+        id='s05/oversize-reply-unbounded',
+        file='bob/_collector.py',
+        old='    if size > _MAX_REPLY:  # defence in depth: a corrupt length prefix must not drive a giant read\n        raise CollectionFailed("CollectorGone", "the root collector sent an oversize reply")\n',
+        new='    if False:  # mutated: the oversize-reply guard removed\n        raise CollectionFailed("CollectorGone", "the root collector sent an oversize reply")\n',
+        kills=('tests/test_v0450_collector.py::test_an_oversize_reply_prefix_ends_the_service_without_reading_the_body',),
+        reason="v0.56.0 (S-05) — a corrupt length prefix on the trusted root->child reply must be "
+               "refused before a giant read, not drive an unbounded pickle.loads",
     ),
 )

@@ -749,6 +749,10 @@ def propose_reload(stdscr, curses, t, f, done: str) -> str:
     from bob import config_files as C
     from bob.tui import _chrome
     command, note = C.reload_for(f)
+    # v0.56.0 (B-113) — beyond the reload, the change that holds only after a
+    # reboot (a regenerated grub.cfg) says so, uniformly, on every screen.
+    reboot = C.reboot_note(f)
+    tail = (" " + t(f"config_files.{reboot}")) if reboot else ""
     # v0.51.0 — a restart said a restart (cups.service cannot reload).
     word = "restart" if command and "restart" in command else \
         "apply" if command and command[:2] == ["sysctl", "--system"] else \
@@ -760,8 +764,8 @@ def propose_reload(stdscr, curses, t, f, done: str) -> str:
         if code != 0:
             return _chrome.refused(done + " " + t(f"config_ui.{word}_failed", code=code, last=last))
         return _chrome.done(done + " " + t({"reload": "config_ui.reloaded", "restart": "config_ui.restarted",
-                                            "apply": "config_ui.applied", "generate": "config_ui.generated"}[word]))
-    return _chrome.done(done + (" " + t(f"config_files.{note}") if note else ""))
+                                            "apply": "config_ui.applied", "generate": "config_ui.generated"}[word]) + tail)
+    return _chrome.done(done + (" " + t(f"config_files.{note}") if note else "") + tail)
 
 
 def _copies(stdscr, curses, t, has_color, f) -> str:

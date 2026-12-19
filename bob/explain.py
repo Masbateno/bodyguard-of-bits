@@ -302,6 +302,7 @@ _EXPLAIN_GROUPS: list[tuple[str, list[str]]] = [
     ]),
     ("CUPS", [
         "cups.listen_exposed",
+        "cups.location_open_exposed",
     ]),
     ("Mount hardening", [
         "mount_hardening.options_missing",

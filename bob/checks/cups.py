@@ -94,6 +94,10 @@ class CupsSnapshot:
     listen_values:        list[str] = field(default_factory=list)
     listens_non_loopback: bool = False
     browsing_on:          bool = False
+    #: v0.56.0 (B-112) — paths of <Location> blocks whose own directives grant
+    #: access to everyone with no authentication (read conservatively, not
+    #: resolved across blocks; see cups_knowledge.locations).
+    open_locations:       list[str] = field(default_factory=list)
     #: v0.30.0 — route_localnet (iptables_nftables._route_localnet): whether
     #: the network reaches 127.0.0.0/8; None when not read.
     loopback_reachable:   "bool | None" = False
@@ -131,6 +135,17 @@ class CupsSnapshot:
                 continue
             if _BROWSING_RE.match(line):
                 snap.browsing_on = True
+
+        # v0.56.0 (B-112) — the <Location> blocks that open access to everyone
+        # with no authentication, read on their own directives.
+        from bob import cups_knowledge as _ck
+        # v0.56.0 (C-01) — "all" from _grant_of already means "open to everyone
+        # with no authentication required" (it folds in AuthType and Satisfy),
+        # so filtering again on AuthType here would drop a block opened by a
+        # permissive address rule under `Satisfy any`.
+        snap.open_locations = [
+            loc.path for loc in _ck.locations(text) if loc.grant == "all"
+        ]
         return snap
 
 
@@ -254,5 +269,28 @@ def check_cups(snapshot: CupsSnapshot, t: TranslationFunc | None = None) -> Chec
             message=_t("cups.browsing_off"),
             key="cups.browsing_off",
         )
+
+    # --- Open <Location> blocks (B-112) --------------------------------------
+    # Only the unambiguous case: a block that grants access to everyone with no
+    # authentication. WARN when the service is reachable from the network, INFO
+    # when it is localhost-only. BOB names the blocks; it does not resolve the
+    # effective access across Locations, and leaves the fix to the admin.
+    if snapshot.open_locations:
+        paths = ", ".join(snapshot.open_locations)
+        if snapshot.listens_non_loopback:
+            result.warn_with_deduction(
+                key="cups.location_open_exposed",
+                message=_t("cups.location_open_exposed", paths=paths),
+                reason=_t("cups.location_open_exposed_reason", paths=paths),
+                points=1,
+                detail=_t("cups.location_open_exposed_detail"),
+                nature="action",
+            )
+        else:
+            result.info(
+                message=_t("cups.location_open_local", paths=paths),
+                detail=_t("cups.location_open_local_detail"),
+                key="cups.location_open_local",
+            )
 
     return result

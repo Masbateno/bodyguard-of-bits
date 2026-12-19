@@ -174,3 +174,68 @@ def test_the_checked_file_is_read_through_the_same_inode(plugin):
         assert len(rec.flags) == 2 and rec.flags[0] & os.O_PATH and not rec.flags[1] & os.O_PATH
     finally:
         os.close(fd)
+
+
+def test_the_worker_refuses_bytes_not_matching_the_validated_digest(plugin):
+    # v0.56.0 (B-068): the parent validates the plugin on a controlled
+    # descriptor and binds those bytes with a SHA-256 digest; the worker reads
+    # its own descriptor and refuses anything that does not match — so a file
+    # swapped between the parent's validation and the worker's read is not run.
+    # Driven in a spawned subprocess: _worker_main strips os and sets rlimits in
+    # its own process before the digest gate, so it must never run in pytest's.
+    import hashlib
+    import multiprocessing as mp
+
+    ctx = mp.get_context("spawn")
+    q = ctx.Queue()
+    wrong = hashlib.sha256(b"not the bytes the parent validated").hexdigest()
+    proc = ctx.Process(
+        target=sb._worker_main,
+        args=(str(plugin), q, None, os.path.realpath(plugin), None, wrong),
+    )
+    proc.start()
+    proc.join(timeout=30)
+    assert not proc.is_alive()
+    status, payload = q.get(timeout=5)
+    assert status == "error"
+    assert payload["key"] == "plugin.sandbox.not_run_replaced"
+
+
+def test_the_read_cap_matches_the_inventory_size_limit():
+    # v0.56.0 — the sandbox reads at most _MAX_PLUGIN_READ; it must stay equal to
+    # the size the inventory (plugin_checks) stat-checks, or a plugin the
+    # inventory accepts could be refused on read, or vice versa.
+    assert sb._MAX_PLUGIN_READ == pc._MAX_PLUGIN_SIZE
+
+
+def test_the_parent_refuses_a_plugin_larger_than_the_cap(tmp_path):
+    # v0.56.0 (from the 19 December 2026 review) — a file that grew past the
+    # inventory's cap, or one reaching run() with no inventory, is refused on a
+    # bounded read rather than pulled whole into the parent's memory.
+    big = tmp_path / "big.py"
+    big.write_text(_PLUGIN + "#" + "x" * (sb._MAX_PLUGIN_READ + 100))
+    with pytest.raises(sb.SandboxRejected) as err:
+        sb.SandboxRunner().run(big)
+    assert err.value.locale_key == "plugin.sandbox.too_big"
+
+
+def test_the_worker_refuses_a_plugin_larger_than_the_cap(tmp_path):
+    # v0.56.0 — the worker bounds its own read too, before the digest gate, so a
+    # file swapped for a huge one after the parent's check does not run away
+    # with the worker's memory either. Driven in a spawned subprocess (the
+    # worker strips os and sets rlimits in its own process).
+    import multiprocessing as mp
+
+    big = tmp_path / "big.py"
+    big.write_text(_PLUGIN + "#" + "x" * (sb._MAX_PLUGIN_READ + 100))
+    ctx = mp.get_context("spawn")
+    q = ctx.Queue()
+    proc = ctx.Process(
+        target=sb._worker_main,
+        args=(str(big), q, None, os.path.realpath(big), None, None),
+    )
+    proc.start()
+    proc.join(timeout=30)
+    assert not proc.is_alive()
+    status, payload = q.get(timeout=5)
+    assert status == "error" and payload["key"] == "plugin.sandbox.too_big"

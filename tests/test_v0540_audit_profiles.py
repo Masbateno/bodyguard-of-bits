@@ -102,7 +102,7 @@ def test_without_a_folder_bob_s_alone_and_where_yours_would_be():
     frame = scr.frames[0]
     for n, name in enumerate(screen.profiles(), start=2):
         assert f"{n}. {name}  \n" in frame
-    assert "6." not in frame
+    assert "6. " not in frame
     assert "\n  Yours would be in ~/.config/bob/profiles (NAME.conf): none there." in frame
     assert choices.profile == ""
 
@@ -124,7 +124,7 @@ def test_one_of_bob_s_names_taken_by_a_file_of_yours_is_said_once(mine):
     frame = scr.frames[0]
     assert "3. desktop (yours, used in place of BOB's)" in frame
     assert frame.count("desktop") == 1
-    assert "6." not in frame
+    assert "6. " not in frame
     assert choices.profile == "desktop"
 
 
@@ -154,7 +154,7 @@ def test_files_whose_name_is_not_a_profile_s_are_counted_not_offered(mine):
     (d / "dir.conf").mkdir()
     scr, _ = pick("1")
     frame = scr.frames[0]
-    assert "6. ok (yours)" in frame and "7." not in frame
+    assert "6. ok (yours)" in frame and "7. " not in frame
     assert "\x1b" not in frame and "hidden" not in frame and "bad name" not in frame and "dir" not in frame
     assert "Not offered, their name not a profile's (letters, digits, . _ -): 3 file(s) there." in frame
     assert screen.personal_profiles() == screen.Personal(["ok"], False, 3)

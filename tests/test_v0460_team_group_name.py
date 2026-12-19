@@ -380,6 +380,9 @@ def _creation(host, monkeypatch, *items):
     monkeypatch.setattr(screen._keys, "complete_escape", lambda s, c, ch: ch)
     monkeypatch.setattr("bob.manage_logs._init_colors_ml", lambda: False)
     monkeypatch.setattr(team, "_actor", lambda: "alice")
+    # v0.56.0 (B-114) — the creator is a legitimate full-sudo admin; init now
+    # fails closed otherwise (tested on its own in test_v0430_team).
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: True)
     scr = _Screen(keys(*items))
     assert screen.run(scr, None, i18n.t) == 0
     return scr

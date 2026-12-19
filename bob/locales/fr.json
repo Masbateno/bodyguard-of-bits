@@ -1997,7 +1997,8 @@
       "not_run_not_regular": "Greffon {plugin} non exécuté : pas un fichier ordinaire",
       "not_run_replaced": "Greffon {plugin} non exécuté : ce n'est plus le fichier que BOB a vérifié (remplacé ou redirigé depuis)",
       "not_run_outside_home": "Greffon {plugin} non exécuté : il aboutit hors du dossier personnel de l'appelant",
-      "not_run_unopened": "Greffon {plugin} non exécuté : il n'a pas pu être ouvert ({error})"
+      "not_run_unopened": "Greffon {plugin} non exécuté : il n'a pas pu être ouvert ({error})",
+      "too_big": "Greffon {plugin} non exécuté : plus grand que {limit} Ko"
     }
   },
   "explain": {
@@ -3484,6 +3485,11 @@
         "title": "Le service d'impression CUPS écoute sur le réseau",
         "why": "Le cupsd.conf livré n'écoute que sur localhost. Quand cupsd lie une adresse routable (Listen 0.0.0.0:631, une vraie IP, *:631, ou un simple Port), le service d'impression est joignable depuis le réseau. CUPS a un long historique de vulnérabilités exploitables à distance (la chaîne cups-browsed/foomatic de 2024 étant la plus récente largement médiatisée), donc un cupsd inutilement exposé sur le réseau est une vraie surface d'attaque.",
         "how": "À moins de servir délibérément des imprimantes à d'autres hôtes, relier CUPS à localhost :\n  sudo cupsctl --no-remote-any\n  sudo systemctl restart cups\n\nOu éditer /etc/cups/cupsd.conf pour que les seules lignes Listen soient `Listen localhost:631` et `Listen /run/cups/cups.sock`, puis redémarrer cups. Si l'impression distante est nécessaire, restreindre l'accès avec des règles Location/Allow et une règle pare-feu limitant le 631 aux hôtes de confiance."
+      },
+      "location_open_exposed": {
+        "title": "Un <Location> CUPS ouvre l'accès à tout le monde, et cupsd est sur le réseau",
+        "why": "Un bloc <Location> de cupsd.conf dont les directives propres ouvrent l'accès à tout le monde — `Require all granted`, ou le classique `Order allow,deny` avec `Allow all` et aucun `Deny`, ou `Order deny,allow` sans rien de refusé — combiné à l'absence d'AuthType signifie que quiconque atteint le port peut utiliser ce chemin. Quand cupsd écoute en plus au-delà de localhost, c'est quiconque sur le réseau : pour /admin c'est l'administration à distance, pour / toute l'interface. BOB lit les directives propres de chaque bloc ; il ne résout pas l'accès effectif que cupsd calcule entre Locations qui se recouvrent et portées <Limit>, donc il ne signale que ce cas sans ambiguïté d'ouverture à tous.",
+        "how": "Ouvrir /etc/cups/cupsd.conf et revoir le ou les blocs <Location> nommés. Les restreindre aux hôtes qui en ont besoin et exiger une authentification — pour l'administration, typiquement :\n  <Location /admin>\n    AuthType Default\n    Require user @SYSTEM\n    Order allow,deny\n  </Location>\n\net restreindre l'adresse d'écoute (voir le constat Listen) et le pare-feu. BOB n'édite pas les blocs d'accès à votre place : leur résolution dépend de l'ordre, de la portée <Limit> et de la politique effective, donc le changement est à faire et à vérifier avec `cupsd -t` avant de redémarrer cups."
       }
     },
     "mount_hardening": {
@@ -4237,7 +4243,12 @@
     "listen_localhost_localnet_unread": "CUPS n'écoute que sur localhost ; route_localnet n'a pas pu être lu — que le service d'impression soit exposé au réseau n'est pas établi",
     "browsing_on": "Le Browsing CUPS est activé — les imprimantes sont annoncées/consommées sur le réseau (cups-browsed)",
     "browsing_on_detail": "Browsing On active cups-browsed, qui annonce et ajoute automatiquement les imprimantes partagées sur le réseau (UDP 631). C'était le vecteur de la chaîne RCE cups-browsed de 2024. Si vous ne dépendez pas de la découverte automatique d'imprimantes, mettre `Browsing Off` dans /etc/cups/cupsd.conf (et envisager de désactiver le service cups-browsed). Aucune déduction de score — note d'information.",
-    "browsing_off": "Le Browsing CUPS est désactivé — aucune annonce d'imprimante sur le réseau"
+    "browsing_off": "Le Browsing CUPS est désactivé — aucune annonce d'imprimante sur le réseau",
+    "location_open_exposed": "Un <Location> CUPS ouvre l'accès à tout le monde sans authentification ({paths}) — et cupsd écoute sur une adresse réseau",
+    "location_open_exposed_reason": "un <Location> ({paths}) ouvre l'accès à tous sans AuthType, et cupsd écoute sur une adresse réseau (le filtrage éventuel de ce port par un pare-feu est évalué séparément)",
+    "location_open_exposed_detail": "Le ou les blocs <Location> nommés de /etc/cups/cupsd.conf ouvrent l'accès à tout le monde par leurs directives propres (Require all granted, ou Order allow,deny avec Allow all et aucun Deny, ou Order deny,allow sans rien de refusé) et ne posent aucun AuthType, alors que cupsd écoute au-delà de localhost. Pour /admin c'est l'administration à distance ; pour / toute l'interface. BOB lit les directives propres de chaque bloc — il ne résout pas l'accès effectif entre Locations et portées <Limit> — donc revoyez et restreignez vous-même le ou les blocs (exiger une authentification, limiter les hôtes), puis validez avec `cupsd -t` et redémarrez cups.",
+    "location_open_local": "Un <Location> CUPS ouvre l'accès à tout le monde sans authentification ({paths}) — localhost seulement pour l'instant",
+    "location_open_local_detail": "Le ou les blocs <Location> nommés ouvrent l'accès à tout le monde par leurs directives propres sans AuthType, mais cupsd n'écoute que sur localhost, donc ce n'est pas joignable depuis le réseau tel que configuré. Si un Listen au-delà de localhost était ajouté, cela deviendrait ouvert à distance. Revoyez le ou les blocs dans /etc/cups/cupsd.conf et exigez une authentification pour tout ce qui dépasse la commodité locale."
   },
   "smtp": {
     "not_installed": "Aucun MTA détecté (Postfix/Exim/Sendmail) — pas de serveur mail local",
@@ -5319,6 +5330,7 @@
       "usage": "Usage : bob --team | --team init | --team grant COMPTE ATTR[,ATTR] | --team revoke COMPTE ATTR[,ATTR] | --team remove COMPTE | --team handover COMPTE | --team master add|remove COMPTE | --team mail ADRESSE|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NOM | --team mail-summary | --team key EMPREINTE|none",
       "exists": "Une déclaration d'équipe existe déjà ({path}).",
       "init_no_login": "Aucune session pour nommer le maître (login uid non défini) : lancez-la depuis votre propre session, avec sudo.",
+      "init_not_full_sudo": "Seul un compte aux droits sudo ou doas complets — autorisé à tout exécuter en root — peut déclarer l'équipe et se nommer maître ; {account} ne les a pas, ou BOB ne peut pas les lire. Amorce l'équipe depuis une session root directe.",
       "no_declaration": "Aucune déclaration d'équipe ({path}) : d'abord sudo bob --team init.",
       "is_master": "{account} est le maître et a tous les attributs.",
       "not_member": "{account} n'est pas dans la déclaration d'équipe.",
@@ -6460,7 +6472,9 @@
     },
     "reload_cups_not_running": "CUPS ne tourne pas : il lira le fichier à son démarrage.",
     "reload_modprobe": "Ses lignes valent au prochain chargement du module ; un module chargé maintenant le reste jusqu'à son déchargement ou au prochain démarrage. Un initramfs garde sa propre copie de modprobe.d (mkinitramfs, d'initramfs-tools, la copie) : BOB ne le refait pas — update-initramfs -u le refait.",
-    "reload_grub_no_cfg": "Aucun grub.cfg à refaire n'a été trouvé : lancez vous-même update-grub ou grub-mkconfig -o <grub.cfg>."
+    "reload_grub_no_cfg": "Aucun grub.cfg à refaire n'a été trouvé : lancez vous-même update-grub ou grub-mkconfig -o <grub.cfg>.",
+    "takes_effect_reboot": "Le noyau en cours garde son menu de démarrage et sa ligne de commande jusqu'au prochain démarrage : redémarrez pour que cela prenne effet.",
+    "takes_effect_initramfs": "Si cette option est lue au démarrage précoce depuis l'initramfs, elle n'y tient qu'après reconstruction de l'initramfs (update-initramfs -u, ou dracut -f) et redémarrage de l'hôte."
   },
   "config_ui": {
     "title": "Fichiers de configuration",

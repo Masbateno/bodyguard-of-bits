@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.55.x         | ✅ courante         |
+| 0.56.x         | ✅ courante         |
+| 0.55.x         | ❌ fin de vie       |
 | 0.54.x         | ❌ fin de vie       |
 | 0.53.x         | ❌ fin de vie       |
 | 0.52.x         | ❌ fin de vie       |
@@ -184,17 +185,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.55.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.56.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.56.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.57.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.54.x est en fin de vie le jour où 0.55.0 sort**, selon la politique
+**v0.55.x est en fin de vie le jour où 0.56.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.54.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.55.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.55.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.56.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks
@@ -562,6 +563,14 @@ Si BOB est packagé pour une distro qui supporte le MAC (AppArmor sur Ubuntu/Deb
   - Un tel profil DOIT autoriser la lecture sur `/etc/`, `/proc/`, `/sys/`, `/var/log/`, `~/.config/bob/`, `~/.ssh/` ; les capacités `setuid` et `setgid` (depuis la 0.45.0, root rend ses droits au compte appelant) ; l'exécution du `sudo` ou du `doas` du compte appelant pour `--fix --apply` ; et l'exécution des outils système que BOB invoque (pare-feu, systemd/journal, framework audit, politique MAC, durcissement noyau, antivirus, scan rootkit, NTP, Secure Boot, gestionnaire de paquets) — `bob/checks/` nomme chacun de ceux qu'il lance. Un échantillon représentatif : `ufw`, `ss`, `iptables`, `ip6tables`, `nft`, `systemctl`, `journalctl`, `openssl`, `smartctl`, `fwupdmgr`, `aa-status`, `sestatus`, `mokutil`, `bootctl`, `sysctl`, `ip`, `swapon`, `timedatectl`, `chronyc`, `rkhunter`, `chkrootkit`, `clamscan`, `freshclam`, `aide`, `auditctl`, `fail2ban-client`, `postconf`, `snap`, `dpkg`, `apt-cache`.
   - Le trafic réseau sortant (HTTPS) doit être autorisé pour le lookup d'IP publique et la livraison webhook, sauf si les déploiements reposent exclusivement sur le mode `--offline`.
   - Recommander l'installation de BOB avec `pipx` (chemin d'installation upstream par défaut) afin qu'il vive dans `~/.local/pipx/venvs/bodyguard-of-bits/` plutôt que dans un environnement Python système partagé.
+
+### Exécution en root : le paquet et son interpréteur doivent appartenir à root
+
+Quand BOB tourne en root (`sudo bob`), le processus root importe et exécute le code de BOB avant et pendant la collecte. La bascule vers le compte appelant n'y change rien : un module Python, ou l'interpréteur lui-même, installé là où un compte non privilégié peut l'écrire est du code root dès que cette installation est lancée avec `sudo`. C'est une précondition de déploiement que BOB ne peut pas imposer seul.
+
+  - Sur un hôte multi-utilisateur, installer BOB depuis un paquet système, ou dans un environnement virtuel possédé par root, de sorte que ni le paquet, ni son interpréteur ou venv, ni aucune entrée de son chemin d'import ne soit inscriptible par un compte non privilégié.
+  - Une installation `pip --user`, un environnement virtuel inscriptible, ou un checkout de développement dans le dossier d'un utilisateur conviennent pour un audit non privilégié ou un compte unique de pleine confiance, mais ne doivent pas être le code lancé par `sudo bob`.
+  - Cela reflète la frontière de confiance des greffons et du retour arrière : le code que root exécute est de confiance ; ce qu'il lit de l'hôte ne l'est pas.
 
 ## Ce que signalent les scanners statiques de paquets
 

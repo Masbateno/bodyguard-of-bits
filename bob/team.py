@@ -34,6 +34,14 @@ survives sudo and su. No login uid (cron, a service): the action is not
 attributed — carried out, written as such, never attributed by default. A
 direct root login is an account like any other (decided).
 
+v0.56.0 (B-114) — ``--team init`` is the one exception that fails closed: it
+*creates* the authority rather than measuring against it, so a BOB-limited
+account (full sudo False) or an unreadable rule set (None) is refused. The
+escape hatch is a direct root session (the actor is then ``root``, which a
+limited account can never present) — enough on its own, without reading root's
+sudo/doas rules, since root often has none yet is plainly privileged. See
+:func:`command`.
+
 What BOB sees: only its own actions. An edit of sshd_config by hand, a ufw run
 by hand, escape it — auditd's business.
 
@@ -1035,6 +1043,21 @@ def command(args: "list[str]", t, *, ask=None, say=None) -> "list[str]":
         account = _actor()
         if account is None:
             raise TeamError("init_no_login")
+        # v0.56.0 (B-114, decided with the user, 19 December 2026) — init is the
+        # one team command that *creates* the authority instead of measuring
+        # against it, so it fails closed: a BOB-limited account (full_sudo
+        # False) must not seize the master role — that would take the B-055
+        # step-3 refusal off itself — and an unreadable rule set (None) is
+        # refused too. The escape hatch is a direct root session: the actor is
+        # then "root" (the login uid, which survives sudo/su, so a limited
+        # account can never present it), and that is enough on its own — we do
+        # NOT read root's sudo/doas rules, because root often has none (e.g.
+        # doas on Alpine, where full_sudo("root") is False) yet is plainly
+        # privileged. Before any declaration gate() passes silently, so this
+        # grants the caller nothing it lacked; it stops a squat that would lock
+        # the intended master out and mislabel the team.
+        if account != "root" and full_sudo(account) is not True:
+            raise TeamError("init_not_full_sudo", account=account)
         decl = Declaration(master=account)
         new_digest = write(decl)
         _record(t, "team", say=say, op="init", account=account, attributes=[], digest=new_digest,

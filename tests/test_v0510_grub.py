@@ -348,6 +348,16 @@ def test_the_assisted_edit_writes_then_proposes_grub_cfg_s_making(grub, monkeypa
     assert seen(scr, "Read after this file, so their lines win:") and seen(scr, "50-cloud.cfg.")
 
 
+def test_the_screen_says_the_change_takes_effect_only_after_a_reboot(grub, monkeypatch):
+    # v0.56.0 (B-113): update-grub remakes grub.cfg now, but the running kernel
+    # keeps its boot menu and command line until the next boot — propose_reload
+    # surfaces config_files.reboot_note so every screen says so uniformly.
+    typed(monkeypatch, "10")
+    scr = run("7", "2", "a", DOWN, ENTER, "w", "y", "y", ESC, ESC, "q")
+    assert grub["reloads"] == [["update-grub"]]
+    assert seen(scr, "reboot for this to take effect")
+
+
 def test_a_line_inside_a_block_is_left_to_e(grub, monkeypatch):
     # GRUB_SAVEDEFAULT is the fourth field; its only line is inside if … fi.
     scr = run("7", "2", "a", DOWN, DOWN, DOWN, ENTER, "d", ESC, ESC, ESC, "q")

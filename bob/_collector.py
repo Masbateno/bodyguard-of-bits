@@ -816,6 +816,7 @@ def _resolve(module: str, path: str):
 # ---------------------------------------------------------------------------
 
 _MAX_REQUEST = 2 << 20     # a ufw rule set travels up: bounded
+_MAX_REPLY = 256 << 20     # a reply (journal excerpt, file read) travels down: bounded (v0.56.0)
 
 
 def _send_request(wfile, op: str, kwargs: dict) -> None:
@@ -847,6 +848,8 @@ def _read_reply(rfile) -> tuple:
     if len(head) != 8:
         raise CollectionFailed("CollectorGone", "the root collector ended")
     (size,) = struct.unpack("<Q", head)
+    if size > _MAX_REPLY:  # defence in depth: a corrupt length prefix must not drive a giant read
+        raise CollectionFailed("CollectorGone", "the root collector sent an oversize reply")
     return pickle.loads(rfile.read(size))  # from root: the trusted direction
 
 

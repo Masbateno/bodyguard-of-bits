@@ -80,6 +80,38 @@ class TestBrowsing:
 
 
 # ---------------------------------------------------------------------------
+# Open <Location> blocks (B-112)
+# ---------------------------------------------------------------------------
+
+class TestOpenLocations:
+    def test_open_location_on_a_networked_cupsd_warns_and_names_it(self):
+        """The guard: a Location granting all with no auth, reachable, WARNs."""
+        snap = CupsSnapshot(cfg_present=True, readable=True,
+                            listen_values=["0.0.0.0:631"], listens_non_loopback=True,
+                            open_locations=["/admin"])
+        result = check_cups(snap)
+        assert FindingLevel.WARN in _levels_of(result, "cups.location_open_exposed")
+        assert sum(d.points for d in result.deductions) >= 1
+        assert "/admin" in _get_finding(result, "cups.location_open_exposed").message
+        assert "cups.location_open_local" not in _keys(result)
+
+    def test_open_location_localhost_only_is_info(self):
+        snap = CupsSnapshot(cfg_present=True, readable=True,
+                            listen_values=["localhost:631"], listens_non_loopback=False,
+                            open_locations=["/"])
+        result = check_cups(snap)
+        assert _get_finding(result, "cups.location_open_local").level == FindingLevel.INFO
+        assert "cups.location_open_exposed" not in _keys(result)
+
+    def test_no_open_location_says_nothing_about_it(self):
+        snap = CupsSnapshot(cfg_present=True, readable=True,
+                            listen_values=["0.0.0.0:631"], listens_non_loopback=True)
+        keys = _keys(check_cups(snap))
+        assert "cups.location_open_exposed" not in keys
+        assert "cups.location_open_local" not in keys
+
+
+# ---------------------------------------------------------------------------
 # Loopback detection polarity
 # ---------------------------------------------------------------------------
 
@@ -126,3 +158,25 @@ class TestFromSystemParsing:
     def test_browsing_on_parsed(self, monkeypatch):
         snap = self._snap(monkeypatch, "Listen localhost:631\nBrowsing On\n")
         assert snap.browsing_on is True
+
+    def test_satisfy_any_with_basic_auth_reaches_the_open_finding(self, monkeypatch):
+        # v0.56.0 (C-01, from the 19 December 2026 review) — end to end: a block
+        # that sets AuthType Basic but opens the address branch under Satisfy any
+        # is open to everyone, and must survive the whole path (from_system ->
+        # open_locations -> check_cups), not be dropped for having an AuthType.
+        conf = ("Listen 0.0.0.0:631\n"
+                "<Location />\n  AuthType Basic\n  Require user @SYSTEM\n"
+                "  Satisfy any\n  Order allow,deny\n  Allow from all\n</Location>\n")
+        snap = self._snap(monkeypatch, conf)
+        assert snap.open_locations == ["/"] and snap.listens_non_loopback is True
+        result = check_cups(snap)
+        assert FindingLevel.WARN in _levels_of(result, "cups.location_open_exposed")
+
+    def test_basic_auth_without_satisfy_any_is_not_flagged_open(self, monkeypatch):
+        # the polarity: the same block without Satisfy any needs authentication
+        # (default Satisfy all), so it is not read as open and emits no finding.
+        conf = ("Listen 0.0.0.0:631\n"
+                "<Location />\n  AuthType Basic\n  Require user @SYSTEM\n"
+                "  Order allow,deny\n  Allow from all\n</Location>\n")
+        snap = self._snap(monkeypatch, conf)
+        assert snap.open_locations == []

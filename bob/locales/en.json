@@ -1997,7 +1997,8 @@
       "not_run_not_regular": "Plugin {plugin} not run: not a regular file",
       "not_run_replaced": "Plugin {plugin} not run: not the file BOB checked (replaced or redirected since)",
       "not_run_outside_home": "Plugin {plugin} not run: it resolves outside the calling user's home",
-      "not_run_unopened": "Plugin {plugin} not run: it could not be opened ({error})"
+      "not_run_unopened": "Plugin {plugin} not run: it could not be opened ({error})",
+      "too_big": "Plugin {plugin} not run: larger than {limit} KB"
     }
   },
   "explain": {
@@ -3484,6 +3485,11 @@
         "title": "CUPS print service listens on the network",
         "why": "The shipped cupsd.conf listens on localhost only. When cupsd binds a routable address (Listen 0.0.0.0:631, a real IP, *:631, or a bare Port), the print service is reachable from the network. CUPS has a long history of remotely exploitable vulnerabilities (the 2024 cups-browsed/foomatic chain being the most recent widely-publicised one), so an unnecessarily network-exposed cupsd is real attack surface.",
         "how": "Unless you deliberately serve printers to other hosts, bind CUPS back to localhost:\n  sudo cupsctl --no-remote-any\n  sudo systemctl restart cups\n\nOr edit /etc/cups/cupsd.conf so the only Listen lines are `Listen localhost:631` and `Listen /run/cups/cups.sock`, then restart cups. If remote printing is required, restrict access with Location/Allow rules and a firewall rule limiting 631 to trusted hosts."
+      },
+      "location_open_exposed": {
+        "title": "A CUPS <Location> grants access to everyone, and cupsd is on the network",
+        "why": "A <Location> block in cupsd.conf whose own access directives grant access to everyone — `Require all granted`, or classic `Order allow,deny` with `Allow all` and no `Deny`, or `Order deny,allow` with nothing denied — combined with no AuthType means anyone who can reach the port may use that path. When cupsd also listens beyond localhost, that is anyone on the network: for /admin it means remote administration, for / the whole interface. BOB reads each block's own directives; it does not resolve the effective access cupsd computes across overlapping Locations and <Limit> scopes, so it flags only this unambiguous all-granting case.",
+        "how": "Open /etc/cups/cupsd.conf and review the named <Location> block(s). Restrict them to the hosts that need them and require authentication — for administration, typically:\n  <Location /admin>\n    AuthType Default\n    Require user @SYSTEM\n    Order allow,deny\n  </Location>\n\nand restrict the listening address (see the Listen finding) and the firewall. BOB does not edit access blocks for you: their resolution depends on order, <Limit> scope and the effective policy, so the change is yours to make and verify with `cupsd -t` before restarting cups."
       }
     },
     "mount_hardening": {
@@ -4237,7 +4243,12 @@
     "listen_localhost_localnet_unread": "CUPS listens on localhost only; route_localnet could not be read — whether the print service is network-exposed is not established",
     "browsing_on": "CUPS Browsing is On — printers are advertised/consumed over the network (cups-browsed)",
     "browsing_on_detail": "Browsing On enables cups-browsed, which advertises and auto-adds shared printers over the network (UDP 631). It was the vector of the 2024 cups-browsed RCE chain. If you do not rely on automatic printer discovery, set `Browsing Off` in /etc/cups/cupsd.conf (and consider disabling the cups-browsed service). No score deduction — this is an awareness note.",
-    "browsing_off": "CUPS Browsing is Off — no network printer advertisement"
+    "browsing_off": "CUPS Browsing is Off — no network printer advertisement",
+    "location_open_exposed": "A CUPS <Location> grants access to everyone with no authentication ({paths}) — and cupsd listens on a network address",
+    "location_open_exposed_reason": "a <Location> ({paths}) grants access to all with no AuthType, and cupsd listens on a network address (whether a firewall filters that port is assessed separately)",
+    "location_open_exposed_detail": "The named <Location> block(s) in /etc/cups/cupsd.conf grant access to everyone on their own directives (Require all granted, or Order allow,deny with Allow all and no Deny, or Order deny,allow with nothing denied) and set no AuthType, while cupsd listens beyond localhost. For /admin that is remote administration; for / the whole interface. BOB reads each block's own directives — it does not resolve the effective access across Locations and <Limit> scopes — so review and restrict the block(s) yourself (require authentication, limit the hosts), then validate with `cupsd -t` and restart cups.",
+    "location_open_local": "A CUPS <Location> grants access to everyone with no authentication ({paths}) — localhost-only for now",
+    "location_open_local_detail": "The named <Location> block(s) grant access to everyone on their own directives with no AuthType, but cupsd listens on localhost only, so this is not reachable from the network as configured. Should a Listen beyond localhost be added, it would become remotely open. Review the block(s) in /etc/cups/cupsd.conf and require authentication for anything beyond local convenience."
   },
   "smtp": {
     "not_installed": "No MTA detected (Postfix/Exim/Sendmail) — no local mail server",
@@ -5319,6 +5330,7 @@
       "usage": "Usage: bob --team | --team init | --team grant ACCOUNT ATTR[,ATTR] | --team revoke ACCOUNT ATTR[,ATTR] | --team remove ACCOUNT | --team handover ACCOUNT | --team master add|remove ACCOUNT | --team mail ADDRESS|off | --team mail-when each|first|summary|off | --team mail-at HH:MM | --team group NAME | --team mail-summary | --team key FINGERPRINT|none",
       "exists": "A team declaration already exists ({path}).",
       "init_no_login": "No login session to name the master (the login uid is unset): run it from your own session, with sudo.",
+      "init_not_full_sudo": "Only an account with full sudo or doas rights — one that may run anything as root — can declare the team and name itself master; {account} does not have them, or BOB cannot read them. Bootstrap the team from a direct root session instead.",
       "no_declaration": "No team declaration ({path}): sudo bob --team init first.",
       "is_master": "{account} is the master and holds every attribute.",
       "not_member": "{account} is not in the team declaration.",
@@ -6460,7 +6472,9 @@
     },
     "reload_cups_not_running": "CUPS is not running: it reads the file when it starts.",
     "reload_modprobe": "Its lines hold at the module's next load; a module loaded now stays loaded until it is unloaded or the next boot. An initramfs keeps its own copy of modprobe.d (mkinitramfs, from initramfs-tools, copies it): BOB does not make it again — update-initramfs -u does.",
-    "reload_grub_no_cfg": "No grub.cfg to make again was found: run update-grub or grub-mkconfig -o <grub.cfg> yourself."
+    "reload_grub_no_cfg": "No grub.cfg to make again was found: run update-grub or grub-mkconfig -o <grub.cfg> yourself.",
+    "takes_effect_reboot": "The running kernel keeps its boot menu and command line until the next boot: reboot for this to take effect.",
+    "takes_effect_initramfs": "If this option is read at early boot from the initramfs, it holds there only after the initramfs is rebuilt (update-initramfs -u, or dracut -f) and the host is rebooted."
   },
   "config_ui": {
     "title": "Configuration files",

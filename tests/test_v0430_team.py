@@ -200,14 +200,39 @@ def test_an_unreadable_declaration_is_said_never_read_as_none(as_, monkeypatch, 
 
 # --- bob --team ----------------------------------------------------------------
 
-def test_init_names_the_login_as_master_and_refuses_a_second_time(as_):
+def test_init_names_the_login_as_master_and_refuses_a_second_time(as_, monkeypatch):
     as_(ME)
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: True)  # v0.56.0 (B-114)
     assert team.run(["init"], t) == 0
     assert team.load().master == ME
     assert events("team")[0]["op"] == "init"
     with pytest.raises(team.TeamError) as err:
         team.command(["init"], t)
     assert err.value.key == "exists"
+
+
+@pytest.mark.parametrize("verdict", [False, None])
+def test_init_is_refused_for_an_account_not_read_as_full_sudo(as_, monkeypatch, verdict):
+    # v0.56.0 (B-114) — init creates the authority, so it fails closed: a
+    # BOB-limited account (False) or one whose rules BOB cannot read (None)
+    # cannot name itself master and seize the perimeter. A real master
+    # bootstraps from a direct root session (root is full sudo).
+    as_(ME)
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: verdict)
+    with pytest.raises(team.TeamError) as err:
+        team.command(["init"], t)
+    assert err.value.key == "init_not_full_sudo" and team.load() is None
+
+
+def test_init_from_a_direct_root_session_needs_no_sudo_rules(as_, monkeypatch):
+    # v0.56.0 (B-114) — the escape hatch: a direct root session (actor "root")
+    # bootstraps the team without BOB reading root's sudo/doas rules, which
+    # root often lacks (doas on Alpine: full_sudo("root") is False) though root
+    # is plainly privileged. A limited account can never present actor "root".
+    as_("root")
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: pytest.fail("root's rules must not be read"))
+    assert team.run(["init"], t) == 0
+    assert team.load().master == "root"
 
 
 def test_init_without_a_login_session_is_refused(as_):

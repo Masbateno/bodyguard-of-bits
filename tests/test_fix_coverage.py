@@ -153,6 +153,15 @@ _MANUAL_BY_DESIGN = frozenset({
     "samba.null_passwords",                      # smb.conf section to identify + auth-mode choice
     "samba.guest_writable",                      # per-share fix in smb.conf
     "samba.guest_readonly",                      # per-share fix in smb.conf
+    # v0.56.0 — a CUPS <Location> left open to the network with no
+    # authentication. BOB does not rewrite cupsd.conf access blocks: the right
+    # remediation depends on the directive family in use (classic Order/Allow/
+    # Deny vs modern Require), the per-operation <Limit> scope, and which hosts
+    # the site means to admit — none of which the finding reconstructs. A wrong
+    # edit can lock the print admin out or expose the admin interface. The
+    # explain entry spells out the block to tighten; applying it is the
+    # operator's call.
+    "cups.location_open_exposed",
     "file_perms.sudoers_nopasswd_all",           # visudo edit, NEVER chmod (locking yourself out)
     "file_perms.nopass_root_equivalent",  # visudo edit: which args to fix is the operator's call
     "file_perms.doas_nopass_all",                # /etc/doas.conf edit, no safe one-liner (as sudoers)

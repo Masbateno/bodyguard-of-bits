@@ -30,6 +30,9 @@ def _english():
 def drive(monkeypatch, *answers, actor="alice"):
     monkeypatch.setattr(team, "_actor", lambda: actor)
     monkeypatch.setattr(team, "_interactive", lambda: True)
+    # v0.56.0 (B-114) — the wizard's creator is a legitimate full-sudo admin;
+    # init now fails closed otherwise (tested on its own in test_v0430_team).
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: True)
     monkeypatch.setattr("sys.stdin", io.StringIO("".join(a + "\n" for a in answers)))
     assert team_wizard.run(i18n.t) == 0
 

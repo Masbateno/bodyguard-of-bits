@@ -119,6 +119,9 @@ def keys(*items):
 
 def run(monkeypatch, *items, actor="alice"):
     monkeypatch.setattr(team, "_actor", lambda: actor)
+    # v0.56.0 (B-114) — the screen's creator is a legitimate full-sudo admin;
+    # init now fails closed otherwise (tested on its own in test_v0430_team).
+    monkeypatch.setattr(team, "full_sudo", lambda *a, **k: True)
     scr = _Screen(keys(*items))
     assert screen.run(scr, None, i18n.t) == 0
     return scr

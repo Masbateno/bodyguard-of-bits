@@ -299,7 +299,8 @@ class TestExplainAuditInvariants:
         # grants root-level privileges, Docker's documentation).
         # → 239: docker_hardening.lxd_group_root (v0.35.0).
         # → 241: firewall_drivers.ip6_forward_enabled, docker_hardening.incus_admin_group_root (v0.36.0).
-        assert len(EXPLAIN_KEYS) == 241, (
+        # → 242: cups.location_open_exposed (v0.56.0, B-112: a <Location> open to all with no auth).
+        assert len(EXPLAIN_KEYS) == 242, (
             f"EXPLAIN_KEYS length drifted from the v0.8.0 baseline 168 "
             f"to {len(EXPLAIN_KEYS)}. If intentional, update the audit "
             f"document and bump the constant in this test."

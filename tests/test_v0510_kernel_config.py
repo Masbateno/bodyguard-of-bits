@@ -183,6 +183,17 @@ def test_sysctl_files_applied_by_sysctl_system_modprobe_s_never_reloaded(host):
     assert C.reload_for(m) == (None, "reload_modprobe")
 
 
+def test_a_modprobe_change_may_need_an_initramfs_rebuild_and_a_reboot(host):
+    # v0.56.0 (B-113, from the 19 December 2026 security review) — a modprobe.d
+    # option may already be built into the initramfs: reloading the module is
+    # not enough, so propose_reload surfaces the uniform initramfs/reboot
+    # marker. sysctl --system makes its own change live: no marker.
+    f = next(f for f in C.files("kernel") if f.kind == "sysctl")
+    m = next(f for f in C.files("kernel") if f.kind == "modprobe")
+    assert C.reboot_note(m) == "takes_effect_initramfs"
+    assert C.reboot_note(f) == ""
+
+
 # --------------------------------------------------------------------------
 # The screens
 # --------------------------------------------------------------------------

@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.55.x         | ✅ current          |
+| 0.56.x         | ✅ current          |
+| 0.55.x         | ❌ end of life      |
 | 0.54.x         | ❌ end of life      |
 | 0.53.x         | ❌ end of life      |
 | 0.52.x         | ❌ end of life      |
@@ -178,15 +179,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.55.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.56.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.56.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.57.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.54.x is end-of-life as of the day 0.55.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.54.x
-must `pipx upgrade bodyguard-of-bits` to v0.55.x.
+**v0.55.x is end-of-life as of the day 0.56.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.55.x
+must `pipx upgrade bodyguard-of-bits` to v0.56.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -919,6 +920,24 @@ SELinux on RHEL/Fedora):
   - Recommend installing BOB with `pipx` (default upstream install path) so
     it lives in `~/.local/pipx/venvs/bodyguard-of-bits/` rather than a
     shared system Python environment.
+
+### Running as root: the package and its interpreter must be root-owned
+
+When BOB runs as root (`sudo bob`), the root process imports and runs BOB's own
+code before and during collection. Dropping to the calling account does not undo
+this: a Python module, or the interpreter itself, installed where an unprivileged
+account can write it is root's code the moment that install is launched with
+`sudo`. This is a deployment precondition BOB cannot enforce on its own.
+
+  - On a multi-user host, install BOB from a system package, or in a virtual
+    environment owned by root, so that neither the package, its interpreter or
+    venv, nor any entry on its import path is writable by an unprivileged
+    account.
+  - A `pip --user` install, a writable virtual environment, or a development
+    checkout in a user's home is fine for an unprivileged audit or a single,
+    fully trusted account, but must not be the code run by `sudo bob`.
+  - This mirrors the plugin and rollback trust boundary: the code root runs is
+    trusted; what it reads from the host is not.
 
 ## What static package scanners report
 

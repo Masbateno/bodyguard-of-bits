@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.55.0
+Version:        0.56.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,28 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sat Dec 19 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.56.0-1
+- CUPS (B-112), BREAKING for scores on the hosts it concerns: a <Location>
+  block whose own directives grant access to everyone with no authentication
+  (Require all granted, Order allow,deny with Allow all and no Deny, or Order
+  deny,allow with nothing denied) is now read. On a cupsd listening beyond
+  localhost it is a new WARN (cups.location_open_exposed, -1); localhost-only an
+  INFO note. AuthType and Satisfy are folded in; a partial Deny, or an auth
+  scheme, reads "unknown", not open. BOB does not resolve the effective access
+  across overlapping Locations and <Limit> scopes.
+- Team (B-114): bob --team init, the one command that creates the authority, is
+  refused unless the caller has full sudo or doas rights; a direct root login
+  bootstraps as before.
+- Plugins (B-068): a plugin is validated and run from one hardened descriptor
+  (digest re-checked by the worker), bounded to 64 KB, no longer re-read by name
+  between validation and launch.
+- Config screens (B-113): a change needing a reboot or an initramfs rebuild is
+  marked as such, apart from a reload.
+- Docs: SECURITY states that under sudo bob the package and its interpreter must
+  be root-owned.
+- Two finding keys added (cups.location_open_exposed, cups.location_open_local),
+  none removed; no JSON-schema or CSV-column change.
+
 * Sat Dec 19 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.55.0-1
 - Security (sudo bob), BREAKING on the hosts it concerns: the configuration
   screens' root reads and writes of system files now need the caller's own

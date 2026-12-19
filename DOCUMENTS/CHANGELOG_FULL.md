@@ -6,6 +6,148 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.56.0] — 2026-12-19
+
+**BREAKING (score) — an all-granting CUPS <Location> on a networked cupsd is flagged;
+team init restricted to full sudo.**
+
+What changes for which host:
+
+- **A host whose cupsd listens beyond localhost and has a `<Location>` open to all with no
+  authentication**: a new WARN (`cups.location_open_exposed`, −1) — **BREAKING (score)**, the
+  global score can drop on such a host. A host without that configuration is unchanged.
+- **A host whose cupsd listens on localhost only, with such a `<Location>`**: an INFO note
+  (`cups.location_open_local`), no deduction.
+- **An account limited to `sudo bob` (or `doas bob`) trying `bob --team init`**: refused with a
+  reason. A full-sudo account, or a direct root login, is unchanged.
+- **Anyone running a plugin from `~/.config/bob/checks.d`**: the file is validated and run from one
+  descriptor and refused if swapped or over 64 KB; a well-formed plugin runs as before.
+- **`--manage-config` on any host**: a change needing a reboot or an initramfs rebuild is marked as
+  such, distinct from a reload.
+- **Every audit otherwise**: no other finding key, JSON-schema or CSV-column change; the scoring
+  formula is unchanged (a new deduction is added, which can move the score and, where a clean host
+  now warns, raise its exit code to 1).
+
+### 1. CUPS — the `<Location>` blocks that grant access to everyone are read (B-112)
+
+Until now `bob/cups_knowledge.py` read only CUPS's top-level directives; a directive inside a
+`<Location>`/`<Policy>` block "belongs to the block" and was left to free editing checked by
+`cupsd -t`. Born from an external review of `--manage-config` (the one real functional gap kept of
+five points, judged 19 December 2026), with the condition — set by that review and kept — that a
+"who may print/administer, and from where" view is built only if the rule resolution can be
+modelled faithfully, without simplifying it.
+
+BOB now reads each `<Location>` block's **own** access directives and recognises the one
+unambiguous case: a block that grants access to **everyone with no authentication**. That is
+`Require all granted` with no authentication required; or classic `Order allow,deny` with
+`Allow all` and no `Deny`; or `Order deny,allow` with nothing denied (or an `Allow all` overriding
+every `Deny`). An `AuthType` is folded in: with the default `Satisfy all` it demands the scheme on
+top, so a `Require all granted` or an open address under it is read **unknown** — BOB does not model
+whether cupsd enforces the scheme, so it does not claim "no authentication"; with `Satisfy any` it
+does not (auth **or** address passes). A **partial** `Deny` — a subnet, not `all` — carves someone
+out, so whatever the `Order` the block is no longer "everyone": BOB reads it **unknown** and does
+not flag it, rather than overstate it as open to all. Only a `Deny all` not overridden by an
+`Allow all` is read as restricted; a block carrying a `<Limit>` scope is read as unknown, not
+flagged.
+
+When cupsd also listens beyond localhost (`listens_non_loopback`), such a block is a WARN,
+`cups.location_open_exposed` (−1) — for `/admin` it means remote administration, for `/` the whole
+interface. **BREAKING (score)**: the global score can drop on a host configured that way. When
+cupsd listens on localhost only, the same block is an INFO note, `cups.location_open_local` (no
+deduction): not reachable from the network as configured, but it would become so if a `Listen`
+beyond localhost were added.
+
+BOB names the block(s); it does **not** resolve the effective access cupsd computes across
+overlapping `<Location>` and `<Limit>` scopes, and it does not edit the block for you — that
+resolution depends on order, `<Limit>` scope and the effective policy, so the change is yours to
+make and verify with `cupsd -t` before restarting cups. This stays within "say only what was
+measured": the all-granting case is read exactly; everything subtler is left unread rather than
+guessed.
+
+Two false-negatives were found in a later external review of this reader and fixed before release:
+a block with `AuthType Basic` **and** `Satisfy any`, opened by a permissive address rule, was
+dropped by a second filter on `AuthType` (the auth decision now lives entirely in the reader); and
+a partial `Deny` under `Order deny,allow` was read as fully restricted (it is allow-by-default). A
+further review then tightened the all-granting reading itself so it never over-asserts: a block
+carrying an authentication scheme (`Require all granted` or an open address under the default
+`Satisfy all`), or a partial `Deny` in either `Order`, is read `unknown` rather than claimed open to
+everyone — the WARN and its deduction fire only on a block that truly admits everyone with no
+authentication.
+
+### 2. Team — `bob --team init` is reserved to a full-sudo account (B-114)
+
+`bob --team init` creates the team declaration and names the caller master. It is the one team
+command that **creates** the authority instead of measuring against it. Born from a security review
+of the tree (judged 19 December 2026, finding R-01).
+
+This is **not** an escalation: without a declaration, `team.gate()` already returns true silently
+for everyone, so self-promoting to master unlocks nothing the caller did not already have, and the
+capabilities gained stay bounded to BOB's own functions (no arbitrary root). The real risk is a
+**squat** of the master role that would lock the intended master out of the first `init` and
+mislabel the team.
+
+The team perimeter is not an access control (decided with the user on 22 November 2026); `init` is
+the assumed exception that fails closed, because it is the one that fabricates the authority. Its
+branch now requires `team.full_sudo(account) is True` — an account BOB reads as able to run
+anything as root (or full doas) — after the login check, and otherwise raises
+`TeamError("init_not_full_sudo")` with a reason (new locale key, EN/FR). An account BOB reads as
+limited (`full_sudo is False`) must not seize the role; a rule set BOB cannot read (`None`) is
+refused too. A true master bootstraps from a direct root session, which is carved out of the check
+— root's own sudo/doas rules are not read (root often has none; `full_sudo("root")` is `False`
+under doas on Alpine), and the login uid can never present "root" for a limited account. A refusal
+test and a mutation guard it.
+
+### 3. Plugins — validated and run from a single controlled descriptor (B-068)
+
+Before running a plugin from the calling user's `~/.config/bob/checks.d`, `SandboxRunner.run()`
+used to read the file **by name** (`read_text`) for its static validation, while the worker opened
+it again through a hardened descriptor (`open_plugin_checked`: `O_PATH`, no link followed, inode
+re-checked) and read it from there. Two distinct reads: a file replaced between them could have one
+text validated and another compiled. Seen on 3 December 2026 while judging a PkgRadar false
+positive, and the correction confirmed by the 19 December security review (S-01).
+
+Now the parent validates the bytes read through that **same** hardened descriptor and binds them
+with a SHA-256 digest; the worker re-reads from its own descriptor and refuses to run unless the
+digest matches (`not_run_replaced`), so the bytes executed are the bytes checked. Both sides bound
+their read to 64 KB (`_MAX_PLUGIN_READ`, kept equal to `plugin_checks._MAX_PLUGIN_SIZE` by a test)
+and refuse a larger file (`plugin.sandbox.too_big`) rather than read with no limit — a file that
+grew past the inventory's cap, or one reaching `run()` with no inventory, no longer reads whole
+into memory.
+
+This is coherence with the rest of the sandbox since 0.44.0, not a measured escalation: after
+0.45.0 the reader is the calling account (or root in its own home), the worker re-checks everything
+on the descriptor, and the AST is not an authorization barrier — a plugin is code its owner chose.
+The documentation stays explicit on that. As defence in depth in the same spirit, the length prefix
+of a reply from the root collector is bounded (`_MAX_REPLY`), the trusted direction though it is.
+
+### 4. `--manage-config` — a uniform "reboot required" / "initramfs rebuild" marker (B-113)
+
+`propose_reload` already gave, per file, the command to apply and its verb (reload / restart /
+regenerate / apply). What was missing was a uniform marker that a change takes effect only after a
+reboot, or an initramfs rebuild, not a mere reload. Born from the same `--manage-config` review,
+with the initramfs extension kept from the 19 December security review (point B-113 of that
+dossier).
+
+`config_files.reboot_note(f)` now returns a uniform locale-key suffix, appended by `propose_reload`
+to the status on each screen: `takes_effect_reboot` for GRUB (the regenerated `grub.cfg` fixes the
+kernel command line, kept until the next boot); `takes_effect_initramfs` for a `modprobe.d` file
+(`f.tool == "kernel"` and `f.kind == "modprobe"`) — a module option or blacklist may already be
+baked into the initramfs, so to be sure it holds at early boot, rebuild it (`update-initramfs -u`,
+or `dracut -f`) and reboot, beyond merely reloading the module.
+
+### 5. SECURITY.md — the package and its interpreter must be root-owned under `sudo bob`
+
+SECURITY.md now states, plainly, a deployment precondition BOB cannot enforce on its own: when BOB
+runs as root, the root process imports and runs BOB's own code before and during collection, so a
+Python module (or the interpreter itself) installed where an unprivileged account can write it is
+root's code the moment `sudo bob` is launched. On a multi-user host, install from a system package
+or a root-owned virtual environment; a `pip --user` install or a development checkout in a home is
+fine for an unprivileged audit or a single, fully trusted account, but must not be the code run by
+`sudo bob`. This mirrors the plugin and rollback trust boundary: the code root runs is trusted;
+what it reads from the host is not.
+
+**Tests** 34631 → **34743**, mutations 4013 → **4031**, all killed.
+
 ## [0.55.0] — 2026-12-19
 
 **Minor — sudo bob: the configuration screens' root reads and writes need full sudo;

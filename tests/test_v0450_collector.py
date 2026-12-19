@@ -103,6 +103,23 @@ def test_a_request_too_long_or_not_a_request_ends_the_service():
         C._read_request(io.BytesIO(b"x" * (C._MAX_REQUEST + 10) + b"\n"))
 
 
+def test_an_oversize_reply_prefix_ends_the_service_without_reading_the_body():
+    # v0.56.0 (S-05): the reply direction is root -> child and trusted, but a
+    # corrupt length prefix must not drive a giant read. A valid small reply
+    # round-trips; an oversize prefix is refused before the body is touched.
+    import io
+    import struct
+
+    buf = io.BytesIO()
+    C._send_reply(buf, ("ok", 42))
+    buf.seek(0)
+    assert C._read_reply(buf) == ("ok", 42)
+
+    head = struct.pack("<Q", C._MAX_REPLY + 1)  # body deliberately absent
+    with pytest.raises(C.CollectionFailed):
+        C._read_reply(io.BytesIO(head))
+
+
 # --- the child's proxies ------------------------------------------------------------------
 
 class _FakeClient:

@@ -1,3 +1,28 @@
+bodyguard-of-bits (0.56.0-1) unstable; urgency=medium
+
+  * CUPS (B-112), BREAKING for scores on the hosts it concerns: a <Location>
+    block whose own directives grant access to everyone with no authentication
+    (Require all granted, Order allow,deny with Allow all and no Deny, or Order
+    deny,allow with nothing denied) is now read. On a cupsd listening beyond
+    localhost it is a new WARN (cups.location_open_exposed, -1); localhost-only
+    it is an INFO note. AuthType and Satisfy are folded in; a partial Deny, or
+    an authentication scheme, reads "unknown", not open. BOB does not resolve
+    the effective access across overlapping Locations and <Limit> scopes.
+  * Team (B-114): bob --team init, the one command that creates the authority,
+    is refused unless the caller has full sudo or doas rights; a direct root
+    login bootstraps as before.
+  * Plugins (B-068): a plugin is validated and run from one hardened descriptor
+    (digest re-checked by the worker), bounded to 64 KB, no longer re-read by
+    name between validation and launch.
+  * Config screens (B-113): a change needing a reboot or an initramfs rebuild
+    is marked as such, apart from a reload.
+  * Docs: SECURITY states that under sudo bob the package and its interpreter
+    must be root-owned.
+  * Two finding keys added (cups.location_open_exposed, cups.location_open_local),
+    none removed; no JSON-schema or CSV-column change.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 19 Dec 2026 23:45:00 +0100
+
 bodyguard-of-bits (0.55.0-1) unstable; urgency=medium
 
   * Security (sudo bob), BREAKING on the hosts it concerns: the configuration

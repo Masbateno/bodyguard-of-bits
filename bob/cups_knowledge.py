@@ -139,6 +139,149 @@ def values(s: Setting, text: str) -> "list[str]":
 
 
 # --------------------------------------------------------------------------
+# Access of the <Location …> blocks — read, not resolved (v0.56.0, B-112)
+# --------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Location:
+    """A ``<Location path>`` block of cupsd.conf and how its OWN directives read.
+
+    *grant* is ``"all"`` only when the block's own access directives
+    unambiguously grant access to everyone, ``"restricted"`` when they name who
+    may reach it, and ``"unknown"`` when BOB does not read them that way —
+    including any block that uses a nested ``<Limit>``/``<LimitExcept>`` (whose
+    per-operation scope BOB does not resolve). *authtype* is the block's last
+    ``AuthType`` value, or ``""`` when it sets none.
+    """
+    path: str
+    grant: str
+    authtype: str
+
+
+def _allow_token(value: str) -> str:
+    """The host of an Allow/Deny line: ``from all`` and ``all`` both → ``all``."""
+    v = value.strip()
+    if v.lower().startswith("from "):
+        v = v[5:].strip()
+    return v.lower()
+
+
+def _grant_of(direct: "list[str]", has_limit: bool, authtype: str) -> str:
+    """How a Location's OWN directives read: "all" / "restricted" / "unknown",
+    where "all" means open to everyone **with no authentication required**.
+
+    Conservative on purpose (B-112): cupsd resolves access by the most specific
+    Location and by Order/Allow/Deny (classic) or Require (modern); BOB does not
+    reproduce that. A block scoped by <Limit> is "unknown"; a reading BOB is not
+    sure of is "unknown"; only an own-directive grant to everyone is "all".
+
+    v0.56.0 (C-01/C-02, from the 19 December 2026 review) — the authentication
+    decision is taken here, not by a caller filtering on AuthType, so a block
+    the address branch opens under `Satisfy any` is not then dropped for having
+    an `AuthType`. `Satisfy any` lets the address rule OR the authentication
+    grant access (cupsd.conf(5)); the default `Satisfy all` needs both, so an
+    `AuthType` gates an otherwise-open address branch — BOB says "unknown"
+    rather than claim it open (it does not model whether cupsd enforces the
+    scheme without a Require) or claim it restricted.
+
+    v0.56.0, refined on the same review's follow-up — "all" means **everyone**,
+    unconditionally: a `Require all granted` carrying an `AuthType` under the
+    default `Satisfy all` is "unknown", not "all" (cupsd may still demand the
+    scheme; BOB does not model whether it does); and a **partial** `Deny` (a
+    subnet, not `all`) carves someone out, so the block is no longer "everyone"
+    — it is "unknown", whatever the `Order`, unless a blanket rule plainly
+    re-opens or closes it to all."""
+    if has_limit:
+        return "unknown"
+    allows = [_allow_token(l.split(None, 1)[1]) for l in direct if l.lower().startswith("allow ")]
+    denies = [_allow_token(l.split(None, 1)[1]) for l in direct if l.lower().startswith("deny ")]
+    allow_all = "all" in allows
+    deny_all = "all" in denies
+    # Unambiguously everyone by address: a blanket Allow and not one Deny carving
+    # anyone out. A partial Deny (a subnet) means the block is NOT open to all.
+    open_by_address = allow_all and not denies
+    satisfy_any = any(l.lower().split()[1:2] == ["any"]
+                      for l in direct if l.lower().startswith("satisfy "))
+    # An AuthType with the default Satisfy (all) requires authentication on top
+    # of the address rule; Satisfy any lifts that, letting the address alone in.
+    auth_gates = bool(authtype) and authtype.strip().lower() != "none" and not satisfy_any
+    requires = [l for l in direct if l.lower().startswith("require ")]
+    orders = [l for l in direct if l.lower().startswith("order ")]
+    if requires:
+        # modern. "all granted" alone grants everyone; any other Require names who may.
+        bodies = {l.split(None, 1)[1].strip().lower() for l in requires}
+        if bodies == {"all granted"}:
+            # Unconditional authorization — but an AuthType under the default
+            # Satisfy (all) may still demand a password; BOB does not model
+            # whether cupsd enforces the scheme, so it does not claim "no auth".
+            return "unknown" if auth_gates else "all"   # all granted, no mandatory auth
+        if satisfy_any:
+            # auth is not mandatory: the address branch can open it on its own.
+            # Open only when it plainly admits everyone; otherwise BOB cannot say.
+            return "all" if open_by_address else "unknown"
+        return "restricted"                  # a Require names who may authenticate
+    if orders:
+        order = orders[-1].split(None, 1)[1].strip().lower().replace(" ", "")
+        if order == "allow,deny":            # default deny; a Deny wins over an Allow
+            if not allow_all:
+                return "restricted"          # only specific Allows: the default deny stands
+            if deny_all:
+                return "restricted"          # Allow all then Deny all → the Deny wins
+            if denies:
+                return "unknown"             # Allow all but a partial Deny carves someone out
+            return "unknown" if auth_gates else "all"   # Allow all, no Deny carving anyone out
+        if order == "deny,allow":            # default allow; an Allow wins over a Deny
+            if deny_all and not allow_all:
+                return "restricted"          # Deny all, not overridden by an Allow all
+            if denies and not allow_all:
+                return "unknown"             # a partial Deny carves someone out, nothing re-admits all
+            # no Deny, or an Allow all overriding every Deny → everyone is in
+            return "unknown" if auth_gates else "all"   # default allow / Allow all overrides
+        return "unknown"
+    return "unknown"                         # no own access directive: BOB does not assume the default
+
+
+def locations(text: str) -> "list[Location]":
+    """The ``<Location …>`` blocks of cupsd.conf, each read on its own
+    directives (see :class:`Location`). Nested blocks are tracked so a
+    ``<Limit>`` inside a Location marks it "unknown" rather than being read as
+    the Location's own grant."""
+    out: "list[Location]" = []
+    path: "str | None" = None
+    direct: "list[str]" = []
+    authtype = ""
+    inner_depth = 0
+    has_limit = False
+    for raw in text.splitlines():
+        s = raw.split("#", 1)[0].strip()
+        if not s:
+            continue
+        low = s.lower()
+        if path is None:
+            if low.startswith("<location"):
+                path = s[len("<location"):].strip().rstrip(">").strip()
+                direct, authtype, inner_depth, has_limit = [], "", 0, False
+            continue
+        if low.startswith("</location") and inner_depth == 0:
+            out.append(Location(path, _grant_of(direct, has_limit, authtype), authtype))
+            path = None
+            continue
+        if low.startswith("</"):
+            inner_depth = max(0, inner_depth - 1)
+            continue
+        if low.startswith("<"):
+            inner_depth += 1
+            if low.startswith(("<limit", "<limitexcept")):
+                has_limit = True
+            continue
+        if inner_depth == 0:
+            if low.startswith("authtype "):
+                authtype = s.split(None, 1)[1].strip()
+            direct.append(s)
+    return out
+
+
+# --------------------------------------------------------------------------
 # A value typed, checked, written
 # --------------------------------------------------------------------------
 

@@ -1633,6 +1633,11 @@
     "ref_fr": "Bonne pratique — Lier CUPS (cupsd) à localhost sauf si l'impression réseau est nécessaire",
     "code": null
   },
+  "cups.location_open_exposed": {
+    "ref": "Best practice — Restrict CUPS <Location> access and require authentication, especially for /admin",
+    "ref_fr": "Bonne pratique — Restreindre l'accès des blocs <Location> de CUPS et exiger une authentification, surtout pour /admin",
+    "code": null
+  },
   "mount_hardening.options_missing": {
     "ref": "Best practice — Mount world-writable areas (/tmp, /var/tmp, /dev/shm) with nodev, nosuid and noexec",
     "ref_fr": "Bonne pratique — Monter les zones accessibles en écriture à tous (/tmp, /var/tmp, /dev/shm) avec nodev, nosuid et noexec",

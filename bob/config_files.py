@@ -1616,6 +1616,24 @@ def reload_for(f: File) -> "tuple[list[str] | None, str]":
     return reload_command(f.tool)
 
 
+def reboot_note(f: File) -> str:
+    """v0.56.0 (B-113) — a locale-key suffix for a change that holds only after
+    a reboot, beyond reloading the service, or the empty string when the reload
+    (or ``sysctl --system``) already makes it live. Regenerating grub.cfg sets
+    the boot menu and the kernel command line, which the running kernel keeps
+    until the next boot — so the screen says so once grub.cfg is made again.
+
+    v0.56.0 (B-114's sibling, from the 19 December 2026 review) — a modprobe.d
+    file may already be built into the initramfs (a blacklist or an option read
+    at early boot): reloading the module is not enough, the initramfs is rebuilt
+    (update-initramfs -u / dracut -f) and the host rebooted."""
+    if f.tool == "grub":
+        return "takes_effect_reboot"
+    if f.tool == "kernel" and f.kind == "modprobe":
+        return "takes_effect_initramfs"
+    return ""
+
+
 def run_reload(tool: str, command: "list[str]", say=None) -> "tuple[int, str]":
     if _in_child():
         return reload_written(tool, list(command), say=say)

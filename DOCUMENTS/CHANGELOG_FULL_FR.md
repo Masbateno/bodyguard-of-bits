@@ -6,6 +6,151 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.56.0] — 19-12-2026
+
+**BREAKING (score) — un <Location> CUPS ouvert à tous sur un cupsd en réseau est signalé ;
+l'init d'équipe réservée au sudo complet.**
+
+Ce qui change, et pour quel hôte :
+
+- **Un hôte dont cupsd écoute au-delà de localhost et a un `<Location>` ouvert à tous sans
+  authentification** : un nouveau WARN (`cups.location_open_exposed`, −1) — **BREAKING (score)**,
+  le score global peut baisser sur un tel hôte. Un hôte sans cette configuration est inchangé.
+- **Un hôte dont cupsd n'écoute que sur localhost, avec un tel `<Location>`** : une note INFO
+  (`cups.location_open_local`), sans déduction.
+- **Un compte limité à `sudo bob` (ou `doas bob`) tentant `bob --team init`** : refusé avec une
+  raison. Un compte full-sudo, ou une connexion root directe, est inchangé.
+- **Quiconque lance un greffon de `~/.config/bob/checks.d`** : le fichier est validé et lancé depuis
+  un seul descripteur et refusé s'il est remplacé ou dépasse 64 Ko ; un greffon bien formé s'exécute
+  comme avant.
+- **`--manage-config` sur tout hôte** : un changement exigeant un redémarrage ou une reconstruction
+  d'initramfs est marqué comme tel, distinct d'un rechargement.
+- **Tout audit par ailleurs** : aucun autre changement de clé de constat, de schéma JSON ni de
+  colonne CSV ; la formule de score est inchangée (une déduction neuve est ajoutée, qui peut faire
+  bouger le score et, là où un hôte propre avertit désormais, monter son code de sortie à 1).
+
+### 1. CUPS — les blocs `<Location>` qui ouvrent l'accès à tous sont lus (B-112)
+
+Jusqu'ici, `bob/cups_knowledge.py` ne lisait que les directives de haut niveau de CUPS ; une
+directive dans un bloc `<Location>`/`<Policy>` « appartient au bloc » et était laissée à l'édition
+libre vérifiée par `cupsd -t`. Né d'une revue externe de `--manage-config` (le seul vrai manque
+fonctionnel retenu sur cinq points, jugé le 19 décembre 2026), à la condition — posée par cette
+revue et retenue — qu'une vue « qui peut imprimer/administrer, et d'où » ne se fasse que si la
+résolution des règles peut être modélisée fidèlement, sans la simplifier.
+
+BOB lit désormais les directives d'accès **propres** à chaque bloc `<Location>` et reconnaît le seul
+cas sans ambiguïté : un bloc qui ouvre l'accès à **tout le monde sans authentification**. C'est
+`Require all granted` sans authentification requise ; ou le classique `Order allow,deny` avec
+`Allow all` et aucun `Deny` ; ou `Order deny,allow` sans rien de refusé (ou un `Allow all` qui
+recouvre tout `Deny`). Un `AuthType` est replié : sous le `Satisfy all` par défaut, il exige le
+schéma en plus, donc un `Require all granted` ou une adresse ouverte sous lui est lu **unknown** —
+BOB ne modélise pas si cupsd impose le schéma, donc il n'affirme pas « sans authentification » ;
+avec `Satisfy any`, il ne l'exige pas (l'auth **ou** l'adresse passe). Un `Deny` **partiel** — un
+sous-réseau, pas `all` — exclut quelqu'un, donc quel que soit l'`Order` le bloc n'est plus « tout le
+monde » : BOB le lit **unknown** et ne le signale pas, plutôt que de le surestimer comme ouvert à
+tous. Seul un `Deny all` non recouvert par un `Allow all` est lu restreint ; un bloc portant une
+portée `<Limit>` est lu unknown, non signalé.
+
+Quand cupsd écoute en plus au-delà de localhost (`listens_non_loopback`), un tel bloc est un WARN,
+`cups.location_open_exposed` (−1) — pour `/admin` c'est l'administration à distance, pour `/` toute
+l'interface. **BREAKING (score)** : le score global peut baisser sur un hôte configuré ainsi. Quand
+cupsd n'écoute que sur localhost, le même bloc est une note INFO, `cups.location_open_local` (sans
+déduction) : pas joignable depuis le réseau tel que configuré, mais il le deviendrait si un `Listen`
+au-delà de localhost était ajouté.
+
+BOB nomme le ou les blocs ; il ne résout **pas** l'accès effectif que cupsd calcule entre Locations
+qui se recouvrent et portées `<Limit>`, et il n'édite pas le bloc à votre place — cette résolution
+dépend de l'ordre, de la portée `<Limit>` et de la politique effective, donc le changement est à
+faire et à vérifier avec `cupsd -t` avant de redémarrer cups. Cela reste dans « n'affirmer que le
+mesurable » : le cas d'ouverture à tous est lu exactement ; tout ce qui est plus subtil est laissé
+non lu plutôt que deviné.
+
+Deux faux négatifs ont été trouvés dans une revue externe ultérieure de ce lecteur et corrigés avant
+la sortie : un bloc avec `AuthType Basic` **et** `Satisfy any`, ouvert par une règle d'adresse
+permissive, était jeté par un second filtre sur `AuthType` (la décision d'auth vit désormais
+entièrement dans le lecteur) ; et un `Deny` partiel sous `Order deny,allow` était lu comme
+entièrement restreint (il est permissif par défaut). Une revue suivante a ensuite resserré la
+lecture d'« ouverture à tous » elle-même pour qu'elle ne sur-affirme jamais : un bloc portant un
+schéma d'authentification (`Require all granted` ou une adresse ouverte sous le `Satisfy all` par
+défaut), ou un `Deny` partiel dans l'un ou l'autre `Order`, est lu `unknown` plutôt que déclaré
+ouvert à tous — le WARN et sa déduction ne se déclenchent que sur un bloc qui admet vraiment tout le
+monde sans authentification.
+
+### 2. Équipe — `bob --team init` réservée à un compte full-sudo (B-114)
+
+`bob --team init` crée la déclaration d'équipe et nomme l'appelant maître. C'est la seule commande
+d'équipe qui **crée** l'autorité au lieu de la mesurer. Née d'une revue de sécurité de l'arbre
+(jugée le 19 décembre 2026, constat R-01).
+
+Ce n'est **pas** une escalade : sans déclaration, `team.gate()` renvoie déjà vrai silencieusement
+pour tout le monde, donc s'auto-promouvoir maître ne débloque rien que l'appelant n'avait pas, et
+les capacités gagnées restent bornées aux fonctions de BOB (pas de root arbitraire). Le vrai risque
+est un **squat** du rôle de maître qui verrouillerait le maître voulu hors du premier `init` et
+étiquetterait mal l'équipe.
+
+Le périmètre d'équipe n'est pas un contrôle d'accès (décidé avec l'utilisateur le 22 novembre 2026) ;
+`init` est l'exception assumée qui échoue fermé, car c'est elle qui fabrique l'autorité. Sa branche
+exige désormais `team.full_sudo(account) is True` — un compte que BOB lit comme pouvant tout lancer
+en root (ou full doas) — après le contrôle du login, et lève sinon
+`TeamError("init_not_full_sudo")` avec une raison (nouvelle clé locale, EN/FR). Un compte que BOB
+lit comme limité (`full_sudo is False`) ne doit pas se saisir du rôle ; un jeu de règles que BOB ne
+peut pas lire (`None`) est refusé aussi. Un vrai maître amorce depuis une session root directe
+(root → sudo complet). Un test de refus et une mutation le gardent.
+
+### 3. Greffons — validés et lancés depuis un seul descripteur contrôlé (B-068)
+
+Avant de lancer un greffon du `~/.config/bob/checks.d` du compte appelant, `SandboxRunner.run()`
+lisait le fichier **par son nom** (`read_text`) pour sa validation statique, tandis que le worker
+l'ouvrait de nouveau par un descripteur durci (`open_plugin_checked` : `O_PATH`, aucun lien suivi,
+inode revérifié) et le lisait de là. Deux lectures distinctes : un fichier remplacé entre les deux
+pouvait faire valider un texte et compiler un autre. Vu le 3 décembre 2026 en jugeant un faux
+positif PkgRadar, et le correctif confirmé par la revue de sécurité du 19 décembre (S-01).
+
+Désormais le parent valide les octets lus par ce **même** descripteur durci et les lie par une
+empreinte SHA-256 ; le worker relit depuis son propre descripteur et refuse de lancer tant que
+l'empreinte ne correspond pas (`not_run_replaced`), donc les octets exécutés sont les octets
+vérifiés. Les deux bornent leur lecture à 64 Ko (`_MAX_PLUGIN_READ`, gardée égale à
+`plugin_checks._MAX_PLUGIN_SIZE` par un test) et refusent un fichier plus gros
+(`plugin.sandbox.too_big`) au lieu de lire sans limite — un fichier qui a grossi au-delà du plafond
+de l'inventaire, ou qui atteint `run()` sans inventaire, ne se lit plus entier en mémoire.
+
+C'est de la cohérence avec le reste du bac à sable depuis la 0.44.0, pas une escalade mesurée : après
+la 0.45.0 le lecteur est le compte appelant (ou root chez lui), le worker revérifie tout sur le
+descripteur, et l'AST n'est pas une barrière d'autorisation — un greffon est du code choisi par son
+propriétaire. La documentation reste explicite là-dessus. Comme défense en profondeur dans le même
+esprit, le préfixe de longueur d'une réponse du collecteur root est borné (`_MAX_REPLY`), toute
+direction de confiance qu'elle soit.
+
+### 4. `--manage-config` — un marqueur uniforme « redémarrage requis » / « reconstruction d'initramfs » (B-113)
+
+`propose_reload` donnait déjà, par fichier, la commande à appliquer et son verbe (recharger /
+redémarrer / régénérer / appliquer). Manquait un marqueur uniforme disant qu'un changement ne prend
+effet qu'après un redémarrage, ou une reconstruction d'initramfs, et non un simple rechargement. Né
+de la même revue de `--manage-config`, avec l'extension initramfs retenue sur la revue de sécurité
+du 19 décembre (point B-113 de ce dossier).
+
+`config_files.reboot_note(f)` renvoie désormais un suffixe de clé locale uniforme, ajouté par
+`propose_reload` au statut de chaque écran : `takes_effect_reboot` pour GRUB (le `grub.cfg` régénéré
+fixe la ligne de commande du noyau, gardée jusqu'au prochain démarrage) ; `takes_effect_initramfs`
+pour un fichier `modprobe.d` (`f.tool == "kernel"` et `f.kind == "modprobe"`) — une option ou un
+blocage de module peut déjà être intégré à l'initramfs, donc pour être sûr qu'il tienne au démarrage
+précoce, le reconstruire (`update-initramfs -u`, ou `dracut -f`) et redémarrer, au-delà du simple
+rechargement du module.
+
+### 5. SECURITY.md — le paquet et son interpréteur doivent appartenir à root sous `sudo bob`
+
+SECURITY.md énonce désormais, en clair, une précondition de déploiement que BOB ne peut pas imposer
+lui-même : quand BOB tourne en root, le processus root importe et exécute le code propre de BOB
+avant et pendant la collecte, donc un module Python (ou l'interpréteur lui-même) installé là où un
+compte sans privilège peut l'écrire est le code de root dès que `sudo bob` est lancé. Sur un hôte
+multi-utilisateurs, installer depuis un paquet système ou un environnement virtuel appartenant à
+root ; une installation `pip --user` ou une copie de développement dans un dossier personnel
+convient pour un audit sans privilège ou un compte unique entièrement de confiance, mais ne doit pas
+être le code lancé par `sudo bob`. Cela reflète la frontière de confiance des greffons et du retour
+arrière : le code que root exécute est de confiance ; ce qu'il lit de l'hôte ne l'est pas.
+
+**Tests** 34631 → **34743**, mutations 4013 → **4031**, toutes tuées.
+
 ## [0.55.0] — 19-12-2026
 
 **Mineure — sudo bob : les lectures et écritures root des écrans de configuration exigent

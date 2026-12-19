@@ -133,6 +133,16 @@ from bob.scoring import CheckResult, VALID_CONTEXTS as VALID_DEDUCTION_CONTEXTS
 
 logger = logging.getLogger(__name__)
 
+#: v0.56.0 (B-068's sibling, from the 19 December 2026 review) — the cap on the
+#: bytes read from a plugin here. The inventory in plugin_checks stat-checks the
+#: size, but a file can grow between that stat and this open, and a direct
+#: ``SandboxRunner.run()`` call skips the inventory entirely — so both the parent
+#: and the worker read at most ``_MAX_PLUGIN_READ + 1`` bytes and refuse a file
+#: over the cap, rather than ``read()`` with no bound. Kept equal to
+#: ``plugin_checks._MAX_PLUGIN_SIZE`` by test_v0440_plugins_drop_root; defined
+#: here so the privilege-stripped worker needs no cross-module import.
+_MAX_PLUGIN_READ: int = 64 * 1024   # 64 KB — a technical limit, not a boundary
+
 
 # ---------------------------------------------------------------------------
 # Q2' — Import allowlist
@@ -695,6 +705,7 @@ _WORKER_FALLBACKS = {
     "plugin.sandbox.serialize_failed": "Plugin {plugin} returned a result that could not be serialized: {error}",
     "plugin.sandbox.crashed": "Plugin {plugin} crashed: {error}",
     "plugin.sandbox.privilege_drop_failed": "Plugin {plugin} not run: BOB could not give up root before running it ({error})",
+    "plugin.sandbox.too_big": "Plugin {plugin} not run: larger than {limit} KB",
 }
 
 
@@ -871,7 +882,7 @@ def open_plugin_checked(plugin_path: str, expected: "str | None", home: "str | N
 
 
 def _worker_main(plugin_path: str, result_queue, invoker=None, expected: "str | None" = None,
-                 home: "str | None" = None) -> None:
+                 home: "str | None" = None, expected_sha: "str | None" = None) -> None:
     """Worker process entry point.
 
     Loads the plugin under the restricted environment, runs ``run_check``,
@@ -906,9 +917,22 @@ def _worker_main(plugin_path: str, result_queue, invoker=None, expected: "str | 
         _strip_os_dangerous_attrs()
         _patch_pathlib_writes()
 
-        # Read source and compile — from the descriptor opened above.
-        with builtins.open(fd, "r", encoding="utf-8", closefd=True) as f:
-            source = f.read()
+        # Read source from the descriptor opened above and — v0.56.0 (B-068) —
+        # refuse it if it is not the content validated in the parent: the parent
+        # bound the validated bytes with a SHA-256 digest, re-checked here, so
+        # the bytes executed are the bytes checked (not a file swapped since).
+        with builtins.open(fd, "rb", closefd=True) as f:
+            raw = f.read(_MAX_PLUGIN_READ + 1)
+        if len(raw) > _MAX_PLUGIN_READ:
+            result_queue.put(_worker_error(plugin_path, "plugin.sandbox.too_big",
+                                           limit=_MAX_PLUGIN_READ // 1024))
+            return
+        if expected_sha is not None:
+            import hashlib as _hashlib
+            if _hashlib.sha256(raw).hexdigest() != expected_sha:
+                result_queue.put(_worker_error(plugin_path, "plugin.sandbox.not_run_replaced"))
+                return
+        source = raw.decode("utf-8", "replace")
 
         # Optional RestrictedPython bytecode-level restriction (Q1').
         try:
@@ -992,9 +1016,26 @@ class SandboxRunner:
         """
         plugin_path = Path(plugin_path)
 
-        # --- Static validation ----------------------------------------------
+        # --- Static validation on the controlled descriptor -----------------
+        # v0.56.0 (B-068): validate the bytes through the same hardened open the
+        # worker uses (open_plugin_checked: O_PATH, no link followed, inode
+        # re-checked) instead of a read_text() by name, and bind them to the
+        # bytes the worker executes with a digest it re-checks (see
+        # _worker_main). Closes the window where the file validated here and the
+        # file actually run could differ.
+        import hashlib
+        import os as _os
+        fd, where, error = open_plugin_checked(str(plugin_path), *_plugin_place(plugin_path))
+        if fd is None:
+            detail = error or where
+            raise SandboxRejected(
+                f"Cannot read plugin {plugin_path!r}: {detail}",
+                locale_key="plugin.sandbox.unreadable",
+                plugin=repr(plugin_path.name), error=str(detail),
+            )
         try:
-            source = plugin_path.read_text(encoding="utf-8", errors="replace")
+            with _os.fdopen(fd, "rb", closefd=True) as f:
+                raw = f.read(_MAX_PLUGIN_READ + 1)
         except OSError as exc:
             # from exc: which OSError (EACCES? ENOENT?) is exactly what a plugin
             # author needs to see under BOB_DEBUG.
@@ -1003,6 +1044,17 @@ class SandboxRunner:
                 locale_key="plugin.sandbox.unreadable",
                 plugin=repr(plugin_path.name), error=str(exc),
             ) from exc
+        # v0.56.0 — bounded read (see _MAX_PLUGIN_READ): a file that grew past
+        # the inventory's cap, or one reaching run() without an inventory, is
+        # refused rather than read whole into the parent's memory.
+        if len(raw) > _MAX_PLUGIN_READ:
+            raise SandboxRejected(
+                f"Plugin {plugin_path.name!r} exceeds {_MAX_PLUGIN_READ // 1024} KB",
+                locale_key="plugin.sandbox.too_big",
+                plugin=repr(plugin_path.name), limit=_MAX_PLUGIN_READ // 1024,
+            )
+        source = raw.decode("utf-8", "replace")
+        expected_sha = hashlib.sha256(raw).hexdigest()
 
         try:
             compile(source, str(plugin_path), "exec")
@@ -1026,16 +1078,16 @@ class SandboxRunner:
 
         # v0.9.0 TD-1: the BOB_SANDBOX_LEGACY=1 bypass is removed. Plugins
         # always run in the spawn'd-subprocess sandbox.
-        return self._run_sandboxed(plugin_path, t=t)
+        return self._run_sandboxed(plugin_path, expected_sha, t=t)
 
     # -----------------------------------------------------------------------
 
-    def _run_sandboxed(self, plugin_path: Path, t=None) -> CheckResult:
+    def _run_sandboxed(self, plugin_path: Path, expected_sha: "str | None" = None, t=None) -> CheckResult:
         ctx = mp.get_context("spawn")
         q: Any = ctx.Queue()
         proc = ctx.Process(
             target=_worker_main,
-            args=(str(plugin_path), q, _invoker_identity(), *_plugin_place(plugin_path)),
+            args=(str(plugin_path), q, _invoker_identity(), *_plugin_place(plugin_path), expected_sha),
         )
         try:
             proc.start()
