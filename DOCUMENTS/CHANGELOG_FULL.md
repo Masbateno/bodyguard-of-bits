@@ -6,7 +6,7 @@ All notable changes to this project are documented here.
 
 ---
 
-## [0.55.0] — 2026-12-18
+## [0.55.0] — 2026-12-19
 
 **Minor — sudo bob: the configuration screens' root reads and writes need full sudo;
 the child's drop closed to tracing.**

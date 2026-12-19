@@ -20,7 +20,7 @@ bodyguard-of-bits (0.55.0-1) unstable; urgency=medium
   * No finding key, JSON-schema or CSV-column change; no score or exit-code
     change in any audit.
 
- -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 18 Dec 2026 23:30:00 +0100
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sat, 19 Dec 2026 23:30:00 +0100
 
 bodyguard-of-bits (0.54.0-1) unstable; urgency=medium
 

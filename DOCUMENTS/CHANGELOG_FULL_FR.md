@@ -6,7 +6,7 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
-## [0.55.0] — 18-12-2026
+## [0.55.0] — 19-12-2026
 
 **Mineure — sudo bob : les lectures et écritures root des écrans de configuration exigent
 un sudo complet ; la chute de l'enfant fermée au traçage.**

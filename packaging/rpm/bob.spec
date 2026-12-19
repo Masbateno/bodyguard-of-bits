@@ -94,7 +94,7 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
-* Fri Dec 18 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.55.0-1
+* Sat Dec 19 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.55.0-1
 - Security (sudo bob), BREAKING on the hosts it concerns: the configuration
   screens' root reads and writes of system files now need the caller's own
   sudo or doas to grant everything. An account allowed only sudo bob could
