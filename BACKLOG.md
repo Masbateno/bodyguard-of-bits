@@ -26,6 +26,8 @@ Last updated: 2026-12-19.
 | 🟡 LOW | B-068 | Before running a plugin, the parent reads its file again by name (following a link) for its static check; to read through a descriptor, as the rest does since 0.44.0. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | sans version (étape 5, blocs C et D) |
+| 🟢 ENHANCEMENT | B-112 | The CUPS assistant covers 11 top-level directives; the `<Location>`/`<Policy>` blocks — who may print or administer, and from where — are edited freely and checked by `cupsd -t`, not interpreted. To interpret only if the rule-resolution logic can be modelled faithfully. | pending |
+| 🟢 ENHANCEMENT | B-113 | `propose_reload` already gives, per file, the command to apply and its verb (reload / restart / regenerate / apply); what is missing is a uniform marker that a change needs a reboot (or an initramfs rebuild), not a mere reload — chiefly for the kernel and GRUB. | pending |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.

@@ -26,6 +26,8 @@ Dernière mise à jour : 19 décembre 2026.
 | 🟡 BASSE | B-068 | Avant de lancer un greffon, le parent relit son fichier par son nom (en suivant un lien) pour sa vérification statique ; à lire par descripteur, comme le reste depuis 0.44.0. | pending |
 | ⚪ EXTERNE | B-016 | Attendre CIS Fedora (brouillon) et le niveau 2 d'Ubuntu 26.04 chez ComplianceAsCode. | pending |
 | 🟢 ÉVOLUTION | [B-055](#annexe--b-055) | Repenser l'exécution en root (sudo) : étapes 0 et 1 publiées en 0.44.0, étapes 2 et 3 en 0.45.0 ; étape 4 (les écrans qui écrivent les fichiers root de BOB, sous le compte appelant) en 0.46.0 ; étape 5, blocs A (compte `bob-audit`) et B (minuteur systemd durci), en 0.53.0 ; blocs C et D sans version. | sans version (étape 5, blocs C et D) |
+| 🟢 ÉVOLUTION | B-112 | L'assistant CUPS couvre 11 directives de haut niveau ; les blocs `<Location>`/`<Policy>` — qui peut imprimer ou administrer, et depuis où — sont édités librement et vérifiés par `cupsd -t`, pas interprétés. À interpréter, seulement si la logique de résolution des règles peut être modélisée fidèlement. | pending |
+| 🟢 ÉVOLUTION | B-113 | `propose_reload` donne déjà, par fichier, la commande à appliquer et son verbe (recharger / redémarrer / régénérer / appliquer) ; manque un indicateur uniforme signalant qu'un changement exige un **redémarrage** (ou une reconstruction d'initramfs), et non un simple rechargement — utile surtout pour le noyau et GRUB. | pending |
 | ⚫ LONG TERME | B-018 | Passer d'autres modèles de Raspberry Pi sur du vrai matériel. | pending |
 
 Aucun point en 🔴 HAUTE, 🟠 MOYENNE ni 🔵 LIMITE aujourd'hui.
