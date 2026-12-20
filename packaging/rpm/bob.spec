@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.56.1
+Version:        0.57.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,23 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sun Dec 20 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.57.0-1
+- First audit (B-119): on a machine's very first audit (no history/baseline yet)
+  the summary ends with one dim line pointing to bob --bob-tui and
+  bob --explain <key>; shown once, interactive only, no score/finding change.
+- Score framing (B-115): the scope pointer prints under the score box next to
+  the number; a detection domain at 10/10 gains a dim note that 10/10 means no
+  defect measured, not full detection coverage.
+- Scheduled audit / AppArmor (B-055 step 5-C): ships an AppArmor profile
+  (bob/data/apparmor/bob-audit) for the scheduled-audit unit, attached
+  best-effort (AppArmorProfile=-bob-audit); complain by default,
+  enforce-validated on Linux Mint 22.3.
+- SELinux (B-055 step 5-D): measured on Fedora 44 (targeted, enforcing) the
+  audit runs unconfined (unconfined_t / unconfined_service_t, zero AVCs); no
+  SELinux module shipped, stated in SECURITY.md.
+- Not BREAKING: no JSON-schema, CSV-column, finding-key, EXPLAIN_KEYS or
+  exit-code-meaning change.
+
 * Sun Dec 20 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.56.1-1
 - CUPS (B-116): a <Location> directive whose argument is separated by a tab
   rather than a space (Allow<TAB>from all, Require<TAB>all granted) is now read;

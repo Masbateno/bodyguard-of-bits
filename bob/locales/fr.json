@@ -532,7 +532,8 @@
     "visibility_sections": "Sections non entièrement lues (le score reste un plafond tant qu'elles ne le sont pas) : {sections}",
     "scope_line1": "Ce score couvre le pare-feu, les services, SSH, le contrôle d'accès, les mises à jour, le durcissement système et les outils de détection.",
     "scope_line2": "La sécurité applicative, l'accès physique et les autres vecteurs d'attaque ne sont pas couverts par cet audit.",
-    "context_disclaimer": "Verdict conditionné par le profil et le contexte réseau ci-dessus. BOB est un auditeur de configuration hardening, pas un moteur d'analyse de menaces — à interpréter en conséquence."
+    "context_disclaimer": "Verdict conditionné par le profil et le contexte réseau ci-dessus. BOB est un auditeur de configuration hardening, pas un moteur d'analyse de menaces — à interpréter en conséquence.",
+    "first_run_hint": "Premier audit sur cette machine : lancez bob --bob-tui pour les assistants guidés, ou bob --explain <clé> pour comprendre un constat ci-dessus."
   },
   "log_dir": {
     "prompt": "Où stocker les rapports détaillés ?",
@@ -1970,6 +1971,7 @@
     "system_hardening": "Durcissement système",
     "health_resilience": "Santé & Résilience",
     "detection": "Outils de détection",
+    "detection_coverage_note": "10/10 ici = aucun défaut mesuré sur les outils de détection présents — pas une garantie de couverture de détection complète.",
     "reason": {
       "no_action": "signalé, non noté",
       "unreadable": "n'a pas pu être lu",

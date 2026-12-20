@@ -532,7 +532,8 @@
     "visibility_sections": "Sections not fully read (the score is a ceiling until they are): {sections}",
     "scope_line1": "This score covers firewall, services, SSH, access control, updates, system hardening, and detection tools.",
     "scope_line2": "Application security, physical access, and other attack vectors are outside the scope of this audit.",
-    "context_disclaimer": "Verdict conditioned by the profile and network context above. BOB is a hardening auditor, not a threat-modeling engine — interpret accordingly."
+    "context_disclaimer": "Verdict conditioned by the profile and network context above. BOB is a hardening auditor, not a threat-modeling engine — interpret accordingly.",
+    "first_run_hint": "First audit on this machine: run bob --bob-tui for the guided wizards, or bob --explain <key> to understand any finding above."
   },
   "log_dir": {
     "prompt": "Where to store detailed reports?",
@@ -1970,6 +1971,7 @@
     "system_hardening": "System Hardening",
     "health_resilience": "Health & Resilience",
     "detection": "Detection Tools",
+    "detection_coverage_note": "10/10 here means no defect measured in the detection tools present — not a guarantee of complete detection coverage.",
     "reason": {
       "no_action": "reported, not scored",
       "unreadable": "could not be read",

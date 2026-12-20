@@ -919,7 +919,7 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/locale-key-total-stale",
         file="DOCUMENTS/SNAPSHOT.md",
-        old="locale auto-detect (POSIX), 6724 keys EN/FR",
+        old="locale auto-detect (POSIX), 6726 keys EN/FR",
         new="locale auto-detect (POSIX), 3123 keys EN/FR",
         kills=(f"{_LIVECOUNT}::test_no_document_misstates_the_locale_key_total",),
         reason="the locale total sat at '2014 keys' against files holding 2595 "
@@ -33428,5 +33428,68 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         kills=('tests/test_v0450_collector.py::test_an_oversize_reply_prefix_ends_the_service_without_reading_the_body',),
         reason="v0.56.0 (S-05) — a corrupt length prefix on the trusted root->child reply must be "
                "refused before a giant read, not drive an unbounded pickle.loads",
+    ),
+    Mutation(
+        id="b119/first-run-detector-or",
+        file="bob/history.py",
+        old="    return not path_exists(_HISTORY_FILE) and not path_exists(BASELINE_PATH)",
+        new="    return not path_exists(_HISTORY_FILE) or not path_exists(BASELINE_PATH)",
+        kills=("tests/test_v0570_first_run_hint.py::TestIsFirstRun::test_baseline_present_not_first_run",
+               "tests/test_v0570_first_run_hint.py::TestIsFirstRun::test_history_present_not_first_run"),
+        reason="v0.57.0 (B-119) — a first run means BOTH markers absent; save_baseline runs "
+               "before the summary, so with `or` a non-first run whose baseline exists (history "
+               "not yet written) would wrongly read as first and push the hint",
+    ),
+    Mutation(
+        id="b119/first-run-hint-gate-inverted",
+        file="bob/display.py",
+        old="        if first_run:",
+        new="        if not first_run:",
+        kills=("tests/test_v0570_first_run_hint.py::TestFirstRunHintDisplay::test_hint_shown_on_first_run",
+               "tests/test_v0570_first_run_hint.py::TestFirstRunHintDisplay::test_hint_absent_when_not_first_run"),
+        reason="v0.57.0 (B-119) — the discoverability line shows on the first run and only then; "
+               "inverting the gate would hide it on the first run and leak it onto every later one",
+    ),
+    Mutation(
+        id="b115/detection-coverage-note-gate",
+        file="bob/domain_scores.py",
+        old='            if domain == "detection" and score == MAX_SCORE and t:',
+        new='            if domain == "detection" and score != MAX_SCORE and t:',
+        kills=("tests/test_v0570_score_framing.py::TestDetectionCoverageNote::test_note_shown_for_detection_at_ten",
+               "tests/test_v0570_score_framing.py::TestDetectionCoverageNote::test_note_absent_for_detection_below_ten"),
+        reason="v0.57.0 (B-115) — the coverage note belongs to a detection domain AT 10/10 "
+               "(the score that reads as 'perfect'); flipping to != would annotate every other "
+               "score and stay silent on the one that needs framing",
+    ),
+    Mutation(
+        id="b115/scope-pointer-not-next-to-score",
+        file="bob/display.py",
+        old='        print(f"  ℹ {t(\'summary.scope_line1\')}")',
+        new='        pass  # mutated: scope pointer no longer shown next to the score',
+        kills=("tests/test_v0570_score_framing.py::TestScopePointerPlacement::test_scope_lines_appear",
+               "tests/test_v0570_score_framing.py::TestScopePointerPlacement::test_scope_is_before_findings"),
+        reason="v0.57.0 (B-115) — the scope pointer must sit next to the score, before the "
+               "findings; dropping its first line puts the reader back to a bare number with no "
+               "scope beside it",
+    ),
+    Mutation(
+        id="b055c/apparmor-profile-not-best-effort",
+        file="bob/cron/_timer.py",
+        old='    "AppArmorProfile=-bob-audit",',
+        new='    "AppArmorProfile=bob-audit",',
+        kills=("tests/test_v0570_apparmor_unit.py::TestUnitWiring::test_unit_requests_the_profile_best_effort",),
+        reason="v0.57.0 (B-055 C) — the leading `-` makes the attachment best-effort; without it a "
+               "host where the profile is not loaded (pip install, no load step; Fedora/Alpine) would "
+               "fail to START the scheduled-audit unit instead of running it unconfined as before",
+    ),
+    Mutation(
+        id="b055c/shipped-profile-enforces",
+        file="bob/data/apparmor/bob-audit",
+        old="profile bob-audit flags=(complain) {",
+        new="profile bob-audit flags=(enforce) {",
+        kills=("tests/test_v0570_apparmor_unit.py::TestShippedProfile::test_profile_is_complain_by_default",),
+        reason="v0.57.0 (B-055 C) — the shipped profile must be complain by default: unmeasured on "
+               "the installing distro it could deny a read the audit needs, so enforce is an explicit "
+               "per-distro opt-in after measurement, never the shipped default",
     ),
 )

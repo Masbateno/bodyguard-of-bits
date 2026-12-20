@@ -652,6 +652,15 @@ def render_domain_scores(
             bar   = score_bar(int(score * _BAR_WIDTH / MAX_SCORE))
             mark  = "≤" if domain in partial else " "
             lines.append(f"  {label:<{label_width}} {mark}{score:>2}/10  {bar}")
+            # B-115 (v0.57.0): a detection domain at 10/10 reads as "perfect",
+            # but it only means no defect was measured in the tools present — not
+            # that detection coverage is complete. One dim line says so, right
+            # under the score. No new penalty: the number is unchanged.
+            if domain == "detection" and score == MAX_SCORE and t:
+                note = t("domain_scores.detection_coverage_note")
+                if note and note != "domain_scores.detection_coverage_note":
+                    from bob.output import _c
+                    lines.append(f"  {_c.dim}{note}{_c.reset}")
         else:
             # v0.12.1: show the domain, but with its reason instead of a score,
             # dimmed and kept out of the average.

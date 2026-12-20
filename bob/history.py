@@ -188,6 +188,20 @@ class HistoryUnreadable(OSError):
     """history.jsonl exists but could not be read (v0.26.1)."""
 
 
+def is_first_run() -> bool:
+    """True when this account has never completed an audit here: neither
+    ``history.jsonl`` nor the baseline (``last_baseline.json``) exists yet
+    (v0.57.0, B-119).
+
+    Must be read **before** the run's ``save_baseline``/``save_score``, which
+    create those files — by the summary's time the baseline is already on
+    disk. A refused read (the file exists but cannot be opened) is *not* a
+    first run: ``path_exists`` is true, so this returns False and BOB does not
+    push the first-run hint onto someone who simply lost read access."""
+    from bob.compare import BASELINE_PATH
+    return not path_exists(_HISTORY_FILE) and not path_exists(BASELINE_PATH)
+
+
 def load_history(max_entries: int = 50, *, strict: bool = False) -> list[dict]:
     """Load the last *max_entries* history entries.
 

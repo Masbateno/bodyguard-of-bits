@@ -1,0 +1,244 @@
+# AppArmor profile for BOB's SCHEDULED AUDIT unit — Bodyguard Of Bits.
+#
+# B-055 step 5, block C (v0.57.0). This profile confines the *scheduled audit*
+# only: the systemd service a bob-audit timer runs (bob/cron/_timer.py) and the
+# team's daily summary unit, attached with `AppArmorProfile=-bob-audit`. It does
+# NOT confine the interactive `sudo bob` / `doas bob` audit, nor `--fix --apply`
+# (those run under the person's own privileges). Shipped in the wheel (pip/pipx
+# get it too, not only the Debian package, which was the gap this closes).
+#
+# DEFAULT: complain (audit-only). It is attached best-effort (the `-` in
+# AppArmorProfile): a host without AppArmor, or where this profile is not
+# loaded, runs the unit exactly as before — nothing breaks. Loading it in
+# complain mode only writes would-be denials to the audit log; it enforces
+# nothing until you opt in.
+#
+#   sudo apparmor_parser -r -W /etc/apparmor.d/bob-audit   # load (complain)
+#   sudo aa-enforce /etc/apparmor.d/bob-audit              # opt-in, AFTER testing
+#
+# ENFORCE ONLY AFTER MEASURING on your distro/version: BOB's audit reads system
+# state across the whole tree and execs many tools, and each distro lays paths
+# out differently. The procedure is: run the scheduled audit in complain mode,
+# collect what it touched with `aa-logprof`, widen this profile until a full
+# scheduled run logs zero denials AND the audit's findings/score are identical
+# to the unconfined run — then, and only then, aa-enforce. (This is the
+# "complain → enforce at zero measured refusals" the backlog describes.)
+#
+# Field-validated enforce-clean on Linux Mint 22.3 (systemd 255, kernel 6.x,
+# B-055 v0.57.0): under this profile the scheduled audit runs in ENFORCE with
+# zero AppArmor denials and findings/score identical to the unconfined run.
+# Other distros need the same complain -> aa-logprof -> enforce pass: BOB execs
+# its whole tool set under this profile (Pix falls back to ix/inherit), so any
+# tool a distro puts on a different path, or any new check, can add a rule.
+# NOTE: keep one rule per line — the aa-logprof/aa-enforce/aa-complain utilities
+# reject the "two rules, one line" form that apparmor_parser(8) accepts.
+
+#include <tunables/global>
+
+profile bob-audit flags=(complain) {
+  #include <abstractions/base>
+  #include <abstractions/python>
+  #include <abstractions/openssl>
+  #include <abstractions/nameservice>
+
+  # --- Python interpreter and stdlib -------------------------------------
+  /usr/bin/python3*       ix,
+  /usr/lib/python3*/      r,
+  /usr/lib/python3*/**    r,
+  /etc/python3*/          r,
+  /etc/python3*/**        r,
+
+  # --- BOB package + its data (wheel or distro layout) -------------------
+  /usr/share/bob/                         r,
+  /usr/share/bob/**                       r,
+  /usr/lib/python3*/dist-packages/bob/    r,
+  /usr/lib/python3*/dist-packages/bob/**  r,
+  /usr/lib/python3*/site-packages/bob/    r,
+  /usr/lib/python3*/site-packages/bob/**  r,
+  /usr/local/lib/python3*/dist-packages/bob/    r,
+  /usr/local/lib/python3*/dist-packages/bob/**  r,
+
+  # --- The scheduled-audit launcher and its unit -------------------------
+  /usr/local/bin/bob-*    rix,
+  /usr/local/bin/bob      rix,
+  /usr/bin/bob            rix,
+
+  # --- Binary roots scanned for SUID/SGID and file capabilities ----------
+  # BOB's SUID/cap find(1) traverses these dirs (checks/suid_audit.py
+  # _SCAN_ROOTS); each must be readable or the scan silently loses coverage.
+  # Measured on Linux Mint 22.3 (B-055 field test): without them the find
+  # logs reads of /usr/lib, /usr/lib64, /usr/libexec in complain mode.
+  /                    r,
+  /dev/                r,
+  /usr/                r,
+  /bin/                r,
+  /bin/**              r,
+  /sbin/               r,
+  /sbin/**             r,
+  /lib/                r,
+  /lib/**              r,
+  /lib64/              r,
+  /lib64/**            r,
+  /usr/bin/            r,
+  /usr/bin/**          r,
+  /usr/sbin/           r,
+  /usr/sbin/**         r,
+  /usr/lib/            r,
+  /usr/lib/**          rm,
+  /usr/lib64/          r,
+  /usr/lib64/**        r,
+  /usr/share/          r,
+  /usr/share/**        rm,
+  /usr/libexec/        r,
+  /usr/libexec/**      rm,
+  /usr/local/          r,
+  /usr/local/**        r,
+  /opt/                r,
+  /opt/**              r,
+
+  # --- System state reads (what the audit measures) ----------------------
+  /boot/               r,
+  /boot/**             r,
+  /etc/                r,
+  /etc/**              r,
+  /proc/               r,
+  /proc/**             r,
+  /sys/                r,
+  /sys/**              r,
+  /var/log/            r,
+  /var/log/**          r,
+  /run/                r,
+  /run/**              r,
+  /var/lib/dpkg/       r,
+  /var/lib/dpkg/**     r,
+  /var/cache/apt/      r,
+  /var/cache/apt/**    r,
+  /var/lib/apt/        r,
+  /var/lib/apt/**      r,
+  # apt, run by the audit, rewrites its planner log under /var/log/apt
+  # (eipp.log.xz: create/unlink) even for a read-only list/simulate.
+  /var/log/apt/        rw,
+  /var/log/apt/**      rwk,
+  /var/lib/clamav/     r,
+  /var/lib/clamav/**   r,
+  /var/lib/rkhunter/   r,
+  /var/lib/rkhunter/** r,
+  /var/spool/cron/     r,
+  /var/spool/cron/**   r,
+  # Scheduled unit starts as root and reads/creates its own config there
+  # before dropping to bob-audit.
+  /root/.config/bob/    rw,
+  /root/.config/bob/**  rwk,
+  /root/.cache/            r,
+  /root/.cache/**          r,
+  /root/.cache/dconf/      rw,
+  /root/.cache/dconf/**    rwk,
+  /root/.ssh/           r,
+  /root/.ssh/**         r,
+  /var/lib/polkit-1/    r,
+  /var/lib/polkit-1/**  r,
+
+  # --- bob-audit's own state and reports (it writes here) ----------------
+  /var/lib/bob/        rw,
+  /var/lib/bob/**      rwk,
+  /var/log/bob/        rw,
+  /var/log/bob/**      rwk,
+
+  # --- Whitelisted exec targets (system tools the checks run) ------------
+  /usr/sbin/ufw             Pix,
+  /usr/bin/ss               Pix,
+  /usr/sbin/iptables        Pix,
+  /usr/sbin/ip6tables       Pix,
+  /usr/sbin/nft             Pix,
+  /bin/systemctl            Pix,
+  /usr/bin/systemctl        Pix,
+  /usr/bin/journalctl       Pix,
+  /usr/bin/openssl          Pix,
+  /usr/sbin/smartctl        Pix,
+  /usr/bin/fwupdmgr         Pix,
+  /usr/bin/dpkg             Pix,
+  /usr/bin/dpkg-query       Pix,
+  /usr/bin/apt              Pix,
+  /usr/local/bin/apt        Pix,   # Mint/nala apt wrapper shadows /usr/bin/apt on PATH
+  /usr/bin/apt-cache        Pix,
+  /usr/bin/apt-get          Pix,
+  /usr/sbin/aa-status       Pix,
+  /usr/sbin/apparmor_status Pix,
+  /usr/sbin/sestatus        Pix,
+  /usr/sbin/getenforce      Pix,
+  /usr/bin/mokutil          Pix,
+  /usr/bin/bootctl          Pix,
+  /sbin/sysctl              Pix,
+  /usr/sbin/sysctl          Pix,
+  /sbin/ip                  Pix,
+  /usr/bin/ip               Pix,
+  /sbin/swapon              Pix,
+  /usr/sbin/swapon          Pix,
+  /usr/bin/timedatectl      Pix,
+  /usr/bin/chronyc          Pix,
+  /usr/bin/rkhunter         Pix,
+  /usr/bin/chkrootkit       Pix,
+  /usr/bin/clamscan         Pix,
+  /usr/bin/clamdscan        Pix,
+  /usr/bin/freshclam        Pix,
+  /usr/bin/aide             Pix,
+  /usr/sbin/auditctl        Pix,
+  /usr/sbin/fail2ban-client Pix,
+  /usr/sbin/postconf        Pix,
+  /usr/bin/snap             Pix,
+  /usr/bin/vmstat           Pix,
+  /usr/bin/who              Pix,
+  /usr/bin/last             Pix,
+  /usr/bin/uname            Pix,
+  /usr/bin/lsmod            Pix,
+  /sbin/lsmod               Pix,
+  /usr/bin/kmod             Pix,   # lsmod is a kmod symlink on many distros
+  /bin/kmod                 Pix,
+  /usr/bin/df               Pix,
+  /bin/df                   Pix,
+  /usr/bin/lsblk            Pix,
+  /bin/lsblk                Pix,
+  /usr/bin/find             Pix,
+  /usr/bin/ps               Pix,
+  /bin/ps                   Pix,
+  /usr/bin/docker           Pix,
+  /usr/bin/podman           Pix,
+  /usr/bin/systemd-analyze  Pix,
+  /usr/bin/systemd-detect-virt Pix,
+  /usr/bin/ischroot         Pix,     # dpkg helper
+  /usr/bin/sudo             Pix,     # BOB probes sudo (version/config)
+  /usr/sbin/xtables-nft-multi Pix,   # iptables/ip6tables nft backend
+  /usr/lib/apt/methods/*    Pix,     # apt download/list methods (http, …)
+
+  # --- Mail delivery for the daily summary (the team unit) ---------------
+  /usr/sbin/sendmail        Pix,
+  /usr/lib/sendmail         Pix,
+
+  # --- Network (HTTPS for public IP lookup + webhook; --offline gates it) -
+  network inet stream,
+  network inet6 stream,
+  network netlink raw,
+
+  # --- What exec'd tools need under this profile (Pix fallback = ix) ------
+  # ss / systemctl inherit this profile (no profile of their own) and read
+  # other processes' /proc and talk to systemd over its private socket.
+  # Measured on Linux Mint 22.3 (B-055 field test).
+  capability net_admin,
+  capability dac_read_search,          # find / dpkg read dirs root does not own
+  capability setuid,                   # the privilege drop root -> bob-audit
+  capability setgid,
+  capability sys_ptrace,               # ss probes other processes (optional)
+  capability syslog,                   # reads the kernel ring buffer (dmesg)
+  capability sys_resource,             # a probed tool adjusts its rlimits
+  ptrace (read),                       # ss / systemctl read /proc of peers (confined or not)
+  unix (connect, bind, send, receive) type=stream,
+  /run/systemd/private      rw,
+  /dev/tty                  rw,
+
+  # --- Misc --------------------------------------------------------------
+  /dev/null          rw,
+  /dev/urandom       r,
+  /run/ufw.lock      rwk,     # ufw locks its run-state file while reporting
+  /tmp/**            rwk,
+  /var/tmp/**        rwk,
+}

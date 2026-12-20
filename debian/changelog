@@ -1,3 +1,24 @@
+bodyguard-of-bits (0.57.0-1) unstable; urgency=medium
+
+  * First audit (B-119): on a machine's very first audit (no history and no
+    baseline yet) the summary ends with one dim line pointing to bob --bob-tui
+    and bob --explain <key>; shown once, only on an interactive run, no score
+    or finding change.
+  * Score framing (B-115): the scope pointer prints under the score box next
+    to the number (not only after the findings); a detection domain at 10/10
+    gains a dim note that 10/10 means no defect measured, not full coverage.
+  * Scheduled audit / AppArmor (B-055 step 5-C): ships an AppArmor profile
+    (bob/data/apparmor/bob-audit) for the scheduled-audit unit, attached
+    best-effort (AppArmorProfile=-bob-audit); complain mode by default,
+    enforce-validated on Linux Mint 22.3.
+  * SELinux (B-055 step 5-D): measured on Fedora 44 (targeted, enforcing) the
+    audit runs unconfined (unconfined_t / unconfined_service_t, zero AVCs);
+    no SELinux module shipped, stated in SECURITY.md.
+  * Not BREAKING: no JSON-schema, CSV-column, finding-key, EXPLAIN_KEYS or
+    exit-code-meaning change.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 20 Dec 2026 19:00:00 +0100
+
 bodyguard-of-bits (0.56.1-1) unstable; urgency=medium
 
   * CUPS (B-116): a <Location> directive whose argument is separated by a tab

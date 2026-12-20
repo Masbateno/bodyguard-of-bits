@@ -131,7 +131,8 @@ are not backported.
 
 | Version        | Supported          |
 |----------------|--------------------|
-| 0.56.x         | ✅ current          |
+| 0.57.x         | ✅ current          |
+| 0.56.x         | ❌ end of life      |
 | 0.55.x         | ❌ end of life      |
 | 0.54.x         | ❌ end of life      |
 | 0.53.x         | ❌ end of life      |
@@ -179,15 +180,15 @@ are not backported.
 | 0.6.x          | ❌ end of life      |
 | ≤ 0.5.x        | ❌ end of life      |
 
-Patches release as `0.56.x+1`. A change to the stable contract — exit codes, the
+Patches release as `0.57.x+1`. A change to the stable contract — exit codes, the
 JSON schema, option names, finding keys ([CONVENTIONS](DOCUMENTS/CONVENTIONS.md#8-versioning))
-— bumps the minor (`0.57.0`). A patch can still move scores, when a finding is
+— bumps the minor (`0.58.0`). A patch can still move scores, when a finding is
 corrected against a measurement: its changelog entry then says *BREAKING for
 scores* and lists every penalty it newly triggers (0.31.1 to 0.31.4 did).
 
-**v0.55.x is end-of-life as of the day 0.56.0 ships**, per the "latest minor
-line only" policy above. No security fixes will be backported. Users on v0.55.x
-must `pipx upgrade bodyguard-of-bits` to v0.56.x.
+**v0.56.x is end-of-life as of the day 0.57.0 ships**, per the "latest minor
+line only" policy above. No security fixes will be backported. Users on v0.56.x
+must `pipx upgrade bodyguard-of-bits` to v0.57.x.
 
 The upgrade changes what the score *means* when BOB cannot read part of the
 host. Until v0.16.0 the score was a sum over the checks that ran, and a check
@@ -705,14 +706,19 @@ What it does **NOT** stop:
   - Attacks that exploit BOB's own input-parsing surface (a malicious
     `sshd_config` BOB tries to audit).
 
-**Real adversarial isolation requires an OS-level boundary, and BOB ships none
-today.** Until 0.52.0 this document said the Debian package shipped an AppArmor
-profile (`debian/apparmor.d/bob`). It did not: nothing installed that file, the
-Debian source built no package at all, and the profile described 0.4.2, before
-root gave up its rights to the calling account (measured on Debian 13 on 13
-December 2026; the stale profile is removed in 0.53.0). A profile is planned
-for scheduled audits (B-055, step 5). Distros that ship BOB inside a confined
-runtime (snap, flatpak, container) inherit their runtime's isolation.
+**Real adversarial isolation requires an OS-level boundary. BOB ships one for
+the scheduled audit only, not for the interactive audit.** Until 0.52.0 this
+document said the Debian package shipped an AppArmor profile
+(`debian/apparmor.d/bob`). It did not: nothing installed that file, the Debian
+source built no package at all, and the profile described 0.4.2, before root
+gave up its rights to the calling account (measured on Debian 13 on 13 December
+2026; the stale profile is removed in 0.53.0). Since 0.57.0 BOB ships an
+AppArmor profile for the scheduled-audit unit (B-055, step 5-C), in `complain`
+mode by default and enforce-validated on Linux Mint 22.3; SELinux is left to the
+host's policy, where the audit already runs unconfined (B-055, step 5-D). The
+interactive `sudo bob` audit still has no BOB-shipped profile. Distros that ship
+BOB inside a confined runtime (snap, flatpak, container) inherit their runtime's
+isolation.
 
 If you are running BOB unconfined under `sudo`, **you must code-review
 your plugins before installing them**. The sandbox raises the bar
@@ -898,10 +904,19 @@ that what it holds can be trusted.
 If BOB is packaged for a distro that supports MAC (AppArmor on Ubuntu/Debian,
 SELinux on RHEL/Fedora):
 
-  - BOB ships no AppArmor or SELinux profile yet. A profile written for it
-    belongs in `complain` mode first; `enforce` once a full audit logs no
-    denial.
-  - Such a profile MUST allow read on `/etc/`, `/proc/`, `/sys/`, `/var/log/`,
+  - BOB ships an AppArmor profile for the **scheduled-audit** unit only
+    (`bob/data/apparmor/bob-audit`, since 0.57.0, B-055 step 5-C): attached
+    best-effort (`AppArmorProfile=-bob-audit`) and in `complain` mode by
+    default — enforce only after a per-distro `complain → aa-logprof → enforce`
+    pass (field-validated enforce-clean on Linux Mint 22.3). No profile is
+    shipped for the interactive `sudo bob` audit. Under SELinux `targeted`
+    (measured on Fedora 44, enforcing) both the interactive audit
+    (`unconfined_t`) and the scheduled unit (`unconfined_service_t`) run
+    unconfined with no AVCs; BOB ships no SELinux policy module and runs within
+    the host's existing SELinux context.
+  - A profile that also confines the interactive audit belongs in `complain`
+    mode first; `enforce` once a full audit logs no denial. Such a profile
+    MUST allow read on `/etc/`, `/proc/`, `/sys/`, `/var/log/`,
     `~/.config/bob/`, `~/.ssh/`; the capabilities `setuid` and `setgid`
     (since 0.45.0 root gives up its rights to the calling account); the exec
     of the calling account's `sudo` or `doas` for `--fix --apply`; and the

@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.56.x         | ✅ courante         |
+| 0.57.x         | ✅ courante         |
+| 0.56.x         | ❌ fin de vie       |
 | 0.55.x         | ❌ fin de vie       |
 | 0.54.x         | ❌ fin de vie       |
 | 0.53.x         | ❌ fin de vie       |
@@ -185,17 +186,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.56.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.57.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.57.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.58.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.55.x est en fin de vie le jour où 0.56.0 sort**, selon la politique
+**v0.56.x est en fin de vie le jour où 0.57.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.55.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.56.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.56.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.57.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks
@@ -431,13 +432,17 @@ Ce qu'il **n'arrête PAS** :
   - Les attaques exploitant la propre surface de parsing de BOB (un `sshd_config`
     malveillant que BOB tente d'auditer).
 
-**Une isolation réellement adverse exige une frontière au niveau de l'OS, et BOB
-n'en livre aucune aujourd'hui.** Jusqu'à la 0.52.0, ce document disait que le
-paquet Debian livrait un profil AppArmor (`debian/apparmor.d/bob`). C'était faux :
-rien n'installait ce fichier, la source Debian ne produisait aucun paquet, et le
-profil décrivait la 0.4.2, d'avant que root rende ses droits au compte appelant
-(mesuré sur Debian 13 le 13 décembre 2026 ; le profil périmé est retiré en
-0.53.0). Un profil est prévu pour les audits programmés (B-055, étape 5). Les
+**Une isolation réellement adverse exige une frontière au niveau de l'OS. BOB en
+livre une pour le seul audit programmé, pas pour l'audit interactif.** Jusqu'à la
+0.52.0, ce document disait que le paquet Debian livrait un profil AppArmor
+(`debian/apparmor.d/bob`). C'était faux : rien n'installait ce fichier, la source
+Debian ne produisait aucun paquet, et le profil décrivait la 0.4.2, d'avant que
+root rende ses droits au compte appelant (mesuré sur Debian 13 le 13 décembre
+2026 ; le profil périmé est retiré en 0.53.0). Depuis la 0.57.0, BOB livre un
+profil AppArmor pour l'unité d'audit programmé (B-055, étape 5-C), en mode
+`complain` par défaut et validé enforce-clean sur Linux Mint 22.3 ; SELinux est
+laissé à la politique de l'hôte, où l'audit tourne déjà non confiné (B-055, étape
+5-D). L'audit interactif `sudo bob` n'a toujours pas de profil livré par BOB. Les
 distributions qui livrent BOB dans un runtime confiné (snap, flatpak, conteneur)
 héritent de l'isolation de ce runtime.
 
@@ -559,8 +564,8 @@ est le fichier, pas que ce qu'il contient est digne de confiance.
 
 Si BOB est packagé pour une distro qui supporte le MAC (AppArmor sur Ubuntu/Debian, SELinux sur RHEL/Fedora) :
 
-  - BOB ne livre encore aucun profil AppArmor ni SELinux. Un profil écrit pour lui commence en mode `complain`, puis passe en `enforce` quand un audit complet ne journalise plus aucun refus.
-  - Un tel profil DOIT autoriser la lecture sur `/etc/`, `/proc/`, `/sys/`, `/var/log/`, `~/.config/bob/`, `~/.ssh/` ; les capacités `setuid` et `setgid` (depuis la 0.45.0, root rend ses droits au compte appelant) ; l'exécution du `sudo` ou du `doas` du compte appelant pour `--fix --apply` ; et l'exécution des outils système que BOB invoque (pare-feu, systemd/journal, framework audit, politique MAC, durcissement noyau, antivirus, scan rootkit, NTP, Secure Boot, gestionnaire de paquets) — `bob/checks/` nomme chacun de ceux qu'il lance. Un échantillon représentatif : `ufw`, `ss`, `iptables`, `ip6tables`, `nft`, `systemctl`, `journalctl`, `openssl`, `smartctl`, `fwupdmgr`, `aa-status`, `sestatus`, `mokutil`, `bootctl`, `sysctl`, `ip`, `swapon`, `timedatectl`, `chronyc`, `rkhunter`, `chkrootkit`, `clamscan`, `freshclam`, `aide`, `auditctl`, `fail2ban-client`, `postconf`, `snap`, `dpkg`, `apt-cache`.
+  - BOB livre un profil AppArmor pour la seule unité d'**audit programmé** (`bob/data/apparmor/bob-audit`, depuis la 0.57.0, B-055 étape 5-C) : attaché best-effort (`AppArmorProfile=-bob-audit`) et en mode `complain` par défaut — passage en `enforce` seulement après une passe `complain → aa-logprof → enforce` par distribution (validé enforce-clean sur Linux Mint 22.3). Aucun profil n'est livré pour l'audit interactif `sudo bob`. Sous SELinux `targeted` (mesuré sur Fedora 44, enforcing), l'audit interactif (`unconfined_t`) comme l'unité programmée (`unconfined_service_t`) tournent non confinés, sans AVC ; BOB ne livre aucun module de politique SELinux et s'exécute dans le contexte SELinux existant de l'hôte.
+  - Un profil qui confinerait aussi l'audit interactif commence en mode `complain`, puis passe en `enforce` quand un audit complet ne journalise plus aucun refus. Un tel profil DOIT autoriser la lecture sur `/etc/`, `/proc/`, `/sys/`, `/var/log/`, `~/.config/bob/`, `~/.ssh/` ; les capacités `setuid` et `setgid` (depuis la 0.45.0, root rend ses droits au compte appelant) ; l'exécution du `sudo` ou du `doas` du compte appelant pour `--fix --apply` ; et l'exécution des outils système que BOB invoque (pare-feu, systemd/journal, framework audit, politique MAC, durcissement noyau, antivirus, scan rootkit, NTP, Secure Boot, gestionnaire de paquets) — `bob/checks/` nomme chacun de ceux qu'il lance. Un échantillon représentatif : `ufw`, `ss`, `iptables`, `ip6tables`, `nft`, `systemctl`, `journalctl`, `openssl`, `smartctl`, `fwupdmgr`, `aa-status`, `sestatus`, `mokutil`, `bootctl`, `sysctl`, `ip`, `swapon`, `timedatectl`, `chronyc`, `rkhunter`, `chkrootkit`, `clamscan`, `freshclam`, `aide`, `auditctl`, `fail2ban-client`, `postconf`, `snap`, `dpkg`, `apt-cache`.
   - Le trafic réseau sortant (HTTPS) doit être autorisé pour le lookup d'IP publique et la livraison webhook, sauf si les déploiements reposent exclusivement sur le mode `--offline`.
   - Recommander l'installation de BOB avec `pipx` (chemin d'installation upstream par défaut) afin qu'il vive dans `~/.local/pipx/venvs/bodyguard-of-bits/` plutôt que dans un environnement Python système partagé.
 

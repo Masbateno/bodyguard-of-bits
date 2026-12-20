@@ -818,7 +818,8 @@ def print_audit_summary(engine, network_context, public_ip, config, t,
                          prev_score: "int | None" = None,
                          fw_policy: str = "deny",
                          degraded_sections: "tuple[str, ...] | list[str]" = (),
-                         audit_seconds: "float | None" = None) -> None:
+                         audit_seconds: "float | None" = None,
+                         first_run: bool = False) -> None:
     """Write the audit summary to the report, and print it unless quiet.
 
     v0.16.0: the terminal half is gated here rather than at the call site. It
@@ -826,7 +827,7 @@ def print_audit_summary(engine, network_context, public_ip, config, t,
     report with no summary block — while this module's own rule says the
     ``report.write_*`` calls always run so the .log file stays complete.
     """
-    from bob.output import print_summary_box, _TERM_WIDTH
+    from bob.output import print_summary_box, print_dim, _TERM_WIDTH
 
     # _TERM_WIDTH - 2 = box inner width; - 2 again for the leading indent
     # that print_summary_box prepends to every label ("  " + label)
@@ -842,6 +843,12 @@ def print_audit_summary(engine, network_context, public_ip, config, t,
     # rule this module states and `bob -q -d` used to break.
     if not getattr(config, "quiet", False):
         print_summary_box(lines)
+        print()
+        # B-115 (v0.57.0): the scope pointer sits next to the score — what the
+        # number covers, and what it does not — not only after the findings. The
+        # verdict-framing disclaimer stays below, after the findings.
+        print(f"  ℹ {t('summary.scope_line1')}")
+        print(f"  ℹ {t('summary.scope_line2')}")
         print()
 
         action_items      = [f for f in engine.findings if f.nature == "action"]
@@ -872,13 +879,22 @@ def print_audit_summary(engine, network_context, public_ip, config, t,
             print(f"  ℹ {t('summary.visibility_sections', sections=', '.join(sorted({section_of(k) for k in engine.unverified})))}")
 
         print()
-        print(f"  ℹ {t('summary.scope_line1')}")
-        print(f"  ℹ {t('summary.scope_line2')}")
         # A1 (v0.8.0 drift batch): explicit framing of the verdict — BOB is a
         # hardening auditor whose score is conditioned by the profile and
         # network context shown above, not an autonomous threat-modeling
         # engine. Pre-emptive against "BOB says all good = all good" reads.
+        # B-115 (v0.57.0): scope_line1/2 moved up next to the score; this
+        # verdict-framing disclaimer stays here, after the findings.
         print(f"  ℹ {t('summary.context_disclaimer')}")
+
+        # B-119 (v0.57.0): on the very first audit (no history/baseline yet),
+        # one dim line points to the interactive paths. The per-finding
+        # `? bob --explain <key>` hint is already shown in the box; this adds
+        # the wizards. Shown once — the run's save_baseline/save_score make
+        # is_first_run() false next time. Discoverability only, no verdict change.
+        if first_run:
+            print()
+            print_dim(f"ℹ {t('summary.first_run_hint')}")
 
     # M-3 (v0.7.0 Phase 2.1): propagate posture annotation to the on-disk
     # .txt report so it stays in sync with the terminal summary box.

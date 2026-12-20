@@ -93,6 +93,13 @@ HARDENING = (
     "SystemCallArchitectures=native",
     "SystemCallFilter=@system-service @mount",
     "MemoryDenyWriteExecute=yes",
+    # B-055 step 5-C (v0.57.0): attach the shipped AppArmor profile to the
+    # scheduled-audit unit, best-effort. The leading `-` means systemd ignores
+    # it when AppArmor is absent or the profile is not loaded (pip install with
+    # no load step, Fedora/Alpine) — the unit then runs exactly as before. The
+    # profile (bob/data/apparmor/bob-audit) ships in complain mode; it enforces
+    # nothing until a per-distro measurement opts in with aa-enforce.
+    "AppArmorProfile=-bob-audit",
     "CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_NET_ADMIN "
     "CAP_SETUID CAP_SETGID CAP_AUDIT_CONTROL CAP_SYS_RAWIO CAP_SYS_ADMIN CAP_NET_RAW "
     "CAP_SYS_CHROOT CAP_CHOWN CAP_FOWNER CAP_SYS_RESOURCE",

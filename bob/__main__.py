@@ -67,7 +67,7 @@ from bob.json_output import build_json_data
 from bob.output import print_banner
 from bob.profiles import load_profile
 from bob.registry import ServiceRegistry
-from bob.history import display_history, save_score
+from bob.history import display_history, is_first_run, save_score
 from bob.ignore import add_ignore_key, is_valid_ignore_key, load_ignore_keys, remove_ignore_key, _ignore_file_path
 from bob.recurrence import load_recurrence, save_recurrence, update_recurrence
 from bob.runner import (
@@ -1178,6 +1178,10 @@ def _run(argv=None) -> int:
                     print(f"{t('cli.error.webhook_failed_prefix')}{_exc}", file=sys.stderr)
             # ------------------------------------------------------------------------
 
+            # B-119 (v0.57.0): captured here, before save_baseline writes
+            # last_baseline.json — by the summary's time one of the two first-run
+            # markers would already exist, so the hint would never show.
+            first_run = is_first_run()
             curr_baseline = build_baseline(engine, ports_snapshot, snapshots,
                                            exhaustive=config.exhaustive,
                                            partial=bool(sections_left_out(config)),
@@ -1200,7 +1204,8 @@ def _run(argv=None) -> int:
                                 prev_score=prev_baseline.score if prev_baseline else None,
                                 fw_policy=fw_policy,
                                 degraded_sections=degraded_sections,
-                                audit_seconds=audit_seconds)
+                                audit_seconds=audit_seconds,
+                                first_run=first_run)
 
             if not config.quiet:
                 from bob.domain_scores import render_domain_scores
