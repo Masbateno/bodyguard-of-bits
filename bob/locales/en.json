@@ -1852,13 +1852,13 @@
     "sudo_scope_unresolved_detail": "BOB reads which Defaults govern a rule from the account, its groups, the host name, the command and the User_Alias, Runas_Alias, Host_Alias and Cmnd_Alias the sudoers files define. Since 0.30.0 a command pattern is matched as sudo matches it, a netgroup through `getent netgroup` and a domain name against the full host name (all measured against sudo). A netgroup nsswitch did not answer for, a host given as an address or a pattern, a domain name under `Defaults fqdn` (resolved through DNS) or an alias the files do not define is not resolved, and it can go either way: measured on Debian 13 (sudo 1.9.16p2), a User_Alias naming the account made python3 run as daemon, one naming another account left it at root. The rule is not deducted, and the score is a ceiling. Check what sudo does for this account with: sudo -l -U <user>",
     "sudoers_nopasswd_specific": "{count} sudoers rule(s) grant passwordless access to specific command(s)",
     "sudoers_nopasswd_specific_detail": "Passwordless sudo for specific commands is often intentional. Verify each entry is still needed.",
-    "doas_nopass_all": "permit nopass in doas.conf — unrestricted passwordless root: {line}",
-    "doas_nopass_all_detail": "doas is Alpine/OpenBSD's sudo; 'permit nopass <identity>' with no 'cmd' clause grants full passwordless root — the doas equivalent of NOPASSWD:ALL. Restrict it to specific commands (permit nopass user cmd ...) or require a password (drop 'nopass'). Edit /etc/doas.conf, then check: doas -C /etc/doas.conf",
-    "doas_nopass_all_reason": "permit nopass (unrestricted) found in /etc/doas.conf",
+    "doas_nopass_all": "permit nopass — unrestricted passwordless root: {line}",
+    "doas_nopass_all_detail": "doas is Alpine/OpenBSD's sudo; 'permit nopass <identity>' with no 'cmd' clause grants full passwordless root — the doas equivalent of NOPASSWD:ALL. Restrict it to specific commands (permit nopass user cmd ...) or require a password (drop 'nopass'). Edit the file shown (/etc/doas.conf or a /etc/doas.d/*.conf), then check: doas -C /etc/doas.conf",
+    "doas_nopass_all_reason": "permit nopass (unrestricted) found in the doas rules",
     "doas_nopass_specific": "{count} doas rule(s) grant passwordless access to specific command(s)",
     "doas_nopass_specific_detail": "Passwordless doas for specific commands is often intentional. Verify each 'permit nopass ... cmd ...' entry is still needed.",
     "doas_unreadable": "doas rules could not be read",
-    "doas_unreadable_detail": "/etc/doas.conf exists but could not be opened, so BOB skipped it. Any 'permit nopass' grant it holds is invisible to this audit. Check with: doas -C /etc/doas.conf",
+    "doas_unreadable_detail": "/etc/doas.conf or a file in /etc/doas.d/ exists but could not be opened, so BOB skipped it. Any 'permit nopass' grant it holds is invisible to this audit. Check with: doas -C /etc/doas.conf",
     "ok": "Sensitive file permissions and sudoers: no issues detected"
   },
   "updates": {
@@ -2345,9 +2345,9 @@
         "how": "1. Edit sudoers safely:\n   sudo visudo\n2. Replace NOPASSWD:ALL with a specific command list, e.g.:\n   user ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx\n   (a binary owned by root, its arguments written out: an interpreter, a pager or apt-get with free arguments is root anyway)\n3. If passwordless sudo is needed for automation, isolate it to a dedicated service account with a minimal allowed command list"
       },
       "doas_nopass_all": {
-        "title": "permit nopass in doas.conf (unrestricted passwordless root)",
-        "why": "doas is Alpine's and OpenBSD's privilege-escalation tool in place of sudo. A `permit nopass <identity>` rule with no `cmd` clause grants that identity full root without a password — the doas equivalent of sudo's NOPASSWD:ALL. If the account is compromised, the attacker has immediate full system control with zero additional effort.",
-        "how": "1. Edit the doas rules:\n   sudo vi /etc/doas.conf   # or: doas vi /etc/doas.conf\n2. Require a password (drop `nopass`), or scope the rule to a command:\n   permit persist :wheel\n   permit nopass deploy cmd /usr/bin/apk\n3. Validate the syntax before relying on it:\n   doas -C /etc/doas.conf && echo OK"
+        "title": "permit nopass (unrestricted passwordless root)",
+        "why": "doas is Alpine's and OpenBSD's privilege-escalation tool in place of sudo. A `permit nopass <identity>` rule with no `cmd` clause grants that identity full root without a password — the doas equivalent of sudo's NOPASSWD:ALL. The rule may sit in /etc/doas.conf or in a /etc/doas.d/*.conf drop-in (where real Alpine rules live); BOB names the file in the finding. If the account is compromised, the attacker has immediate full system control with zero additional effort.",
+        "how": "1. Edit the file the finding names:\n   sudo vi /etc/doas.conf   # or the /etc/doas.d/*.conf it points to\n2. Require a password (drop `nopass`), or scope the rule to a command:\n   permit persist :wheel\n   permit nopass deploy cmd /usr/bin/apk\n3. Validate the syntax before relying on it:\n   doas -C /etc/doas.conf && echo OK"
       },
       "ssh_host_key_perms": {
         "title": "SSH host key permissions too open",

@@ -6,6 +6,64 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.56.1] — 2026-12-20
+
+**Patch — three defects the 0.56.0 multiboot field pass turned up.**
+
+A six-machine field pass against 0.56.0 on the real multiboot host (Linux Mint
+22.3, Fedora 44 Server, Kali 2026.2, Ubuntu 26.04.1 Server, Alpine 3.24.2,
+openSUSE Leap 16.0) found three defects. Kali and Ubuntu came back clean;
+openSUSE corroborated B-117. Each fix is guarded by a mutation.
+
+**CUPS `<Location>` read on any whitespace (B-116).** The reader (0.56.0, B-112)
+matched each access directive — `Allow`, `Deny`, `Order`, `Require`, `Satisfy`,
+`AuthType` — by the name followed by a literal **space**. cupsd tokenizes a
+directive on **any** whitespace, so a tab defeated the match: `Allow<TAB>from all`
+was read as **no grant** — a world-open `<Location>` (an open `/admin` or `/`)
+left silent, a false negative — and a tabbed `Deny` was dropped, so a `<Location>`
+that relied on it to restrict read as open. Measured on a
+real cupsd.conf (Mint, 19 December 2026). Directives are now split on any
+whitespace (`line.split(None, 1)`), and the host of an `Allow`/`Deny` line is read
+even when a tab, not a space, follows `from`. A bare directive with no argument no
+longer matters either way (it reads as neither a grant nor a denial).
+
+**world-writable sweep took `/sys/fs/selinux` for a local root (B-117).** The
+`--exhaustive` sweep walks each local on-disk mount (`-xdev` per mount point),
+skipping filesystems whose type is a pseudo-filesystem. `selinuxfs` was missing
+from that set (`bob/checks/disk.py::_PSEUDO_FS_TYPES`), so `/sys/fs/selinux` — a
+distinct `selinuxfs` mount — was taken for a local root and its seven 0666
+kernel-API nodes (`access`, `context`, `create`, `member`, `relabel`, `user`,
+`validatetrans`) reported as "world-writable files reachable by other accounts".
+These are a kernel API, gated by capabilities and policy, not files an operator
+can act on. Field-measured on two independent SELinux distributions — Fedora 44
+and openSUSE Leap 16.0 (btrfs), seven identical nodes — so it is generic to any
+SELinux host, not a Fedora packaging quirk. `selinuxfs` now joins the
+pseudo-filesystem set, which also keeps it out of the disk-usage sweep.
+
+**doas `permit nopass` audit read only `/etc/doas.conf` (B-118).** On a real
+Alpine the live doas rules sit in `/etc/doas.d/*.conf` (its default
+`permit persist :wheel` is `/etc/doas.d/20-wheel.conf`), with `doas.conf` often
+only comments. `bob/checks/file_perms.py` read `/etc/doas.conf` alone, so a
+`permit nopass` dropped in `/etc/doas.d/` — the standard location — went
+unreported: a passwordless-root grant (the NOPASSWD:ALL equivalent) invisible, a
+security false negative. `bob/team.py` already read both since 0.45.0;
+`file_perms` now does the same. Field-proved on Alpine 3.24.2 (a `permit nopass`
+in a drop-in was missed, the same rule in `doas.conf` flagged). The finding now
+names the file each rule came from, and a `/etc/doas.d` that cannot be listed is
+reported as a blind spot (`doas_unreadable`) rather than read as empty.
+
+What changes for which host: a score can drop, and a clean host's exit code rise
+to 1, where a tab-separated CUPS directive (networked cupsd) or a `doas.d`
+drop-in hid a finding that now fires; the `selinuxfs` fix removes a spurious INFO
+on every SELinux host. No JSON-schema, CSV-column or finding-key change; the
+`file_perms.doas_nopass_all` wording and its explain text no longer hardcode
+`doas.conf` (the source file is named in the finding), and the `doas_unreadable`
+blind-spot detail now names `/etc/doas.d` too. Exit-code meanings unchanged.
+
+**Tests** 34743 → **34776**, mutations 4031 → **4036**, all killed.
+
+---
+
 ## [0.56.0] — 2026-12-19
 
 **BREAKING (score) — an all-granting CUPS <Location> on a networked cupsd is flagged;

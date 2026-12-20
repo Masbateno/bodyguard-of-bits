@@ -158,12 +158,25 @@ class Location:
     authtype: str
 
 
+def _arg(line: str, name: str) -> "str | None":
+    """The argument of directive *name* on *line*, or None when the line is a
+    different — or an argument-less — directive. cupsd tokenizes on ANY
+    whitespace (space or tab); matching a literal ``"name "`` (name + a space)
+    missed a tab-separated directive — a world-open ``Allow<TAB>from all`` read
+    as no grant, a ``Deny<TAB>from all`` read as one (B-116, measured on a real
+    cupsd.conf, 19 December 2026)."""
+    parts = line.split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == name:
+        return parts[1].strip()
+    return None
+
+
 def _allow_token(value: str) -> str:
     """The host of an Allow/Deny line: ``from all`` and ``all`` both → ``all``."""
-    v = value.strip()
-    if v.lower().startswith("from "):
-        v = v[5:].strip()
-    return v.lower()
+    parts = value.split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == "from":
+        value = parts[1]
+    return value.strip().lower()
 
 
 def _grant_of(direct: "list[str]", has_limit: bool, authtype: str) -> str:
@@ -193,23 +206,23 @@ def _grant_of(direct: "list[str]", has_limit: bool, authtype: str) -> str:
     re-opens or closes it to all."""
     if has_limit:
         return "unknown"
-    allows = [_allow_token(l.split(None, 1)[1]) for l in direct if l.lower().startswith("allow ")]
-    denies = [_allow_token(l.split(None, 1)[1]) for l in direct if l.lower().startswith("deny ")]
+    allows = [_allow_token(a) for l in direct if (a := _arg(l, "allow")) is not None]
+    denies = [_allow_token(a) for l in direct if (a := _arg(l, "deny")) is not None]
     allow_all = "all" in allows
     deny_all = "all" in denies
     # Unambiguously everyone by address: a blanket Allow and not one Deny carving
     # anyone out. A partial Deny (a subnet) means the block is NOT open to all.
     open_by_address = allow_all and not denies
-    satisfy_any = any(l.lower().split()[1:2] == ["any"]
-                      for l in direct if l.lower().startswith("satisfy "))
+    satisfy_any = any((a := _arg(l, "satisfy")) is not None and a.lower().split()[:1] == ["any"]
+                      for l in direct)
     # An AuthType with the default Satisfy (all) requires authentication on top
     # of the address rule; Satisfy any lifts that, letting the address alone in.
     auth_gates = bool(authtype) and authtype.strip().lower() != "none" and not satisfy_any
-    requires = [l for l in direct if l.lower().startswith("require ")]
-    orders = [l for l in direct if l.lower().startswith("order ")]
-    if requires:
+    require_bodies = [a.strip().lower() for l in direct if (a := _arg(l, "require")) is not None]
+    order_args = [a for l in direct if (a := _arg(l, "order")) is not None]
+    if require_bodies:
         # modern. "all granted" alone grants everyone; any other Require names who may.
-        bodies = {l.split(None, 1)[1].strip().lower() for l in requires}
+        bodies = set(require_bodies)
         if bodies == {"all granted"}:
             # Unconditional authorization — but an AuthType under the default
             # Satisfy (all) may still demand a password; BOB does not model
@@ -220,8 +233,8 @@ def _grant_of(direct: "list[str]", has_limit: bool, authtype: str) -> str:
             # Open only when it plainly admits everyone; otherwise BOB cannot say.
             return "all" if open_by_address else "unknown"
         return "restricted"                  # a Require names who may authenticate
-    if orders:
-        order = orders[-1].split(None, 1)[1].strip().lower().replace(" ", "")
+    if order_args:
+        order = order_args[-1].strip().lower().replace(" ", "")
         if order == "allow,deny":            # default deny; a Deny wins over an Allow
             if not allow_all:
                 return "restricted"          # only specific Allows: the default deny stands
@@ -275,8 +288,9 @@ def locations(text: str) -> "list[Location]":
                 has_limit = True
             continue
         if inner_depth == 0:
-            if low.startswith("authtype "):
-                authtype = s.split(None, 1)[1].strip()
+            auth = _arg(s, "authtype")
+            if auth is not None:
+                authtype = auth
             direct.append(s)
     return out
 

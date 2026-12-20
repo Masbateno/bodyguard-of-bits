@@ -6,6 +6,70 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.56.1] — 20-12-2026
+
+**Correctif — trois défauts relevés par la passe terrain multiboot de la 0.56.0.**
+
+Une passe terrain sur six machines contre la 0.56.0, sur le vrai hôte multiboot
+(Linux Mint 22.3, Fedora 44 Server, Kali 2026.2, Ubuntu 26.04.1 Server, Alpine
+3.24.2, openSUSE Leap 16.0), a trouvé trois défauts. Kali et Ubuntu sont revenues
+propres ; openSUSE a corroboré B-117. Chaque correctif est gardé par une mutation.
+
+**CUPS `<Location>` lu sur tout blanc (B-116).** Le lecteur (0.56.0, B-112)
+reconnaissait chaque directive d'accès — `Allow`, `Deny`, `Order`, `Require`,
+`Satisfy`, `AuthType` — par le nom suivi d'un **espace** littéral. cupsd tokenise
+une directive sur **tout** blanc : une tabulation défaisait la reconnaissance.
+`Allow⇥from all` était lu comme **aucun octroi** — un `<Location>` ouvert à tous
+(un `/admin` ou un `/` ouvert) laissé silencieux, un faux négatif — et
+laissait tomber un `Deny` en tabulation, si bien qu'un `<Location>` qui s'y
+appuyait pour restreindre était lu ouvert. Mesuré sur un vrai cupsd.conf (Mint, le
+19 décembre 2026). Les directives sont désormais découpées sur tout blanc
+(`line.split(None, 1)`), et l'hôte d'une ligne `Allow`/`Deny` est lu même quand une
+tabulation, non un espace, suit `from`. Une directive nue sans argument ne compte
+plus ni comme octroi ni comme refus.
+
+**Le balayage world-writable prenait `/sys/fs/selinux` pour une racine (B-117).**
+Le balayage `--exhaustive` parcourt chaque montage local sur disque (`-xdev` par
+point de montage), en sautant les systèmes de fichiers dont le type est un
+pseudo-système. `selinuxfs` manquait à ce jeu (`bob/checks/disk.py::_PSEUDO_FS_TYPES`),
+donc `/sys/fs/selinux` — un montage `selinuxfs` distinct — était pris pour une
+racine locale et ses sept nœuds d'API noyau en 0666 (`access`, `context`,
+`create`, `member`, `relabel`, `user`, `validatetrans`) rapportés comme
+« fichiers modifiables par tous et atteignables par les autres comptes ». C'est
+une API noyau, gardée par les capabilities et la politique, pas des fichiers sur
+lesquels agir. Mesuré sur deux distributions SELinux indépendantes — Fedora 44 et
+openSUSE Leap 16.0 (btrfs), sept nœuds identiques — donc générique à tout hôte
+SELinux, pas une particularité d'empaquetage Fedora. `selinuxfs` rejoint le jeu
+des pseudo-systèmes de fichiers, ce qui l'écarte aussi du balayage d'usage disque.
+
+**L'audit doas `permit nopass` ne lisait que `/etc/doas.conf` (B-118).** Sur une
+vraie Alpine, les règles doas vivent dans `/etc/doas.d/*.conf` (son
+`permit persist :wheel` par défaut est `/etc/doas.d/20-wheel.conf`), `doas.conf`
+n'étant souvent que des commentaires. `bob/checks/file_perms.py` ne lisait que
+`/etc/doas.conf`, donc un `permit nopass` déposé dans `/etc/doas.d/` —
+l'emplacement standard — n'était pas rapporté : un octroi root-sans-mot-de-passe
+(l'équivalent de NOPASSWD:ALL) invisible, un faux négatif de sécurité.
+`bob/team.py` lisait déjà les deux depuis la 0.45.0 ; `file_perms` le fait
+désormais. Prouvé sur le terrain sur Alpine 3.24.2 (un `permit nopass` dans un
+drop-in raté, la même règle dans `doas.conf` signalée). Le constat nomme
+désormais le fichier d'origine de chaque règle, et un `/etc/doas.d` qu'on ne peut
+pas lister est signalé comme un angle mort (`doas_unreadable`) au lieu d'être lu
+vide.
+
+Ce qui change pour quel hôte : un score peut baisser, et le code de sortie d'un
+hôte propre monter à 1, là où une directive CUPS en tabulation (cupsd en réseau)
+ou un drop-in `doas.d` cachait un constat qui se déclenche maintenant ; le
+correctif `selinuxfs` retire une INFO parasite sur tout hôte SELinux. Aucun
+changement de schéma JSON, de colonne CSV ni de clé de constat ; le libellé de
+`file_perms.doas_nopass_all` et son texte explain ne codent plus en dur
+`doas.conf` (le fichier d'origine est nommé dans le constat), et le détail de
+l'angle mort `doas_unreadable` nomme désormais `/etc/doas.d` aussi. Sens des
+codes de sortie inchangé.
+
+**Tests** 34743 → **34776**, mutations 4031 → **4036**, toutes tuées.
+
+---
+
 ## [0.56.0] — 19-12-2026
 
 **BREAKING (score) — un <Location> CUPS ouvert à tous sur un cupsd en réseau est signalé ;

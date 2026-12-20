@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.56.0
+Version:        0.56.1
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,18 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Sun Dec 20 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.56.1-1
+- CUPS (B-116): a <Location> directive whose argument is separated by a tab
+  rather than a space (Allow<TAB>from all, Require<TAB>all granted) is now read;
+  such a block was previously seen as empty and its open access missed.
+- World-writable sweep (B-117): --exhaustive no longer descends into selinuxfs;
+  the kernel nodes it exposes under /sys/fs/selinux were reported as
+  world-writable findings on SELinux hosts (Fedora, openSUSE).
+- doas (B-118): permit nopass rules are now read from /etc/doas.d/*.conf
+  drop-ins as well as /etc/doas.conf, and the finding names the file; an
+  unreadable drop-in is declared as a blind spot rather than passed over.
+- No finding key added or removed; no JSON-schema or CSV-column change.
+
 * Sat Dec 19 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.56.0-1
 - CUPS (B-112), BREAKING for scores on the hosts it concerns: a <Location>
   block whose own directives grant access to everyone with no authentication

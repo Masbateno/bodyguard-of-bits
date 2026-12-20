@@ -453,7 +453,7 @@ _PSEUDO_FS_TYPES = frozenset({
     "autofs", "binfmt_misc", "bpf", "cgroup", "cgroup2", "configfs", "debugfs",
     "devpts", "devtmpfs", "efivarfs", "fusectl", "hugetlbfs", "mqueue", "nsfs",
     "overlay", "pstore", "proc", "ramfs", "rpc_pipefs", "securityfs",
-    "squashfs", "sysfs", "tmpfs", "tracefs",
+    "selinuxfs", "squashfs", "sysfs", "tmpfs", "tracefs",
 })
 _NETWORK_FS_TYPES = frozenset({
     "9p", "afs", "ceph", "cifs", "fuse.sshfs", "gfs2", "glusterfs", "nfs",

@@ -43,9 +43,13 @@ _ETC_SSH = Path("/etc/ssh")
 _SUDOERS = Path("/etc/sudoers")
 _SUDOERS_D = Path("/etc/sudoers.d")
 # doas is Alpine's (and OpenBSD's) privilege-escalation tool in place of sudo;
-# `permit nopass` in /etc/doas.conf is its NOPASSWD equivalent. A sudo-only audit
-# is blind to it on a doas-based host.
+# `permit nopass` is its NOPASSWD equivalent. A sudo-only audit is blind to it on
+# a doas-based host. doas reads /etc/doas.conf AND every /etc/doas.d/*.conf; on a
+# real Alpine 3.24.2 the live rules sit in /etc/doas.d/*.conf (its default
+# `permit persist :wheel` is /etc/doas.d/20-wheel.conf) while doas.conf is only
+# comments — reading doas.conf alone missed a permit-nopass dropped there (B-118).
 _DOAS_CONF = Path("/etc/doas.conf")
+_DOAS_D = Path("/etc/doas.d")
 # openSUSE Leap 16+ vendor layout: the main sudoers lives under /usr/etc, with
 # /etc/sudoers as the optional override, and its @includedir pulls in *both*
 # /etc/sudoers.d and /usr/etc/sudoers.d. Reading only the /etc paths missed a
@@ -1110,8 +1114,10 @@ def _doas_command(line: str) -> "str | None":
 
 
 def _collect_doas_nopass() -> "tuple[list[str], list[str], bool]":
-    """Parse /etc/doas.conf for ``permit nopass`` rules — the doas equivalent of
-    sudo's NOPASSWD.
+    """Parse /etc/doas.conf and every /etc/doas.d/*.conf for ``permit nopass``
+    rules — the doas equivalent of sudo's NOPASSWD. On a real Alpine the rules
+    live in /etc/doas.d/*.conf, so reading doas.conf alone was blind to them
+    (B-118). Each returned rule is prefixed with the file it was read from.
 
     Returns (nopass_all, nopass_specific, readable):
       - nopass_all      — permit-nopass rules with no ``cmd`` clause (full root)
@@ -1126,31 +1132,45 @@ def _collect_doas_nopass() -> "tuple[list[str], list[str], bool]":
     """
     nopass_all: list[str] = []
     nopass_specific: list[str] = []
-    conf = _DOAS_CONF
-    if not path_exists(conf):
-        return nopass_all, nopass_specific, True
+    readable = True
+    # A denied /etc/doas.d is a blind spot, not an absence. iterdir() raises on
+    # the denial (recorded by clearing `readable`), where Path.glob() *swallows*
+    # the traversal OSError since Python 3.13 and would read the dir as empty —
+    # hiding a `permit nopass` drop-in behind a permission wall (B-118). The
+    # sudoers.d reader uses iterdir for exactly this reason.
+    drop_ins: list[Path] = []
     try:
-        text = read_text_capped(conf, encoding="utf-8", errors="replace")
+        if strict_is_dir(_DOAS_D):
+            drop_ins = sorted(f for f in _DOAS_D.iterdir() if f.name.endswith(".conf"))
     except OSError:
-        return nopass_all, nopass_specific, False
-    for raw in text.splitlines():
-        # doas comments start with `#` (whole-line or trailing).
-        line = raw.split("#", 1)[0].strip()
-        if not line:
+        readable = False
+    for conf in [_DOAS_CONF, *drop_ins]:
+        if not path_exists(conf):
             continue
-        fields = line.split()
-        if fields[0] != "permit":
-            continue  # `deny` never grants
-        if "nopass" not in fields[1:]:
+        try:
+            text = read_text_capped(conf, encoding="utf-8", errors="replace")
+        except OSError:
+            readable = False
             continue
-        display = line[:120] + ("…" if len(line) > 120 else "")
-        # A `cmd` clause scopes the passwordless grant to one command (specific);
-        # without it the rule is unrestricted passwordless root.
-        if "cmd" in fields[1:]:
-            nopass_specific.append(display)
-        else:
-            nopass_all.append(display)
-    return nopass_all, nopass_specific, True
+        for raw in text.splitlines():
+            # doas comments start with `#` (whole-line or trailing).
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            fields = line.split()
+            if fields[0] != "permit":
+                continue  # `deny` never grants
+            if "nopass" not in fields[1:]:
+                continue
+            shown = line[:120] + ("…" if len(line) > 120 else "")
+            display = f"{conf}: {shown}"   # name the source file (doas.conf or a doas.d drop-in)
+            # A `cmd` clause scopes the passwordless grant to one command (specific);
+            # without it the rule is unrestricted passwordless root.
+            if "cmd" in fields[1:]:
+                nopass_specific.append(display)
+            else:
+                nopass_all.append(display)
+    return nopass_all, nopass_specific, readable
 
 # ---------------------------------------------------------------------------
 # Pure check logic

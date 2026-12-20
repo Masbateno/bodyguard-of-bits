@@ -808,13 +808,37 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="file_perms/doas-nopass-not-flagged",
         file="bob/checks/file_perms.py",
-        old='        if fields[0] != "permit":\n            continue  # `deny` never grants\n        if "nopass" not in fields[1:]:\n            continue',
-        new='        if fields[0] != "permit":\n            continue  # `deny` never grants\n        if "nopass" not in fields[1:]:\n            continue\n        if True:\n            continue  # mutated: drop every doas nopass rule',
+        old='            if fields[0] != "permit":\n                continue  # `deny` never grants\n            if "nopass" not in fields[1:]:\n                continue',
+        new='            if fields[0] != "permit":\n                continue  # `deny` never grants\n            if "nopass" not in fields[1:]:\n                continue\n            if True:\n                continue  # mutated: drop every doas nopass rule',
         kills=("tests/test_v0213_doas_audit.py::"
                "test_collector_classifies_permit_deny_and_cmd",),
         reason="Alpine/OpenBSD use doas, not sudo; without parsing /etc/doas.conf a "
                "`permit nopass` (passwordless root, the NOPASSWD:ALL equivalent) is "
                "invisible — the MEDIUM gap from the v0.21.2 Alpine field pass",
+    ),
+    Mutation(
+        id="file_perms/doas-d-not-read",
+        file="bob/checks/file_perms.py",
+        old="    for conf in [_DOAS_CONF, *drop_ins]:",
+        new="    for conf in [_DOAS_CONF]:  # mutated: ignore /etc/doas.d drop-ins",
+        kills=("tests/test_v0561_stress_fixes.py::"
+               "TestB118DoasDropIn::test_permit_nopass_in_doas_d_is_flagged",),
+        reason="v0.56.1 (B-118) — on a real Alpine the live doas rules sit in "
+               "/etc/doas.d/*.conf (its `permit persist :wheel` is "
+               "/etc/doas.d/20-wheel.conf); reading /etc/doas.conf alone let a "
+               "`permit nopass` dropped there — passwordless root — go unreported",
+    ),
+    Mutation(
+        id="file_perms/doas-d-denial-silent",
+        file="bob/checks/file_perms.py",
+        old="    drop_ins: list[Path] = []\n    try:\n        if strict_is_dir(_DOAS_D):\n            drop_ins = sorted(f for f in _DOAS_D.iterdir() if f.name.endswith(\".conf\"))\n    except OSError:\n        readable = False",
+        new="    drop_ins = sorted(_DOAS_D.glob(\"*.conf\"))",
+        kills=("tests/test_v0561_stress_fixes.py::"
+               "TestB118DoasDropIn::test_unreadable_doas_d_is_a_blind_spot",),
+        reason="v0.56.1 (B-118, ChatGPT review) — Path.glob() swallows a traversal "
+               "OSError since Python 3.13, so a denied /etc/doas.d reads as a silent "
+               "empty and the blind spot is never signalled; iterdir() raises, so the "
+               "denial is recorded (readable False) as the sudoers.d reader already does",
     ),
     Mutation(
         id="password_policy/login-defs-usr-etc-not-read",
@@ -4575,6 +4599,18 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         kills=("tests/test_v0240_world_writable.py::test_only_local_disk_filesystems_are_roots",),
         reason="sweeping proc, sysfs and tmpfs reports kernel files and /dev/shm "
                "scratch as host misconfiguration",
+    ),
+    Mutation(
+        id="world_writable/selinuxfs-swept",
+        file="bob/checks/disk.py",
+        old='"selinuxfs", "squashfs"',
+        new='"squashfs"',
+        kills=("tests/test_v0561_stress_fixes.py::"
+               "TestB117Selinuxfs::test_world_writable_skips_selinuxfs",),
+        reason="v0.56.1 (B-117) — /sys/fs/selinux is a selinuxfs mount; without it "
+               "in _PSEUDO_FS_TYPES the sweep took it for a local root and reported "
+               "its 0666 kernel-API nodes as world-writable on every SELinux host "
+               "(Fedora and openSUSE, field-measured 19 December 2026)",
     ),
     Mutation(
         id="world_writable/busybox-unowned-read-as-none",
@@ -33292,6 +33328,25 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         kills=('tests/test_v0510_cups_knowledge.py::test_satisfy_any_with_a_permissive_allow_is_open_not_restricted',),
         reason="v0.56.0 (B-112) — `Satisfy any` lets the address rule grant access on its own; ignoring "
                "it reads a block as `restricted` when `Allow from all` leaves it open to everyone",
+    ),
+    Mutation(
+        id='b116/directive-name-space-only',
+        file='bob/cups_knowledge.py',
+        old='    parts = line.split(None, 1)',
+        new='    parts = line.split(" ", 1)  # mutated: split on a space only, a tab-separated directive missed',
+        kills=('tests/test_v0561_stress_fixes.py::TestB116CupsTab::test_allow_from_all_with_a_tab_is_open',),
+        reason="v0.56.1 (B-116) — cupsd tokenizes a directive on ANY whitespace; matching `Allow ` on a "
+               "space alone read `Allow<TAB>from all` as no grant, leaving a world-open <Location> silent "
+               "(measured on a real cupsd.conf, 19 December 2026)",
+    ),
+    Mutation(
+        id='b116/allow-token-space-only',
+        file='bob/cups_knowledge.py',
+        old='    parts = value.split(None, 1)',
+        new='    parts = value.split(" ", 1)  # mutated: a tab after `from` no longer strips it',
+        kills=('tests/test_v0561_stress_fixes.py::TestB116CupsTab::test_allow_token_tab_between_from_and_host',),
+        reason="v0.56.1 (B-116) — the host of an Allow/Deny line follows `from` on any whitespace; a "
+               "space-only split left `from<TAB>all` reading as the host `from\\tall`, never `all`",
     ),
     Mutation(
         id='b112/open-location-exposure-not-gated',

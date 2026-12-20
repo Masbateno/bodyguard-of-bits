@@ -1852,13 +1852,13 @@
     "sudo_scope_unresolved_detail": "BOB lit quels Defaults gouvernent une règle à partir du compte, de ses groupes, du nom d'hôte, de la commande et des User_Alias, Runas_Alias, Host_Alias et Cmnd_Alias que définissent les fichiers sudoers. Depuis la 0.30.0, un motif de commande est comparé comme sudo le compare, un netgroup par `getent netgroup` et un nom de domaine au nom d'hôte complet (tout mesuré contre sudo). Un netgroup pour lequel nsswitch n'a pas répondu, un hôte donné par une adresse ou un motif, un nom de domaine sous `Defaults fqdn` (résolu par le DNS) ou un alias qu'ils ne définissent pas n'est pas résolu, et peut jouer dans un sens comme dans l'autre : mesuré sur Debian 13 (sudo 1.9.16p2), un User_Alias nommant le compte a fait tourner python3 en daemon, un autre nommant un autre compte l'a laissé en root. La règle n'est pas déduite, et le score est un plafond. Vérifier ce que fait sudo pour ce compte avec : sudo -l -U <utilisateur>",
     "sudoers_nopasswd_specific": "{count} règle(s) sudoers accordent un accès sans mot de passe à des commande(s) spécifique(s)",
     "sudoers_nopasswd_specific_detail": "Le sudo sans mot de passe pour des commandes spécifiques est souvent intentionnel. Vérifier que chaque entrée est encore nécessaire.",
-    "doas_nopass_all": "permit nopass dans doas.conf — root sans mot de passe et sans restriction : {line}",
-    "doas_nopass_all_detail": "doas est le sudo d'Alpine/OpenBSD ; « permit nopass <identité> » sans clause « cmd » accorde un accès root complet sans mot de passe — l'équivalent doas de NOPASSWD:ALL. Restreindre à des commandes précises (permit nopass user cmd ...) ou exiger un mot de passe (retirer « nopass »). Éditer /etc/doas.conf, puis vérifier : doas -C /etc/doas.conf",
-    "doas_nopass_all_reason": "permit nopass (sans restriction) trouvé dans /etc/doas.conf",
+    "doas_nopass_all": "permit nopass — root sans mot de passe et sans restriction : {line}",
+    "doas_nopass_all_detail": "doas est le sudo d'Alpine/OpenBSD ; « permit nopass <identité> » sans clause « cmd » accorde un accès root complet sans mot de passe — l'équivalent doas de NOPASSWD:ALL. Restreindre à des commandes précises (permit nopass user cmd ...) ou exiger un mot de passe (retirer « nopass »). Éditer le fichier indiqué (/etc/doas.conf ou un /etc/doas.d/*.conf), puis vérifier : doas -C /etc/doas.conf",
+    "doas_nopass_all_reason": "permit nopass (sans restriction) trouvé dans les règles doas",
     "doas_nopass_specific": "{count} règle(s) doas accordent un accès sans mot de passe à des commande(s) précise(s)",
     "doas_nopass_specific_detail": "Un doas sans mot de passe pour des commandes précises est souvent intentionnel. Vérifier que chaque entrée « permit nopass ... cmd ... » est encore nécessaire.",
     "doas_unreadable": "Les règles doas n'ont pas pu être lues",
-    "doas_unreadable_detail": "/etc/doas.conf existe mais n'a pas pu être ouvert, donc BOB l'a ignoré. Toute autorisation « permit nopass » qu'il contient est invisible pour cet audit. Vérifier avec : doas -C /etc/doas.conf",
+    "doas_unreadable_detail": "/etc/doas.conf ou un fichier de /etc/doas.d/ existe mais n'a pas pu être ouvert, donc BOB l'a ignoré. Toute autorisation « permit nopass » qu'il contient est invisible pour cet audit. Vérifier avec : doas -C /etc/doas.conf",
     "ok": "Permissions des fichiers sensibles et sudoers : aucun problème détecté"
   },
   "updates": {
@@ -2345,9 +2345,9 @@
         "how": "1. Éditez sudoers de manière sécurisée :\n   sudo visudo\n2. Remplacez NOPASSWD:ALL par une liste de commandes spécifiques, ex. :\n   utilisateur ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx\n   (un binaire appartenant à root, ses arguments écrits : un interpréteur, un pager ou apt-get aux arguments libres vaut root)\n3. Si sudo sans mot de passe est nécessaire pour l'automatisation, isolez-le dans un compte de service dédié avec une liste minimale de commandes autorisées"
       },
       "doas_nopass_all": {
-        "title": "permit nopass dans doas.conf (root sans mot de passe, sans restriction)",
-        "why": "doas est l'outil d'escalade de privilèges d'Alpine et d'OpenBSD, à la place de sudo. Une règle `permit nopass <identité>` sans clause `cmd` accorde à cette identité un accès root complet sans mot de passe — l'équivalent doas de NOPASSWD:ALL de sudo. Si le compte est compromis, l'attaquant obtient un contrôle total et immédiat du système, sans effort supplémentaire.",
-        "how": "1. Éditez les règles doas :\n   sudo vi /etc/doas.conf   # ou : doas vi /etc/doas.conf\n2. Exigez un mot de passe (retirez `nopass`), ou restreignez la règle à une commande :\n   permit persist :wheel\n   permit nopass deploy cmd /usr/bin/apk\n3. Validez la syntaxe avant de vous y fier :\n   doas -C /etc/doas.conf && echo OK"
+        "title": "permit nopass (root sans mot de passe, sans restriction)",
+        "why": "doas est l'outil d'escalade de privilèges d'Alpine et d'OpenBSD, à la place de sudo. Une règle `permit nopass <identité>` sans clause `cmd` accorde à cette identité un accès root complet sans mot de passe — l'équivalent doas de NOPASSWD:ALL de sudo. La règle peut être dans /etc/doas.conf ou dans un fichier /etc/doas.d/*.conf (où vivent les vraies règles d'Alpine) ; BOB nomme le fichier dans le constat. Si le compte est compromis, l'attaquant obtient un contrôle total et immédiat du système, sans effort supplémentaire.",
+        "how": "1. Éditez le fichier nommé par le constat :\n   sudo vi /etc/doas.conf   # ou le /etc/doas.d/*.conf indiqué\n2. Exigez un mot de passe (retirez `nopass`), ou restreignez la règle à une commande :\n   permit persist :wheel\n   permit nopass deploy cmd /usr/bin/apk\n3. Validez la syntaxe avant de vous y fier :\n   doas -C /etc/doas.conf && echo OK"
       },
       "ssh_host_key_perms": {
         "title": "Permissions de la clé hôte SSH trop ouvertes",

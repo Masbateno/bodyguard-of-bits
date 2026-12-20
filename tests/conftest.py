@@ -111,6 +111,19 @@ def _output_state_restored():
 
 
 @pytest.fixture(autouse=True)
+def _doas_rules_out_of_the_host(_host_dirs_root, monkeypatch):
+    """v0.56.1 (B-118) — ``file_perms`` reads /etc/doas.conf AND every
+    /etc/doas.d/*.conf. Point both at an empty, non-existent per-test path so no
+    test (nor a ``FilePermsSnapshot.from_system`` sweep) reads the host's doas
+    rules — the real Alpine dev box has a ``permit persist :wheel`` in
+    /etc/doas.d. A test that needs doas rules overrides these with monkeypatch."""
+    from bob.checks import file_perms
+    here = _host_dir(_host_dirs_root, "doas")
+    monkeypatch.setattr(file_perms, "_DOAS_CONF", here / "doas.conf")
+    monkeypatch.setattr(file_perms, "_DOAS_D", here / "doas.d")
+
+
+@pytest.fixture(autouse=True)
 def _team_mail_out_of_the_host(_host_dirs_root, monkeypatch):
     """v0.45.0 (B-045) — no test mails anyone or schedules the team's summary
     on the host: a mail handed over fails the test (a BaseException, which

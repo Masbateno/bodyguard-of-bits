@@ -1,3 +1,18 @@
+bodyguard-of-bits (0.56.1-1) unstable; urgency=medium
+
+  * CUPS (B-116): a <Location> directive whose argument is separated by a tab
+    rather than a space (Allow<TAB>from all, Require<TAB>all granted) is now
+    read; such a block was previously seen as empty and its open access missed.
+  * World-writable sweep (B-117): --exhaustive no longer descends into
+    selinuxfs; the kernel nodes it exposes under /sys/fs/selinux were reported
+    as world-writable findings on SELinux hosts (Fedora, openSUSE).
+  * doas (B-118): permit nopass rules are now read from /etc/doas.d/*.conf
+    drop-ins as well as /etc/doas.conf, and the finding names the file; an
+    unreadable drop-in is declared as a blind spot rather than passed over.
+  * No finding key added or removed; no JSON-schema or CSV-column change.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Sun, 20 Dec 2026 00:30:00 +0100
+
 bodyguard-of-bits (0.56.0-1) unstable; urgency=medium
 
   * CUPS (B-112), BREAKING for scores on the hosts it concerns: a <Location>
