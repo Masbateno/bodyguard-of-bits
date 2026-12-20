@@ -27,6 +27,7 @@ Last updated: 2026-12-20.
 | 🟢 ENHANCEMENT | [B-055](#annex--b-055) | Rethink running as root under sudo: steps 0 and 1 shipped in 0.44.0, steps 2 and 3 in 0.45.0; step 4 (the screens that write BOB's own root files, as the calling account) in 0.46.0; step 5 (confinement) has no version yet. | sans version (étape 5, blocs C et D) |
 | 🟢 ENHANCEMENT | B-112 | The CUPS assistant covers 11 top-level directives; the `<Location>`/`<Policy>` blocks — who may print or administer, and from where — are edited freely and checked by `cupsd -t`, not interpreted. To interpret only if the rule-resolution logic can be modelled faithfully. | pending |
 | 🟢 ENHANCEMENT | B-115 | On a detection domain with no measured defect (10/10), state that 10/10 means "no measured defect among the tools present", not complete detection capability; and move the scope limits (router and application security not checked) next to the score, already said in the summary block but after the findings. Presentation only, bounded by "say only what was measured". | pending |
+| 🟢 ENHANCEMENT | B-119 | On the very first audit (no `history.jsonl`/`last_baseline.json` in `~/.config/bob`), show a dim one-liner in the output footer pointing to `bob --bob-tui` (wizards) and the `? bob --explain <key>` hint already shown per finding. Shown once. Discoverability only; no score or verdict change. | pending |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.
