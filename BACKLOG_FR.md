@@ -4,7 +4,7 @@
 
 Ce qui est prévu ou en attente, trié par gravité. Chaque ligne est un point du backlog du mainteneur ; son identifiant ne change jamais (les numéros absents sont des points déjà traités : voir le [journal des modifications](CHANGELOG_FR.md)). **Prévu** donne la version visée, ou `pending` quand aucune n'est fixée.
 
-Dernière mise à jour : 19 décembre 2026.
+Dernière mise à jour : 20 décembre 2026.
 
 ## Gravité
 

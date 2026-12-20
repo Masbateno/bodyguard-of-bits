@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 ## Severity
 
