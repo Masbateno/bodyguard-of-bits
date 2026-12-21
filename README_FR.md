@@ -110,6 +110,26 @@ Après cette étape, `sudo bob` fonctionne normalement et `bob --<TAB>` complèt
 
 ---
 
+## Après une montée de version majeure de l'OS
+
+Une montée de version majeure de la distribution (une nouvelle version d'Ubuntu,
+Mint ou Fedora) peut remplacer le Python système par une version plus récente et
+retirer l'ancienne. pipx lie chaque application au Python avec lequel elle a été
+construite : ensuite, toute application pipx — BOB compris — échoue au démarrage
+avec `ModuleNotFoundError: No module named 'bob'`. Reconstruisez chaque venv pipx
+sur le nouvel interpréteur :
+
+```bash
+pipx reinstall-all
+```
+
+Utilisez `reinstall-all`, et **non** `pipx upgrade-all` : ce dernier ne peut pas
+s'exécuter dans les venvs cassés (leur Python a disparu). Votre lien symbolique
+`/usr/local/bin/bob`, la complétion bash, la configuration et l'historique restent
+intacts.
+
+---
+
 ## Désinstaller
 
 ```bash

@@ -110,6 +110,24 @@ After this step, `sudo bob` works normally and `bob --<TAB>` completes options.
 
 ---
 
+## After a major OS upgrade
+
+A major distribution upgrade (a new Ubuntu, Mint or Fedora release) can swap the
+system Python for a newer version and drop the old one. pipx ties each app to the
+Python it was built with, so afterwards every pipx app — BOB included — fails to
+start with `ModuleNotFoundError: No module named 'bob'`. Rebuild every pipx venv on
+the new interpreter:
+
+```bash
+pipx reinstall-all
+```
+
+Use `reinstall-all`, **not** `pipx upgrade-all`: the latter cannot run inside the
+broken venvs (their Python is gone). Your `/usr/local/bin/bob` symlink, bash
+completion, config and history are untouched.
+
+---
+
 ## Uninstall
 
 ```bash
