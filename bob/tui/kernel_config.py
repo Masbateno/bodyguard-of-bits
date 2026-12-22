@@ -324,8 +324,10 @@ def generate(text: str, answers: dict) -> str:
     return text
 
 
-def sysctl_assist(stdscr, curses, t, has_color, f=None, text: "str | None" = None) -> str:
-    """The form of BOB's sysctl file (/etc/sysctl.d/99-hardening.conf)."""
+def sysctl_assist(stdscr, curses, t, has_color, f=None, text: "str | None" = None, start=None) -> str:
+    """The form of BOB's sysctl file (/etc/sysctl.d/99-hardening.conf). *start*
+    (v0.59.0, B-124 lot 4): a setting key to open the cursor on — the pont from
+    an audit finding."""
     from bob import sysctl_knowledge as SK
     from bob.tui import _chrome, _help
     from bob.tui import fixlog as _fl
@@ -339,6 +341,8 @@ def sysctl_assist(stdscr, curses, t, has_color, f=None, text: "str | None" = Non
     b = SK.boot()
     answers: dict = {}
     cursor_i, scroll, status = 0, 0, ""
+    if start is not None:
+        cursor_i = next((i for i, s in enumerate(form_rows(t, text, answers, b)[1]) if s.key == start), 0)
     later = [p for p in SK.after(str(f.path), b)]
     head = [("  " + t("kernel_ui.form_intro", path=str(f.path)), "info")]
     if later:
@@ -670,12 +674,14 @@ def for_line(stdscr, curses, t, has_color, f, text: str) -> str:
                        text, opened, comments="#;", tones=line_tones(t, f))
 
 
-def assist(stdscr, curses, t, has_color, f, text: str) -> str:
+def assist(stdscr, curses, t, has_color, f, text: str, start=None) -> str:
     """a in a kernel file's view: BOB's sysctl file — its form; BOB's
-    modprobe file — the modules' screen; another file is edited with e."""
+    modprobe file — the modules' screen; another file is edited with e.
+    *start* (v0.59.0, B-124 lot 4): a setting key to open the cursor on — the
+    pont from an audit finding; the modules' screen is not keyed by setting."""
     from bob.tui import _chrome
     if f.role == "bob" and f.kind == "sysctl":
-        return sysctl_assist(stdscr, curses, t, has_color, f, text)
+        return sysctl_assist(stdscr, curses, t, has_color, f, text, start=start)
     if f.role == "bob" and f.kind == "modprobe":
         return modules_list(stdscr, curses, t, has_color)
     return _chrome.info(t("kernel_ui.not_this_file", path=str(f.path)))

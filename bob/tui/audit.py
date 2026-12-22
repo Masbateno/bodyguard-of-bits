@@ -42,9 +42,11 @@ _COMMAND_KEYS = _keys.NAVIGATION + (_keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
 _FIX_READS_KEYS = _keys.NAVIGATION + (_keys.RUN, _keys.HELP) + _keys.NESTED_EXIT
 #: No fix --fix --apply runs: read only, nothing to mark nor to run.
 _FIX_NONE_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
+# v0.59.0 (B-124, lot 3) — the pont: a finding chosen opens its assisted edit.
+_EDITS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
 
 #: The landing screen's rows, in order.
-ROWS = ("profile", "sections", "exhaustive", "lang", "run", "report", "fixes")
+ROWS = ("profile", "sections", "exhaustive", "lang", "run", "report", "fixes", "edits")
 
 #: v0.49.0 — off in the test suite (tests/conftest.py), as the team's x: whether
 #: sudo or doas is on the machine running it must not change the screens.
@@ -251,7 +253,8 @@ def _home_rows(t, choices: Choices, last: "Path | None") -> "list[tuple[str, str
             ("  " + t("audit_tui.row_lang", lang=t("audit_tui.lang_" + choices.language())), "body"),
             ("  ▶ " + t("audit_tui.row_run"), "ok")]
     if last is None:
-        rows += [("  " + t("audit_tui.row_no_report"), "info"), ("  " + t("audit_tui.row_no_fixes"), "info")]
+        rows += [("  " + t("audit_tui.row_no_report"), "info"), ("  " + t("audit_tui.row_no_fixes"), "info"),
+                 ("  " + t("audit_tui.row_no_edits"), "info")]
         return rows
     rows.append(("  " + t("audit_tui.row_report", name=last.name, folder=str(last.parent)), "body"))
     fixes = compare.load_report_fixes(last)
@@ -263,6 +266,12 @@ def _home_rows(t, choices: Choices, last: "Path | None") -> "list[tuple[str, str
         rows.append(("  " + t("audit_tui.row_fixes", auto=sum(f["kind"] in ("auto", "steps") for f in fixes),
                                reads=sum(f["kind"] == "read" for f in fixes),
                                other=sum(f["kind"] not in ("auto", "steps", "read") for f in fixes)), "body"))
+    from bob import config_files as C
+    editable = C.editable_findings(last)
+    if editable:
+        rows.append(("  " + t("audit_tui.row_edits", count=len(editable)), "body"))
+    else:
+        rows.append(("  " + t("audit_tui.row_no_edits"), "info"))
     return rows
 
 
@@ -272,11 +281,14 @@ def selectable(last: "Path | None") -> "list[int]":
     lists none (asked by the user, 5 December 2026: a line the cursor reaches
     but that opens nothing misleads)."""
     from bob import compare
-    rows = [i for i, r in enumerate(ROWS) if r not in ("report", "fixes")]
+    rows = [i for i, r in enumerate(ROWS) if r not in ("report", "fixes", "edits")]
     if last is not None:
         rows.append(ROWS.index("report"))
         if compare.load_report_fixes(last):
             rows.append(ROWS.index("fixes"))
+        from bob import config_files as C
+        if C.editable_findings(last):
+            rows.append(ROWS.index("edits"))
     return sorted(rows)
 
 
@@ -333,6 +345,8 @@ def run(stdscr, config, t) -> int:
                 status = _run_audit(stdscr, curses, t, has_color, choices)
             elif row == "report":
                 status = _open(stdscr, t, last) if last else _chrome.info(t("audit_tui.row_no_report"))
+            elif row == "edits":
+                status = _edits(stdscr, curses, t, has_color, last)
             else:
                 status = _fixes(stdscr, curses, t, has_color, choices, last)
 
@@ -456,6 +470,56 @@ def _open(stdscr, t, report: Path) -> str:
     from bob import manage_logs as ml
     ml._curses_preview_log(stdscr, report, t, peers=ml._reports_in(report.parent, newest_first=True))
     return ""
+
+
+def _edits(stdscr, curses, t, has_color, last: "Path | None") -> str:
+    """v0.59.0 (B-124) — the pont: the last report's WARN/ALERT findings an
+    assisted edit can set right, numbered; Enter opens the one under the cursor
+    in ``--manage-config``'s assisted editor, on the file that holds its
+    directive. Esc goes back. The list is the report's, not a fresh audit's."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui import config as _config
+    from bob.tui import fixlog as _fl
+    if last is None:
+        return _chrome.info(t("audit_tui.row_no_report"))
+    items = C.editable_findings(last)
+    title = "  bob --bob-tui    " + t("audit_tui.edits_title", name=last.name)
+    if not items:
+        # A page to read, with no key to act announced (a screen accepts exactly
+        # the keys it announces).
+        _h, w = stdscr.getmaxyx()
+        body = _fl._wrap([("  " + t("audit_tui.edits_none"), "info")], w)
+        _fl._read(stdscr, curses, t, title, body, _FIX_NONE_KEYS, has_color, topic="audit_edits")
+        return ""
+    cursor, status = 0, ""
+    while True:
+        h, w = stdscr.getmaxyx()
+        body = _fl._wrap([("  " + t("audit_tui.edits_head", count=len(items)), "body")], w) + [("", "body")]
+        rows: "list[int]" = []
+        for i, f in enumerate(items):
+            rows.append(len(body))
+            body.append((f"  {i + 1:>2}  {f.label}", "body"))
+        body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _EDITS_KEYS, w))
+        _fl._draw(stdscr, curses, t, title, body, _EDITS_KEYS, has_color,
+                  _fl._follow(rows[cursor], 0, body_h), rows[cursor], status)
+        status = ""
+        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
+        act = _keys.resolve(curses, ch, _EDITS_KEYS)
+        from bob.tui import _help
+        if _help.handled(act, stdscr, curses, t, has_color, "audit_edits"):
+            continue
+        if act == _keys.BACK:
+            return ""
+        if act in (_keys.MOVE, _keys.PAGE, _keys.EDGE):
+            cursor = rows.index(_fl._move(curses, act, ch, rows[cursor], rows, body_h))
+        elif act == _keys.SELECT:
+            f = C.edit_file(items[cursor].targets[0])
+            if f is None:
+                status = _chrome.info(t("audit_tui.edits_no_file"))
+            else:
+                _config._file(stdscr, curses, t, has_color, f,
+                              start=items[cursor].targets[0].directive)
 
 
 def _fixes(stdscr, curses, t, has_color, choices: Choices, last: "Path | None") -> str:

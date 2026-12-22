@@ -145,6 +145,41 @@ def test_a_closed_value_is_chosen_in_its_list_never_typed():
     assert C._SSHD_CONFIG.read_text() == "PermitRootLogin prohibit-password\n"
 
 
+def test_the_edit_jump_opens_the_server_form_on_the_named_directive():
+    # v0.59.0 (B-124 lot 4) — reached from an audit finding, the form opens
+    # with the cursor already on the directive: Enter edits that one, not the
+    # first row. X11Forwarding (row 10) stands in for any non-first directive.
+    C._SSHD_CONFIG.write_text("Port 22\n")
+    f = next(g for g in C.files("ssh") if g.kind == "sshd")
+    scr = _Screen(keys(ENTER, ESC, ESC))        # Enter the positioned row, Esc the picker, Esc the form
+    SA.server_form(scr, _Curses, t, False, f, "Port 22\n", start="x11forwarding")
+    frames = flat(scr)
+    assert any("X11Forwarding: the values it takes" in x for x in frames)
+    assert not any("PermitRootLogin: the values it takes" in x for x in frames)
+
+
+def test_the_server_form_without_a_start_opens_on_the_first_directive():
+    # The control: no pont, the cursor stays on row 1 (PermitRootLogin).
+    C._SSHD_CONFIG.write_text("Port 22\n")
+    f = next(g for g in C.files("ssh") if g.kind == "sshd")
+    scr = _Screen(keys(ENTER, ESC, ESC))
+    SA.server_form(scr, _Curses, t, False, f, "Port 22\n")
+    frames = flat(scr)
+    assert any("PermitRootLogin: the values it takes" in x for x in frames)
+    assert not any("X11Forwarding: the values it takes" in x for x in frames)
+
+
+def test_the_file_view_opens_the_assist_positioned_when_a_start_is_given():
+    # v0.59.0 (B-124 lot 4) — _file reached from the audit edits list: the
+    # assist opens once, on the directive, before the file view itself.
+    from bob.tui import config as cfg
+    C._SSHD_CONFIG.write_text("Port 22\n")
+    f = next(g for g in C.files("ssh") if g.kind == "sshd")
+    scr = _Screen(keys(ENTER, ESC, ESC, ESC))   # picker on the row, Esc the form twice, Esc the file view
+    cfg._file(scr, _Curses, t, False, f, start="x11forwarding")
+    assert any("X11Forwarding: the values it takes" in x for x in flat(scr))
+
+
 def test_keys_only_without_a_key_of_one_s_own_cannot_be_written(caller):
     caller["ann"] = 0
     C._SSHD_CONFIG.write_text("PasswordAuthentication yes\n")

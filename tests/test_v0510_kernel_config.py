@@ -18,7 +18,7 @@ from bob import config_files as C
 from bob import modprobe_knowledge as MK
 from bob import sysctl_knowledge as SK
 from tests.test_v0450_config_screen import _english, editor, run, t  # noqa: F401 — the screen's fixtures
-from tests.test_v0450_masters_screen import DOWN, ENTER, ESC
+from tests.test_v0450_masters_screen import DOWN, ENTER, ESC, _Curses, _Screen, keys
 
 #: config_files' own, before the screen's fixture stands in for it.
 _RELOAD = C.reload_command
@@ -238,6 +238,28 @@ def test_the_assisted_edit_writes_bob_s_file_then_proposes_sysctl_system(host, m
     assert seen(scr, "Apply now: sysctl --system?") and not seen(scr, "Reload now")
     after = next(f for f in flat(scr) if "Measured again" in f)
     assert "kernel.dmesg_restrict: asked 1 — now 1, at boot 1" in after
+
+
+def test_the_edit_jump_opens_the_sysctl_form_on_the_named_setting(host):
+    # v0.59.0 (B-124 lot 4) — reached from an audit finding, the form opens
+    # with the cursor on the setting: Enter edits that one. kernel.dmesg_restrict
+    # (a choice, row 4) stands in for any non-first setting; row 1 is
+    # kernel.randomize_va_space.
+    from bob.tui import kernel_config as KC
+    bob_sysctl(host).write_text("kernel.dmesg_restrict = 1\n")
+    f = next(g for g in C.files("kernel") if g.role == "bob" and g.kind == "sysctl")
+    scr = _Screen(keys(ENTER, ESC, ESC))        # Enter the positioned row, Esc the picker, Esc the form
+    KC.sysctl_assist(scr, _Curses, t, False, f, f.path.read_text(), start="dmesg_restrict")
+    assert seen(scr, "kernel.dmesg_restrict: the values it takes")
+
+
+def test_the_sysctl_form_without_a_start_opens_on_the_first_setting(host):
+    from bob.tui import kernel_config as KC
+    bob_sysctl(host).write_text("kernel.dmesg_restrict = 1\n")
+    f = next(g for g in C.files("kernel") if g.role == "bob" and g.kind == "sysctl")
+    scr = _Screen(keys(ENTER, ESC, ESC))
+    KC.sysctl_assist(scr, _Curses, t, False, f, f.path.read_text())
+    assert not seen(scr, "kernel.dmesg_restrict: the values it takes")
 
 
 def test_a_later_file_that_sets_it_again_is_said(host, monkeypatch):

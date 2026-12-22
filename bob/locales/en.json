@@ -6029,6 +6029,10 @@
       "title": "The fixes of the last report",
       "body": "The fixes BOB applies once asked, as the last report found them. Space marks one, a marks all, u unmarks; x applies the marked ones (else the one under the cursor).\n\nApplied through bob --fix --apply --fix-only=KEY,…: an audit made afresh first — what the report found may have changed, a firewall rule's number with it — then the commands of the findings chosen only, each shown and asked (y/n), written to the journal of fixes (--manage-logs). A command made of steps joined by && (« in N steps ») runs one step after the other, each asked and journaled; a step not applied stops the ones after it. -y is never given here. A finding no longer found is said.\n\nThe reads (0.49.0): commands BOB classes as diagnostics (stat, getcap, smartctl -a…) — its classification, not a proof. x shows the one under the cursor, step by step; x then y run them on the terminal through your own sudo or doas, stopping at the first that fails; Enter comes back here. Nothing is journaled.\n\nUnder them: what BOB does not run, and why — a command that can cut the access to this host (the firewall, a group withdrawn), one that needs a shell (an operator other than &&, a brace, a comment, a line break, a first word bash reads itself), one a shell would expand ($, a backquote, ~, a pattern), quoting BOB cannot read as bash does, an editor, or no command at all."
     },
+    "audit_edits": {
+      "title": "Set a finding right",
+      "body": "The last report's WARN and ALERT findings that an assisted edit can set right — those that set a directive in a file BOB manages (ssh, samba, cups, kernel, grub). A finding about the firewall, a service or an account sets no such directive and is not listed here; apply it from the fixes screen or by hand.\n\nEnter opens the one under the cursor in --manage-config, on the file that holds its directive. From there you edit it guided (a), read what BOB measured, and write it — a restorable copy kept first, the reload (sshd) with its rollback armed, as everywhere in --manage-config.\n\nThe list is this report's, not a fresh audit: run the audit again (F7) to see what an edit set right. Esc comes back."
+    },
     "key_table": {
       "title": "The table of keys",
       "body": "Every key of every screen, under its wizard: the same list each screen's banner shows at its foot, read from the same place, so the two cannot disagree. A key acts only on the screens where it is listed — t, here, opens this table; elsewhere it may do something else.\n\nArrows, PgUp/PgDn, g/G scroll; Esc goes back to the menu."
@@ -7373,6 +7377,8 @@
     "row_fixes": "Its fixes: {auto} to apply, {reads} to read, {other} not run — Enter to choose",
     "row_fixes_unkept": "Its fixes: not kept with this report (written before 0.49.0, or its state could not be written).",
     "row_fixes_none": "Its fixes: none in this report.",
+    "row_edits": "Its findings to edit: {count} — Enter to set one right in --manage-config",
+    "row_no_edits": "Its findings to edit: none with an assisted edit.",
     "how": "The audit runs on the terminal, BOB paused, through {tool}: as on the command line — its progress, its duration, Ctrl+C stops it. Enter then comes back here, on the report it wrote.",
     "how_root": "The audit runs on the terminal, BOB paused: as on the command line — its progress, its duration, Ctrl+C stops it. Enter then comes back here, on the report it wrote.",
     "no_privilege": "Neither sudo nor doas on this host: an audit needs root — run it as root on the command line (bob -d).",
@@ -7407,6 +7413,10 @@
     "not_started": "The command could not start: {reason}",
     "back_to_bob": "— Code {code}. Enter: back to BOB —",
     "fixes_steps": "(in {count} steps, each asked)",
+    "edits_title": "Set a finding of {name} right",
+    "edits_head": "{count} finding(s) an assisted edit can set right. Enter opens the one under the cursor in --manage-config, on the file that holds its directive — a restorable copy is kept first.",
+    "edits_none": "None of this report's findings has an assisted edit (they set no managed-file directive).",
+    "edits_no_file": "The file for this finding is not on this host.",
     "fixes_reads": "{count} read(s) — commands BOB classes as diagnostics, not changes: x runs the one under the cursor on the terminal, through your own sudo or doas, each step shown first.",
     "read_not_marked": "A read is not marked: x runs it on its own.",
     "read_what_runs": "BOB pauses; the {count} step(s) run on the terminal one after the other, stopping at the first that fails; BOB classes them as a diagnostic, and nothing is journaled. {tool} asks here for the password its rules require, if one is needed. Enter comes back to BOB.",

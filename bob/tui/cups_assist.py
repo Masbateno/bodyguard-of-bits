@@ -34,8 +34,10 @@ def fields(f) -> list:
     return [s for s in K.settings() if KIND[s.file] == f.kind]
 
 
-def assist(stdscr, curses, t, has_color, f, text: "str | None" = None) -> str:
-    """The form of *f* (cupsd.conf or cups-files.conf)."""
+def assist(stdscr, curses, t, has_color, f, text: "str | None" = None, start=None) -> str:
+    """The form of *f* (cupsd.conf or cups-files.conf). *start* (v0.59.0, B-124
+    lot 4): a setting key to open the cursor on — the pont from an audit
+    finding."""
     from bob.tui import _chrome
     from bob.tui import cups_knowledge as CK
     if f is None or f.tool != "cups" or f.kind not in CK.KIND.values():
@@ -44,7 +46,7 @@ def assist(stdscr, curses, t, has_color, f, text: "str | None" = None) -> str:
         text = CK.text_of(f)
     if text is None:
         return _chrome.refused(t("config_ui.cannot_edit", path=str(f.path), state=t("config_files.state." + f.state)))
-    return form(stdscr, curses, t, has_color, f, text)
+    return form(stdscr, curses, t, has_color, f, text, start=start)
 
 
 # --------------------------------------------------------------------------
@@ -116,13 +118,15 @@ def generate(text: str, answers: dict) -> str:
     return text
 
 
-def form(stdscr, curses, t, has_color, f, text: str) -> str:
+def form(stdscr, curses, t, has_color, f, text: str, start=None) -> str:
     from bob import cups_knowledge as K
     from bob.tui import _chrome, _help
     from bob.tui import cups_knowledge as CK
     from bob.tui import fixlog as _fl
     answers: dict = {}
     cursor_i, scroll, status = 0, 0, ""
+    if start is not None:
+        cursor_i = next((i for i, s in enumerate(form_rows(t, f, text, answers)[1]) if s.key == start), 0)
     head = [("  " + t("cups_assist_ui.intro", path=str(f.path)), "info"), ("", "body")]
     while True:
         rows, picks = form_rows(t, f, text, answers)

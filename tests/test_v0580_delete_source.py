@@ -197,6 +197,20 @@ def test_no_copy_kept_when_the_number_to_keep_is_zero(apt, monkeypatch):
     assert out.kind == "deleted" and out.copy == "" and not target.exists()
 
 
+def test_an_eviction_is_journaled_even_when_the_unlink_fails(apt, monkeypatch):
+    """B-120: an old copy _keep_copy evicts is gone from disk before the unlink;
+    a unlink that then fails must not leave that eviction unjournaled."""
+    target = apt / "sources.list.d" / "a.list"
+    monkeypatch.setattr(C, "_keep_copy",
+                        lambda f, text, op, by, keep, home=None: ("copy", ["old-copy"]))
+    monkeypatch.setattr(C, "_unlink_file",
+                        lambda path: (_ for _ in ()).throw(OSError("boom")))
+    out = C.remove_config_file("sources", str(target), t)
+    assert out.kind == "failed"
+    evicted = [e for e in events() if e["op"] == "copy_removed"]
+    assert evicted and all(e["copy"] == "old-copy" for e in evicted)
+
+
 # --- the deletion: ssh --------------------------------------------------------------------------
 
 def test_an_ssh_drop_in_is_deleted_and_a_restorable_copy_kept_first(ssh):

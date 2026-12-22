@@ -15,7 +15,7 @@ import pytest
 
 from bob import config_files as C
 from tests.test_v0450_config_screen import _english, editor, run, t  # noqa: F401 — the screen's fixtures
-from tests.test_v0450_masters_screen import DOWN, ENTER, ESC, UP
+from tests.test_v0450_masters_screen import DOWN, ENTER, ESC, UP, _Curses, _Screen, keys
 
 SERVER = ("LogLevel debug\nListen localhost:631\nListen /run/cups/cups.sock\nBrowsing No\n"
           "<Location />\n  Order allow,deny\n  Listen 0.0.0.0:631\n</Location>\nLogLevel warn\n")
@@ -172,6 +172,27 @@ def test_a_in_cupsd_conf_opens_its_form(cups):
     assert seen(scr, "A value is changed on the last line that sets it")
     assert any("Listen" in f and "LogLevel" in f and "SystemGroup" not in f for f in flat(scr)
                if "A value is changed" in f)
+
+
+def test_the_edit_jump_opens_the_form_on_the_named_directive(cups):
+    # v0.59.0 (B-124 lot 4) — reached from an audit finding, the form opens
+    # with the cursor on the setting: Enter edits that one. WebInterface (a
+    # bool, row 6) stands in for any non-first setting; row 1 is Listen (typed).
+    from bob.tui import cups_assist as CUA
+    f = next(g for g in C.files("cups") if g.kind == "cupsd")
+    scr = _Screen(keys(ENTER, ESC, ESC))        # Enter the positioned row, Esc the picker, Esc the form
+    CUA.form(scr, _Curses, t, False, f, SERVER, start="web_interface")
+    frames = [" ".join(x.split()) for x in scr.frames]
+    assert any("WebInterface: the values it takes" in x for x in frames)
+
+
+def test_the_form_without_a_start_opens_on_the_first_setting(cups):
+    from bob.tui import cups_assist as CUA
+    f = next(g for g in C.files("cups") if g.kind == "cupsd")
+    scr = _Screen(keys(ENTER, ESC, ESC))
+    CUA.form(scr, _Curses, t, False, f, SERVER)
+    frames = [" ".join(x.split()) for x in scr.frames]
+    assert not any("WebInterface: the values it takes" in x for x in frames)
 
 
 def test_the_colours_come_from_the_audit_s_findings(monkeypatch):

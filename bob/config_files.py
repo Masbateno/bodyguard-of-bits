@@ -1706,6 +1706,105 @@ def findings(tool: str, t) -> "list":
     return []
 
 
+@dataclass(frozen=True)
+class EditTarget:
+    """v0.59.0 (B-124, lot 1) — where ``--manage-config``'s assisted editor
+    opens to set an audit finding right: its *tool*, the *side* a directive
+    needs (``sshd`` or ``ssh``; ``""`` for the single-file tools) and the
+    *directive* key the editor positions on."""
+    tool: str
+    side: str
+    directive: str
+
+
+def edit_targets() -> "dict[str, tuple[EditTarget, ...]]":
+    """{finding key → the assisted-edit targets that address it}, built from the
+    ``findings`` each knowledge directive declares, over the tools whose audit
+    maps to a managed file: ssh, samba, cups, kernel, grub. A finding key absent
+    from the result has no assisted edit (v0.59.0, B-124, lot 1).
+
+    The pont (audit → assisted edit) is the reverse of this index: a finding's
+    key leads to the directive that sets it right. A key may have several
+    targets — two settings, or both ssh sides — so the value is a tuple, in the
+    order the modules are scanned."""
+    out: "dict[str, list[EditTarget]]" = {}
+
+    def add(keys, target: EditTarget) -> None:
+        for k in keys:
+            bucket = out.setdefault(k, [])
+            if target not in bucket:
+                bucket.append(target)
+
+    from bob import ssh_knowledge as _SK
+    for side in _SK.SIDES:
+        for d in _SK.directives(side):
+            add(d.findings, EditTarget("ssh", side, d.key))
+    from bob import samba_knowledge as _MK
+    for s in _MK.settings():
+        add(s.findings, EditTarget("samba", "", s.key))
+    from bob import cups_knowledge as _CK
+    for s in _CK.settings():
+        add(s.findings, EditTarget("cups", "", s.key))
+    from bob import sysctl_knowledge as _YK
+    for s in _YK.settings():
+        add(s.findings, EditTarget("kernel", "", s.key))
+    from bob import grub_knowledge as _GK
+    for s in _GK.settings():
+        add(s.findings, EditTarget("grub", "", s.key))
+    return {k: tuple(v) for k, v in out.items()}
+
+
+@dataclass(frozen=True)
+class EditableFinding:
+    """v0.59.0 (B-124, lot 2) — a finding of a report the assisted editor can
+    set right: its *key*, a *label* to show (the fix message the report kept for
+    that key, else the key itself) and the *targets* :func:`edit_targets` maps
+    it to."""
+    key: str
+    label: str
+    targets: "tuple[EditTarget, ...]"
+
+
+def editable_findings(report: "Path") -> "list[EditableFinding]":
+    """The ALERT/WARN findings *report* kept that lead to an assisted edit
+    (v0.59.0, B-124, lot 2): its finding keys, filtered to those
+    :func:`edit_targets` maps, each labelled and deduplicated. ``[]`` when the
+    report keeps no finding keys (written before they were persisted, or no
+    state at all) or none of them is editable."""
+    from bob import compare
+    baseline, _ = compare.load_report_state(report)
+    keys = (baseline.finding_keys if baseline else None) or []
+    labels = {f["key"]: f["message"] for f in (compare.load_report_fixes(report) or [])}
+    idx = edit_targets()
+    out: "list[EditableFinding]" = []
+    seen: "set[str]" = set()
+    for k in keys:
+        if k in idx and k not in seen:
+            seen.add(k)
+            out.append(EditableFinding(k, labels.get(k, k), idx[k]))
+    return out
+
+
+#: v0.59.0 (B-124, lot 3) — the File ``--manage-config`` opens for a target: the
+#: role that holds the tool's settings. ssh has two sides (server, client); the
+#: kernel writes BOB's own sysctl drop-in, there is no single main file.
+_TARGET_ROLE = {
+    ("ssh", "sshd"): "main", ("ssh", "ssh"): "client",
+    ("samba", ""): "main", ("cups", ""): "main",
+    ("kernel", ""): "bob", ("grub", ""): "main",
+}
+
+
+def edit_file(target: EditTarget) -> "File | None":
+    """The listed File the assisted editor opens for *target* — its tool and
+    side's main file, or BOB's own sysctl file for the kernel — or None when the
+    host lists none of that role (v0.59.0, B-124, lot 3)."""
+    role = _TARGET_ROLE.get((target.tool, target.side))
+    if role is None:
+        return None
+    return next((f for f in files(target.tool) if f.role == role), None)
+
+
 #: v0.50.0 — the findings by which a check says it did not read what it
 #: judges: with one of them, no verdict on any value (DOCTRINE.md — an
 #: unread source is said, never taken for a clean one).
@@ -2015,6 +2114,11 @@ def remove_config_file(tool: str, path: str, t, *, ask=None, say=None) -> Outcom
     removed: "list[str]" = []
     if keep:
         out.copy, removed = _keep_copy(f, original, "delete", by, keep)
+    # B-120: an old copy _keep_copy evicted is gone from disk before the unlink;
+    # journal that eviction first, so a unlink that fails cannot leave it unrecorded.
+    for name in removed:
+        journals.record("fichiers", "config_file", op="copy_removed", tool=tool, path=str(f.path),
+                        copy=name, say=say)
     try:
         _unlink_file(f.path)
     except OSError as exc:
@@ -2022,9 +2126,6 @@ def remove_config_file(tool: str, path: str, t, *, ask=None, say=None) -> Outcom
     _LAST_WRITE.pop(str(f.path), None)
     _CREATED.discard(str(f.path))
     _record("delete", f, out, say)
-    for name in removed:
-        journals.record("fichiers", "config_file", op="copy_removed", tool=tool, path=str(f.path),
-                        copy=name, say=say)
     return out
 
 
@@ -2076,6 +2177,12 @@ def remove_host_key(name: str, t, *, ask=None, say=None) -> Outcome:
         if keep:
             cname, rem = _keep_copy(f, original, "delete", by, keep)
             removed += rem
+    # B-120: an old copy _keep_copy evicted is gone from disk the moment it ran;
+    # journal that eviction before the unlinks, so a unlink that fails mid-group
+    # (a multi-file unlink is not atomic — the partial state is signalled and
+    # recoverable from the copies kept first) cannot leave it unrecorded.
+    for cn in removed:
+        journals.record("fichiers", "config_file", op="copy_removed", tool="ssh", path=name, copy=cn, say=say)
     out = Outcome("deleted")
     for f in group:
         try:
@@ -2085,8 +2192,6 @@ def remove_host_key(name: str, t, *, ask=None, say=None) -> Outcome:
         _LAST_WRITE.pop(str(f.path), None)
         _CREATED.discard(str(f.path))
         _record("delete", f, Outcome("deleted"), say)
-    for cn in removed:
-        journals.record("fichiers", "config_file", op="copy_removed", tool="ssh", path=name, copy=cn, say=say)
     return out
 
 

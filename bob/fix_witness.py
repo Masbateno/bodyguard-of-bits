@@ -49,6 +49,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -175,9 +176,15 @@ def _oldest() -> "datetime | None":
                                 env={"LC_ALL": "C", "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
     except OSError:
         return None
+    # B-122: journalctl could, in theory, print no line and never close its pipe
+    # (a stalled store); bound the read the way _journalctl's timeout= bounds its
+    # own run, so read_witness cannot hang on it.
+    guard = threading.Timer(_TIMEOUT, proc.kill)
+    guard.start()
     try:
         line = proc.stdout.readline() if proc.stdout else ""
     finally:
+        guard.cancel()
         proc.kill()
         proc.wait()
     try:

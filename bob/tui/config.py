@@ -488,21 +488,23 @@ def file_lines(t, f, text: str, found: list) -> "list[tuple[str, str]]":
     return body
 
 
-def _file(stdscr, curses, t, has_color, f) -> str:
+def _file(stdscr, curses, t, has_color, f, start=None) -> str:
     """One file: its lines, BOB's findings beside them; e edits, c copies;
-    i (an sshd or ssh file read) the knowledge base's panel of a line."""
+    i (an sshd or ssh file read) the knowledge base's panel of a line. *start*
+    (v0.59.0, B-124 lot 4): a directive key the assisted edit opens on — the
+    pont from an audit finding."""
     from bob import config_files as C
     found = C.findings(f.tool, t)
     # v0.51.0 — i's list of lines marks the lines this view marks, while
     # this view is open (line_tones).
     _FOUND[f.tool] = list(found)
     try:
-        return _file_view(stdscr, curses, t, has_color, f, found)
+        return _file_view(stdscr, curses, t, has_color, f, found, start=start)
     finally:
         _FOUND.pop(f.tool, None)
 
 
-def _file_view(stdscr, curses, t, has_color, f, found) -> str:
+def _file_view(stdscr, curses, t, has_color, f, found, start=None) -> str:
     from bob import config_files as C
     from bob.tui import fixlog as _fl
     status = ""
@@ -532,6 +534,29 @@ def _file_view(stdscr, curses, t, has_color, f, found) -> str:
             _CUPS_FILE_KEYS if text is not None and f.tool == "cups" else \
             _KERNEL_FILE_KEYS if text is not None and f.tool == "kernel" else \
             _GRUB_FILE_KEYS if text is not None and f.tool == "grub" else _FILE_KEYS
+        if start is not None:
+            # v0.59.0 (B-124) — reached from the audit screen's edit list: open
+            # the assist once, positioned on the directive the finding names.
+            # ssh/cups/kernel carry a form that can land on a row; samba (a line)
+            # and grub (its own flow) just show the file. Cleared after one pass.
+            did = False
+            if text is not None and f.kind in ("sshd", "ssh"):
+                from bob.tui import ssh_assist as SA
+                status = SA.assist(stdscr, curses, t, has_color, f, text, start=start)
+                did = True
+            elif text is not None and f.tool == "cups":
+                from bob.tui import cups_assist as CUA
+                status = CUA.assist(stdscr, curses, t, has_color, f, text, start=start)
+                did = True
+            elif text is not None and f.tool == "kernel":
+                from bob.tui import kernel_config as KC
+                status = KC.assist(stdscr, curses, t, has_color, f, text, start=start)
+                did = True
+            start = None
+            if did:
+                f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+                found = C.findings(f.tool, t)
+                continue
         act = _fl._read(stdscr, curses, t, _title(t, str(f.path)), body, keys, has_color,
                         status, topic="config_file")
         status = ""

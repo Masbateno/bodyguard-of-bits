@@ -439,3 +439,63 @@ def test_the_terminal_is_handed_over_whole_and_enter_comes_back(monkeypatch):
     assert code == 2 and calls[0][0] == ["sudo", "bob", "-d"]
     assert "stderr" not in calls[0][1] and "stdout" not in calls[0][1]   # shown, never captured
     assert said == [["sudo", "bob", "-d"], "— Code 2. Enter: back to BOB —"]
+
+
+# --- lot 3 (B-124): the pont, from the audit screen to the assisted edit -----------------------
+
+from bob import config_files as CF                       # noqa: E402
+from bob.tui import config as cfg_screen                 # noqa: E402
+
+
+def _editables(*ckeys):
+    return [CF.EditableFinding(k, f"label {k}", (CF.EditTarget("ssh", "sshd", "permitrootlogin"),))
+            for k in ckeys]
+
+
+def test_edits_screen_opens_the_file_of_the_finding_under_the_cursor(folder, monkeypatch):
+    last = report(folder, "r.log")
+    monkeypatch.setattr(CF, "editable_findings",
+                        lambda rep: _editables("ssh.permit_root_login", "samba.smb1_enabled"))
+    fake_file = object()
+    monkeypatch.setattr(CF, "edit_file", lambda tgt: fake_file)
+    opened = []
+    monkeypatch.setattr(cfg_screen, "_file",
+                        lambda stdscr, curses, t, hc, f, start=None: opened.append((f, start)) or "")
+    scr = _Screen(keys(DOWN, ENTER, ESC))                # down to the 2nd finding, open it, Esc back
+    screen._edits(scr, _Curses, i18n.t, False, last)
+    # v0.59.0 (B-124 lot 4) — the file opens on the directive the finding names.
+    assert opened == [(fake_file, "permitrootlogin")]
+    assert any("label ssh.permit_root_login" in f and "label samba.smb1_enabled" in f for f in scr.frames)
+
+
+def test_edits_screen_with_nothing_editable_is_a_read_only_page(folder, monkeypatch):
+    last = report(folder, "r.log")
+    monkeypatch.setattr(CF, "editable_findings", lambda rep: [])
+    scr = _Screen(keys(ESC))                             # only Esc: no key to act is announced
+    screen._edits(scr, _Curses, i18n.t, False, last)
+    assert any("no assisted edit" in f or "no managed-file directive" in f for f in scr.frames)
+
+
+def test_edits_screen_says_when_the_file_is_not_on_the_host(folder, monkeypatch):
+    last = report(folder, "r.log")
+    monkeypatch.setattr(CF, "editable_findings", lambda rep: _editables("ssh.permit_root_login"))
+    monkeypatch.setattr(CF, "edit_file", lambda tgt: None)
+    opened = []
+    monkeypatch.setattr(cfg_screen, "_file", lambda *a, **k: opened.append(a) or "")
+    scr = _Screen(keys(ENTER, ESC))                      # Enter on a finding whose file is absent
+    screen._edits(scr, _Curses, i18n.t, False, last)
+    assert opened == []
+    assert any("not on this host" in f for f in scr.frames)
+
+
+def test_the_landing_offers_the_edits_row_and_opens_it(folder, monkeypatch):
+    report(folder, "bob_2026-12-05_19-00-00.log", FIXES)
+    monkeypatch.setattr(CF, "editable_findings", lambda rep: _editables("ssh.permit_root_login"))
+    monkeypatch.setattr(CF, "edit_file", lambda tgt: object())
+    opened = []
+    monkeypatch.setattr(cfg_screen, "_file", lambda *a, **k: opened.append(True) or "")
+    # run(4) → report(5) → fixes(6) → edits(7); Enter opens it, Enter opens the file, Esc back, q quits.
+    scr = run(DOWN, DOWN, DOWN, ENTER, ENTER, ESC, "q")
+    assert any("Its findings to edit: 1" in f for f in scr.frames)
+    assert any("Set a finding of bob_2026-12-05_19-00-00.log right" in f for f in scr.frames)
+    assert opened == [True]

@@ -218,6 +218,23 @@ def test_the_host_screen_marks_a_key_and_deletes_it(hostssh):
     assert any("host key" in f for f in scr.frames)
 
 
+def test_an_eviction_is_journaled_even_when_an_unlink_fails_mid_group(hostssh, monkeypatch):
+    """B-120: an old copy _keep_copy evicts is gone from disk before any unlink;
+    a unlink that fails mid-group must not leave that eviction unjournaled."""
+    from bob import journals
+    events: list = []
+    monkeypatch.setattr(journals, "record", lambda *a, **k: events.append(k))
+    # _keep_copy reports one old copy evicted per file of the group.
+    monkeypatch.setattr(C, "_keep_copy",
+                        lambda f, text, op, by, keep, home=None: ("copy", ["old-copy"]))
+    monkeypatch.setattr(C, "_unlink_file",
+                        lambda path: (_ for _ in ()).throw(OSError("boom")))  # fail at once
+    out = C.remove_host_key("ssh_host_ed25519_key", t_en())
+    assert out.kind == "failed"
+    evicted = [k for k in events if k.get("op") == "copy_removed"]
+    assert evicted and all(e["copy"] == "old-copy" for e in evicted)
+
+
 def t_en():
     from tests.test_v0450_config_screen import t
     return t

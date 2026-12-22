@@ -394,8 +394,9 @@ def _review_and_write(stdscr, curses, t, has_color, f, side: str, base: str, new
 # The server's form
 # --------------------------------------------------------------------------
 
-def server_form(stdscr, curses, t, has_color, f, text: str) -> str:
-    """The form of one sshd file."""
+def server_form(stdscr, curses, t, has_color, f, text: str, start=None) -> str:
+    """The form of one sshd file. *start* (v0.59.0, B-124 lot 4): a directive
+    key to open the cursor on — the pont from an audit finding."""
     from bob import config_files as C
     from bob import ssh_assist as A
     from bob.tui import _chrome, _help
@@ -408,6 +409,9 @@ def server_form(stdscr, curses, t, has_color, f, text: str) -> str:
     found = C.findings("ssh", t)
     answers: dict = {}
     cursor_i, scroll, status = 0, 0, ""
+    if start is not None:
+        _picks0 = server_rows(t, text, answers, applied, defaults, found)[1]
+        cursor_i = next((i for i, d in enumerate(_picks0) if d.key == start), 0)
     head = [("  " + t("ssh_assist_ui.server_intro"), "info"), ("", "body")] + _unmeasured_head(t, notes)
     while True:
         rows, picks = server_rows(t, text, answers, applied, defaults, found)
@@ -626,8 +630,11 @@ def block_form(stdscr, curses, t, has_color, f, text: str, block) -> str:
                 return got
 
 
-def assist(stdscr, curses, t, has_color, f, text: str) -> str:
-    """``a`` in a file's view: the server's form, or the client's blocks."""
+def assist(stdscr, curses, t, has_color, f, text: str, start=None) -> str:
+    """``a`` in a file's view: the server's form, or the client's blocks.
+    *start* (v0.59.0, B-124 lot 4): a directive key to open the cursor on — the
+    pont from an audit finding; the client's blocks are not keyed by directive,
+    so there it is ignored."""
     if f.kind == "sshd":
-        return server_form(stdscr, curses, t, has_color, f, text)
+        return server_form(stdscr, curses, t, has_color, f, text, start=start)
     return client_blocks(stdscr, curses, t, has_color, f, text)

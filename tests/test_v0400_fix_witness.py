@@ -11,6 +11,7 @@ read back as journald would hand it (``_UID=0``).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 from datetime import datetime, timedelta, timezone
@@ -271,3 +272,59 @@ class TestReadingJournald:
         self._answer(monkeypatch, [], rc=1)
         monkeypatch.setattr(W.os, "access", lambda *_a: False)
         assert W.read_witness().state == "unreadable"
+
+
+class TestOldest:
+    """``_oldest`` reads the first line journald prints, and (v0.59.0, B-122)
+    bounds that read with a timer, so a store that prints nothing and never
+    closes its pipe cannot hang ``read_witness``."""
+
+    class _Proc:
+        def __init__(self, first):
+            self.stdout = io.StringIO(first)
+            self.killed = self.waited = False
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self):
+            self.waited = True
+
+    def _patch(self, monkeypatch, first):
+        proc = self._Proc(first)
+        monkeypatch.setattr(W.subprocess, "Popen", lambda *a, **k: proc)
+        armed = {"started": False, "cancelled": False}
+
+        class _Timer:
+            def __init__(self, interval, func):
+                armed["interval"] = interval
+                armed["func"] = func
+
+            def start(self):
+                armed["started"] = True
+
+            def cancel(self):
+                armed["cancelled"] = True
+
+        monkeypatch.setattr(W.threading, "Timer", _Timer)
+        return proc, armed
+
+    def test_reads_the_first_line(self, monkeypatch):
+        proc, _ = self._patch(
+            monkeypatch,
+            json.dumps({"__REALTIME_TIMESTAMP": "1795195240987013"}) + "\n")
+        assert W._oldest() == datetime.fromtimestamp(1795195240.987013, timezone.utc)
+        assert proc.killed and proc.waited
+
+    def test_no_line_is_no_date(self, monkeypatch):
+        self._patch(monkeypatch, "")
+        assert W._oldest() is None
+
+    def test_the_read_is_bounded_on_the_timeout(self, monkeypatch):
+        """The guard is armed on ``_TIMEOUT`` and kills the process — the same
+        bound ``_journalctl`` gets from its ``timeout=`` — then is cancelled."""
+        proc, armed = self._patch(monkeypatch, "")
+        W._oldest()
+        assert armed["interval"] == W._TIMEOUT
+        assert armed["func"] == proc.kill
+        assert armed["started"] and armed["cancelled"]

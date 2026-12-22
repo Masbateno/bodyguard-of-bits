@@ -550,6 +550,11 @@ def test_the_teams_notepad_has_no_permissions_of_its_own(screen):
 
 def test_p_offers_the_repair_of_what_a_repair_sets_right(screen, pads, monkeypatch):
     repaired = []
+    # the actor owns the notepad: the repair is within its perimeter, asked only
+    # the once (the repair confirmation) — without this seam _within reads the
+    # ambient login and, for one outside the perimeter with full sudo, asks a
+    # second time (the quirk B-123: green in CI, where the login resolves away).
+    monkeypatch.setattr(team, "_actor", lambda: "alice")
     monkeypatch.setattr(N, "repair", lambda name, decl, t, rec: repaired.append(name) or "repaired")
     os.chmod(pads / "alice.md", 0o644)          # open to every account: repairable
     scr = _Screen([_Curses.KEY_DOWN, _Curses.KEY_DOWN, ord("p"), ord("y"), 27])
