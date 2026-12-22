@@ -100,6 +100,17 @@ writes detailed audit reports. Default:
 Earlier report directories that
 .B \-\-manage\-logs
 still tracks (written by BOB; a directory is dropped when you forget it there).
+.TP
+.B log_max_size = \fIBYTES\fR
+Total-size ceiling, in bytes, for the detailed reports under
+.BR log_dir :
+once it is exceeded the oldest reports are removed first.
+.B 0
+or absent keeps every report. Written by BOB from the size you give
+.B \-\-log\-max\-size
+.RI ( 50M ", " 500K ", " 2G ", a byte count, or " off )
+or in
+.BR \-\-manage\-logs .
 .SS SUID whitelist (since v0.3.2)
 .TP
 .B suid_whitelist = \fIPATTERN[,PATTERN,...]\fR

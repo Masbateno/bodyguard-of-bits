@@ -380,7 +380,15 @@ BOB makes three assumptions about its operating environment:
      copy's text or its diff: a limited account cannot have root show it the
      content of a file only root can read (the PBKDF2 hash in
      `/etc/grub.d/01_bob_password`, an APT proxy credential). The audit does not
-     come here; it reads files as the account. **Since 0.48.0** (B-071) the assisted edit writes through
+     come here; it reads files as the account. **Since 0.58.0** deleting a
+     system file goes the same way, under that same full-sudo gate: root deletes
+     an apt source drop-in or an ssh drop-in (`config_files.remove_config_file`),
+     or this host's keys `/etc/ssh/ssh_host_*` together
+     (`config_files.remove_host_key`), only for a deletion it began itself and
+     only for a full-sudo account, a restorable copy kept first; a main file
+     (`sources.list`, `sshd_config`, `ssh_config`) is never deletable. An
+     account's own `~/.ssh` keys are deleted by the calling account itself, no
+     root, a restorable copy kept too. **Since 0.48.0** (B-071) the assisted edit writes through
      that same path, and sshd's reload after any write of an sshd file from
      `--manage-config` (assisted, `e`, a copy restored) arms a timed rollback
      first:
@@ -795,7 +803,7 @@ required for normal operation.
 By default, BOB makes **two** outbound HTTPS calls:
 
   1. **Public IP lookup** at audit start (default providers: `api.ipify.org`,
-     `icanhazip.com`, `ifconfig.me`). Used to classify the network context
+     `ifconfig.me`, `icanhazip.com`). Used to classify the network context
      (local vs. public). Each provider has a 3-second timeout.
   2. **Webhook POST** if `--webhook=URL` is given. POST `application/json`
      payload to the user-supplied URL.

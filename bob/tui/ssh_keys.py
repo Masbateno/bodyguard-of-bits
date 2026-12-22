@@ -19,8 +19,10 @@ from bob.tui import _keys
 #: v0.48.0 (B-070) — 5, the knowledge base of the directives.
 _MENU_ITEMS = ("files", "keys", "allowed", "host", "knowledge")
 _MENU_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(_MENU_ITEMS)), _keys.HELP) + _keys.NESTED_EXIT
-_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "key"), _keys.HELP) + _keys.NESTED_EXIT
-_HOST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
+_LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "key"),
+                                 _keys.labelled(_keys.DELETE, "key"), _keys.HELP) + _keys.NESTED_EXIT
+_HOST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.DELETE, "key"),
+                                 _keys.HELP) + _keys.NESTED_EXIT
 _HOST_SHEET_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _ALLOWED_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "allowed"), _keys.labelled(_keys.DELETE, "allowed"),
                                     _keys.HELP) + _keys.NESTED_EXIT
@@ -309,6 +311,52 @@ def key_list(stdscr, curses, t, has_color) -> str:
                 cursor = panel.keys.index(key)
                 status = _sheet(stdscr, curses, t, has_color, panel, key, home, status)
                 panel = K.keys(home)            # the sheet may have changed or retired it
+        elif act == _keys.DELETE and rows:
+            # v0.58.0 (user, 21 December 2026) — delete keys from ~/.ssh, chosen
+            # in the list; a restorable copy of each kept first (Retire stays).
+            status = _delete_keys(stdscr, curses, t, has_color, panel, home)
+            panel = K.keys(home)
+
+
+def _delete_keys(stdscr, curses, t, has_color, panel, home) -> str:
+    """d: delete keys from ~/.ssh, chosen in the list (pick, many); a
+    restorable copy of each kept first in ~/.ssh/retired/<day>/. What still
+    uses a marked key is named in the confirmation. v0.58.0 (user, 21 December
+    2026)."""
+    from bob import _names
+    from bob import ssh_keys as K
+    from bob.tui import _chrome, pick
+    targets = list(panel.keys)
+    if not targets:
+        return _chrome.info(t("ssh_keys_ui.no_key_to_delete"))
+    items = [_names.mark(k.name) for k in targets]
+    chosen = pick.choose(stdscr, curses, t, has_color, _title(t, t("ssh_keys_ui.menu.keys")),
+                         t("ssh_keys_ui.delete_keys_head"), items, many=True, topic="delete_keys")
+    if not chosen:
+        return ""
+    picked = [targets[i] for i in chosen]
+    serving = [k.name for k in picked if k.config or k.agent or k.authorized or k.default_name]
+    question = t("ssh_keys_ui.delete_keys_confirm", count=len(picked))
+    if serving:
+        question = t("ssh_keys_ui.delete_keys_serving", names=", ".join(serving)) + " " + question
+    if not _chrome.ask_confirm(stdscr, curses, t, question):
+        return ""
+    done: "list[str]" = []
+    failed: "list[str]" = []
+    for k in picked:
+        try:
+            K.delete(home, k)
+            done.append(k.name)
+        except K.SshKeyError as exc:
+            failed.append(t("ssh_keys_ui.err." + exc.key, **exc.vars))
+    parts: "list[str]" = []
+    if done:
+        parts.append(t("ssh_keys_ui.deleted", count=len(done)))
+    parts += failed
+    text = " ".join(p for p in parts if p)
+    if done:
+        return _chrome.done(text)
+    return _chrome.refused(text) if text else ""
 
 
 def _sheet(stdscr, curses, t, has_color, panel, key, home, status: str = "") -> str:
@@ -780,7 +828,7 @@ def _allowed_remove(stdscr, curses, t, entry) -> str:
                           "ssh_keys_ui.allowed_removed", line=entry.line, what=what)
 
 
-# ── this host's keys (step 6, read only) ─────────────────────────────────────
+# ── this host's keys (step 6; read, and d deletes — root-served) ─────────────
 
 def host_sheet(t, key) -> "list[tuple[str, str]]":
     """A host key: what clients compare the first time they connect."""
@@ -805,13 +853,61 @@ def host_sheet(t, key) -> "list[tuple[str, str]]":
     return lines
 
 
+def _delete_host_keys(stdscr, curses, t, has_color, keys) -> str:
+    """d: delete host keys from /etc/ssh, chosen in the list (pick, many); a
+    restorable copy of each kept first (root). Deleting a host key changes the
+    host's ssh identity — the confirmation says so. v0.58.0 (user, 21 December
+    2026)."""
+    from bob import _names
+    from bob import config_files as C
+    from bob.tui import _chrome, pick
+    from bob.tui.config import _asker
+    targets = [k for k in keys if C.is_deletable_host_key(k.name)]
+    if not targets:
+        return _chrome.info(t("ssh_keys_ui.no_host_key_to_delete"))
+    items = [_names.mark(k.name) for k in targets]
+    chosen = pick.choose(stdscr, curses, t, has_color, _title(t, t("ssh_keys_ui.menu.host")),
+                         t("ssh_keys_ui.delete_host_keys_head"), items, many=True, topic="delete_host_keys")
+    if not chosen:
+        return ""
+    picked = [targets[i] for i in chosen]
+    if not _chrome.ask_confirm(stdscr, curses, t, t("ssh_keys_ui.delete_host_keys_confirm", count=len(picked))):
+        return ""
+    said: "list[str]" = []
+    done: "list[str]" = []
+    failed: "list[str]" = []
+    for k in picked:
+        try:
+            out = C.remove_host_key(k.name, t, ask=_asker(stdscr, t), say=said.append)
+        except C.ConfigError as exc:
+            failed.append(t("config_files.err." + exc.key, **exc.vars)
+                          + (_keys.root_hint(t) if exc.key == "needs_root" else ""))
+            continue
+        if out.kind == "deleted":
+            done.append(k.name)
+        elif out.kind == "refused_team":
+            pass  # its reason is in `said`, written to the team journal
+        else:
+            failed.append(t("ssh_keys_ui.host_delete_failed", name=k.name, reason="; ".join(out.lines)))
+    parts: "list[str]" = []
+    if done:
+        parts.append(t("ssh_keys_ui.host_deleted", count=len(done)))
+    parts += [x.strip() for x in said]
+    parts += failed
+    text = " ".join(p for p in parts if p)
+    if done:
+        return _chrome.done(text)
+    return _chrome.refused(text) if text else ""
+
+
 def host_list(stdscr, curses, t, has_color) -> str:
-    """The host's keys in /etc/ssh, read only; Enter shows one."""
+    """The host's keys in /etc/ssh; Enter shows one, d deletes chosen ones
+    (a restorable copy kept first)."""
     from bob import ssh_keys as K
     from bob.tui import _chrome, _help
     from bob.tui import fixlog as _fl
     keys, state = K.host_keys()
-    cursor = 0
+    cursor, status = 0, ""
     while True:
         body = [("  " + t("ssh_keys_ui.host_head", path=str(K.HOST_DIR)), "info"), ("", "body")]
         first = len(body)
@@ -828,7 +924,8 @@ def host_list(stdscr, curses, t, has_color) -> str:
         tail = [("", "body"), ("  " + t("ssh_keys_ui.host_legend"), "info")]
         cursor = min(cursor, max(0, len(rows) - 1))
         _fl._draw(stdscr, curses, t, _title(t, t("ssh_keys_ui.menu.host")), body + _fl._wrap(tail, w),
-                  _HOST_KEYS, has_color, 0, first + cursor if rows else None, "")
+                  _HOST_KEYS, has_color, 0, first + cursor if rows else None, status)
+        status = ""
         ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
         act = _keys.resolve(curses, ch, _HOST_KEYS)
         if _help.handled(act, stdscr, curses, t, has_color, "ssh_host"):
@@ -839,6 +936,12 @@ def host_list(stdscr, curses, t, has_color) -> str:
             body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _HOST_KEYS, w))
             idx = list(range(first, first + len(rows)))
             cursor = idx.index(_fl._move(curses, act, ch, first + cursor, idx, body_h))
+        elif act == _keys.DELETE and rows:
+            # v0.58.0 (user, 21 December 2026) — delete host keys from /etc/ssh,
+            # chosen in the list; a restorable copy of each kept first (root).
+            status = _delete_host_keys(stdscr, curses, t, has_color, keys)
+            keys, state = K.host_keys()
+            cursor = 0
         elif act == _keys.SELECT and rows:
             key = keys[cursor]
             while _fl._read(stdscr, curses, t, _title(t, t("ssh_keys_ui.menu.host"), key.name),

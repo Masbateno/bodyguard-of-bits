@@ -713,18 +713,62 @@ def retire(home: Path, key: Key, day: str) -> Path:
     return target
 
 
+def delete(home: Path, key: Key, *, copy: bool = True) -> "list[Path]":
+    """Delete the key's files (private, .pub, -cert.pub) from ~/.ssh — a
+    restorable copy of each (private, .pub and -cert.pub) kept first in
+    ~/.ssh/retired/<day>/ (the person's choice) unless *copy* is False. Each
+    name is unlinked through a descriptor of its folder, never following a
+    symlink for the leaf. Returns the copies kept. v0.58.0 (user, 21 December
+    2026)."""
+    files = [f.path for f in (key.private, key.public, key.certificate) if f]
+    if not files:
+        raise SshKeyError("nothing_to_delete", name=key.name)
+    kept = safety_copy(home, key, "delete") if copy else []
+    try:
+        for path in files:
+            dfd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                os.unlink(path.name, dir_fd=dfd)
+            finally:
+                os.close(dfd)
+    except OSError as exc:
+        raise SshKeyError("delete_failed", error=exc.strerror or str(exc)) from None
+    if key.record is not None:
+        try:
+            _forget(home, key)
+        except SshKeyError:
+            pass        # the files are gone; a stale register entry names no file
+    return kept
+
+
+def _forget(home: Path, key: Key) -> None:
+    """Drop the key's entry from the register once its files are deleted."""
+    from bob._atomic import atomic_write
+    entries, state = read_registry(home)
+    if state != "read" or key.fingerprint not in entries:
+        return
+    path = registry_path(home)
+    data = json.loads((_read_small(path) or b"{}").decode("utf-8"))
+    data.get("keys", {}).pop(key.fingerprint, None)
+    atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n", mode=0o600)
+
+
 def safety_copy(home: Path, key: Key, op: str) -> "list[Path]":
     """The key's private file and .pub copied into ~/.ssh/retired/<day>/ as
     ``<name>.before-<op>-<HHMMSS>`` (0600, never over a file) before
-    ssh-keygen rewrites them in place. v0.47.0 (external review)."""
+    ssh-keygen rewrites them in place. v0.47.0 (external review). When deleting
+    (``op == "delete"``) the -cert.pub is copied too, since delete unlinks it
+    as well — ssh-keygen -c/-p never touch it, so the rewrite paths do not copy
+    it. v0.58.0 (F-DEL-3)."""
     from datetime import datetime
     now = datetime.now()
     folder = home / ".ssh" / RETIRED / now.date().isoformat()
     done: "list[Path]" = []
+    sources = (key.private, key.public, key.certificate) if op == "delete" else (key.private, key.public)
     try:
         folder.parent.mkdir(mode=0o700, exist_ok=True)
         folder.mkdir(mode=0o700, exist_ok=True)
-        for f in (key.private, key.public):
+        for f in sources:
             if f is None:
                 continue
             raw = _read_small(f.path)

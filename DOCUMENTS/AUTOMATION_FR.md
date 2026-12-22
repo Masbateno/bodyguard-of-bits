@@ -525,7 +525,7 @@ Une règle de supervision raisonnable est donc « alerter sur `alerts > 0`, et a
 
 ### Combinaison avec cron
 
-Le script wrapper cron généré par `--install-cron` n'inclut pas de flag `--webhook`. Un audit programmé tourne en root et déclenche le webhook enregistré dans la configuration de **root** (`/root/.config/bob/config.conf`) ; `sudo bob --webhook=URL` ne l'y met pas — sous `sudo`, BOB enregistre l'URL dans la configuration de l'utilisateur qui l'a lancé. Le moyen direct est d'éditer le wrapper généré à `/usr/local/bin/bob-{name}` et d'ajouter le flag à l'invocation `bob` :
+Le script wrapper cron généré par `--install-cron` n'inclut pas de flag `--webhook`. Quelle URL de webhook enregistrée un audit programmé déclenche dépend du compte sous lequel il tourne (voir *Le compte sous lequel il tourne (0.53.0)* plus haut) : avec un compte `bob-audit` conforme, le réseau de l'audit tourne sous ce compte et déclenche le webhook depuis **sa** configuration (`/var/lib/bob/audit/.config/bob/config.conf`, initialisée comme une copie de celle de root à la création du compte) ; sans compte conforme, il retombe sur une exécution en root et lit celle de **root** (`/root/.config/bob/config.conf`). Dans les deux cas `sudo bob --webhook=URL` ne l'y met pas — sous `sudo`, BOB enregistre l'URL dans la configuration de l'utilisateur qui l'a lancé, que l'exécution programmée ne lit pas. Le moyen direct, indépendant du compte, est d'éditer le wrapper généré à `/usr/local/bin/bob-{name}` et d'ajouter le flag à l'invocation `bob` :
 
 ```bash
 sudo nano /usr/local/bin/bob-nightly

@@ -322,12 +322,64 @@ def _tool(stdscr, curses, t, has_color, tool: str) -> str:
             status = _path(stdscr, t, tool)
         elif act == _keys.NEW:
             status = _add(stdscr, t, tool)
+        elif act == _keys.DELETE and tool in ("sources", "ssh") and not (f and f.role == "added"):
+            # v0.58.0 (user, 21 December 2026) — delete configuration drop-ins
+            # from disk, chosen in the list; the "added" registry delete stays.
+            status = _delete_files(stdscr, curses, t, has_color, tool, found)
         elif act == _keys.DELETE and f:
             if f.role != "added":
                 status = _chrome.info(t("config_ui.not_added", path=str(f.path)))
             elif _chrome.ask_confirm(stdscr, curses, t, t("config_ui.confirm_remove", path=str(f.path))):
                 status = _do(lambda say, f=f: C.add_file(tool, str(f.path), t, remove=True, ask=_asker(stdscr, t),
                                                          say=say), t)
+
+
+def _delete_files(stdscr, curses, t, has_color, tool, found) -> str:
+    """v0.58.0 (user, 21 December 2026) — delete configuration drop-ins of
+    *tool* from disk, chosen in the list (pick, many); a restorable copy of
+    each kept first. Only the drop-ins
+    :func:`config_files.is_deletable_file` accepts are offered — never a main
+    file (``/etc/apt/sources.list``, ``sshd_config``, ``ssh_config``)."""
+    from bob import config_files as C
+    from bob import _names
+    from bob.tui import _chrome, pick
+    targets = [g for g in found if C.is_deletable_file(g)]
+    if not targets:
+        return _chrome.info(t("config_ui.no_file_to_delete"))
+    items = [_names.mark(str(g.path)) for g in targets]
+    chosen = pick.choose(stdscr, curses, t, has_color, _title(t, t(f"config_files.tool.{tool}")),
+                         t("config_ui.delete_files_head"), items, many=True, topic="delete_files")
+    if not chosen:
+        return ""
+    picked = [targets[i] for i in chosen]
+    if not _chrome.ask_confirm(stdscr, curses, t, t("config_ui.confirm_delete_files", count=len(picked))):
+        return ""
+    said: "list[str]" = []
+    done: "list[str]" = []
+    failed: "list[str]" = []
+    for g in picked:
+        try:
+            out = C.remove_config_file(tool, str(g.path), t, ask=_asker(stdscr, t), say=said.append)
+        except C.ConfigError as exc:
+            failed.append(t(f"config_files.err.{exc.key}", **exc.vars)
+                          + (_keys.root_hint(t) if exc.key == "needs_root" else ""))
+            continue
+        if out.kind == "deleted":
+            done.append(str(g.path))
+        elif out.kind == "refused_team":
+            pass  # its reason is in `said`, written to the team journal
+        else:
+            failed.append(t("config_ui.failed", path=str(g.path), reason="; ".join(out.lines)))
+    parts: "list[str]" = []
+    if done:
+        parts.append(t("config_ui.deleted", count=len(done))
+                     + (" " + t("config_ui.copy_kept") if C.load_settings().copies else ""))
+    parts += [x.strip() for x in said]
+    parts += failed
+    text = " ".join(p for p in parts if p)
+    if done:
+        return _chrome.done(text)
+    return _chrome.refused(text) if text else ""
 
 
 def _do(call, t) -> str:

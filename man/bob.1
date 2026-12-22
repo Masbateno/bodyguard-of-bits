@@ -515,7 +515,15 @@ file is read again
 before the write. Owner, mode, SELinux context and ACL are kept. The former
 text is kept as a copy (5 per file by default, or none; the oldest removed),
 to view, compare and restore the same way. The service's reload is proposed,
-never run without y. p gives SSH or Samba another main file, which the audit
+never run without y.
+.B d
+deletes a configuration drop\(hyin \(em an apt source of
+/etc/apt/sources.list.d (.list, .sources), from the files view or the sources
+entries, or an ssh drop\(hyin of /etc/ssh/sshd_config.d or ssh_config.d (.conf)
+\(em chosen in the list, never a main file (sources.list, sshd_config,
+ssh_config), which stays editable; a restorable copy is kept first, and it needs
+the same sudo, full\(hysudo rights and team attribute as an edit.
+p gives SSH or Samba another main file, which the audit
 then reads too; the screen says when the service itself reads another one
 (its systemd unit's \-f, or smbd's \-\-configfile). Root's files need sudo and the team attribute
 .BI edit: TOOL ;
@@ -527,11 +535,19 @@ where each serves here, and when BOB made it, when, by whom and what for;
 n makes one through ssh-keygen on the terminal, which asks the passphrase
 itself; c, p, a and d change a key's comment or passphrase (its files copied
 first, as ssh-keygen rewrites them in place), load or unload it in the agent,
-or retire it into ~/.ssh/retired, nothing deleted, nothing revoked); the keys
-allowed into this account (~/.ssh/authorized_keys: n adds one, d removes one,
-checked first, a copy kept); this host's keys, read only. The key screens run as the calling
-account; each command shown in full and confirmed first. In every screen, a
-question too long to show whole is refused, never cut.
+or retire it into ~/.ssh/retired, nothing deleted, nothing revoked \(em and, on
+the keys list, d deletes the marked keys (Space marks, a all, Enter takes) from
+~/.ssh, a restorable copy of each kept first in ~/.ssh/retired/<day>/, nothing
+revoked, Retire staying the reversible way); the keys allowed into this account
+(~/.ssh/authorized_keys: n adds one, d removes one, checked first, a copy kept);
+this host's keys (/etc/ssh/ssh_host_*): d deletes a key \(em its private file,
+\&.pub and -cert.pub together, a restorable copy of each kept first, nothing
+revoked \(em which changes the host's ssh identity, so clients that knew it warn
+until their known_hosts is updated; root's files, so it needs sudo and
+full\(hysudo rights, as the other writes do. The key screens run as the calling
+account (deleting a host key is done by root, gated on full sudo or doas like
+the other system writes); each command shown in full and confirmed first. In
+every screen, a question too long to show whole is refused, never cut.
 Since 0.48.0 the menu's fifth entry lists SSH directives, 71 since 0.53.0
 (46 of sshd_config, 25 of ssh_config); each one's panel gives what OpenSSH's manual says of it,
 then what is measured on this host when the panel opens, as the calling
@@ -809,7 +825,7 @@ Display a structured explanation for a single finding key. Pass
 .B list
 as the
 .I KEY
-to list all available explain keys (241 keys). With no
+to list all available explain keys (242 keys). With no
 .IR KEY ,
 open the interactive picker.
 .TP

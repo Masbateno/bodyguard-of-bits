@@ -305,7 +305,7 @@ def test_n_declined_writes_nothing(home, allowed):
     assert allowed.read_text() == before and any("Nothing written." in f for f in scr.frames)
 
 
-def test_4_lists_the_host_s_keys_read_only(home, tmp_path, monkeypatch):
+def test_4_lists_the_host_s_keys_not_edited_but_deletable(home, tmp_path, monkeypatch):
     etc = tmp_path / "etc-ssh"
     etc.mkdir()
     (etc / "ssh_host_ed25519_key.pub").write_text(pub(ed(), "root@box"))
@@ -313,7 +313,9 @@ def test_4_lists_the_host_s_keys_read_only(home, tmp_path, monkeypatch):
     scr = run("1", "4", ENTER, ESC, ESC, ESC, "q")
     assert "4  🖥 This host's keys — 1 key(s)" in scr.frames[1]
     assert "ssh_host_ed25519_key" in scr.frames[2] and "Changing them needs root: not offered here." in scr.frames[2]
-    assert "e " not in scr.frames[2].splitlines()[-1] and K.fingerprint(ed()) in scr.frames[3]
+    legend = scr.frames[2].splitlines()[-1]
+    # v0.58.0 (user) — deletion is offered (d), the content is still never edited (no e) here.
+    assert "d delete key" in legend and "e edit" not in legend and K.fingerprint(ed()) in scr.frames[3]
 
 
 # --- found with B-069: a long context was cut; a journal not written went unsaid ----------------

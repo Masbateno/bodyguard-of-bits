@@ -17,8 +17,8 @@ from bob.tui import _keys
 _MENU_ITEMS = ("files", "settings", "sources", "pins")
 _MENU_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.pick(len(_MENU_ITEMS)), _keys.HELP) + _keys.NESTED_EXIT
 _LIST_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.ASSIST, _keys.HELP) + _keys.NESTED_EXIT
-_SOURCES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.ASSIST, "entry"), _keys.HELP) \
-    + _keys.NESTED_EXIT
+_SOURCES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.ASSIST, "entry"),
+                                    _keys.labelled(_keys.DELETE, "file"), _keys.HELP) + _keys.NESTED_EXIT
 _PINS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.NEW, "pin"), _keys.labelled(_keys.CHANGE, "priority"),
                                  _keys.labelled(_keys.DELETE, "pin"), _keys.HELP) + _keys.NESTED_EXIT
 _PANEL_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
@@ -413,6 +413,16 @@ def sources_list(stdscr, curses, t, has_color) -> str:
         return source_rows(t, state["ents"], state["read"], state["pol"])
 
     def on_act(act, e):
+        if act == _keys.DELETE:
+            # v0.58.0 (user, 21 December 2026) — delete source drop-ins from the
+            # entries view too (the same multi-select, the same backend as the
+            # files screen): the distinct drop-in files, never the main list.
+            from bob import config_files as C
+            from bob.tui import config as CFG
+            got = CFG._delete_files(stdscr, curses, t, has_color, "sources", C.files("sources"))
+            if got:
+                measure_all()
+            return got, bool(got)
         if e is None:
             return "", False
         if act == _keys.SELECT:

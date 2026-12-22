@@ -148,7 +148,7 @@ This separation allows the entire business logic to be tested by instantiating s
 ```
 bob/
 ├── __init__.py
-├── __main__.py          # Orchestrator (~1071 lines — pure coordination)
+├── __main__.py          # Orchestrator (~1489 lines — pure coordination)
 ├── _atomic.py           # Crash-safe writes (atomic_write) and bounded reads (read_text_capped)
 ├── _fs.py               # strict_is_file/dir/symlink — a denied path raises instead of reading as absent
 ├── _i18n_safe.py        # i18n safety helpers — shared fallback patterns
@@ -198,9 +198,13 @@ bob/
 ├── visibility.py        # VISIBILITY_KEYS — findings that mean BOB could not see part of the host
 ├── watch.py             # --watch=N mode — re-run audit every N seconds
 ├── webhook.py           # build_generic_payload(), build_slack_payload(), send_webhook()
-├── tui/
-│   ├── __init__.py      # bob.tui — optional curses subpackage (v0.4.1)
-│   └── cron.py          # Curses TUI for --install-cron / --manage-cron
+├── tui/                 # optional curses subpackage (v0.4.1) — ~30 screens; abridged here,
+│   │                    #   full module map in DOCUMENTS/SNAPSHOT.md
+│   ├── __init__.py      # bob.tui — import guard, shared entry points
+│   ├── _keys.py         # the key contract every screen obeys (footer + dispatch from one declaration)
+│   ├── cron.py          # --install-cron / --manage-cron
+│   ├── config.py        # --manage-config hub (the per-tool file screens; `e` edit, `d` delete a drop-in)
+│   └── ssh_keys.py      # the ssh entry: files, your keys, allowed keys, this host's keys, directives
 ├── checks/
 │   ├── __init__.py
 │   ├── _awall.py           # AwallStatus — awall installed, its enabled policies

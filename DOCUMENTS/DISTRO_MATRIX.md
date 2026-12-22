@@ -56,7 +56,7 @@ called out.
 
 **Status.** Sections 1–10 were verified against BOB 0.21.3 and are amended where a
 later release changed a row (the amendment names its release); the field-pass
-sections that follow *Gaps and their resolution* record 0.22.0 → 0.25.0. A ✓ is
+sections that follow *Gaps and their resolution* record 0.22.0 → 0.33.0. A ✓ is
 only as current as the release it names.
 
 ---

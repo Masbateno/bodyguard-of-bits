@@ -148,7 +148,7 @@ Cette séparation permet de tester toute la logique métier en instanciant direc
 ```
 bob/
 ├── __init__.py
-├── __main__.py          # Orchestrateur (~1071 lignes — coordination pure)
+├── __main__.py          # Orchestrateur (~1489 lignes — coordination pure)
 ├── _atomic.py           # Écritures sûres face aux crashs (atomic_write) et lectures bornées (read_text_capped)
 ├── _fs.py               # strict_is_file/dir/symlink — un chemin refusé lève au lieu d'être lu comme absent
 ├── _i18n_safe.py        # Aides de sûreté i18n — motifs de repli partagés
@@ -198,9 +198,13 @@ bob/
 ├── visibility.py        # VISIBILITY_KEYS — constats qui signifient que BOB n'a pas pu voir une partie de l'hôte
 ├── watch.py             # Mode --watch=N — relance l'audit toutes les N secondes
 ├── webhook.py           # build_generic_payload(), build_slack_payload(), send_webhook()
-├── tui/
-│   ├── __init__.py      # bob.tui — sous-package curses optionnel (v0.4.1)
-│   └── cron.py          # TUI curses pour --install-cron / --manage-cron
+├── tui/                 # sous-package curses optionnel (v0.4.1) — ~30 écrans ; abrégé ici,
+│   │                    #   carte complète des modules dans DOCUMENTS/SNAPSHOT.md
+│   ├── __init__.py      # bob.tui — garde d'import, points d'entrée partagés
+│   ├── _keys.py         # le contrat de touches que tout écran suit (pied + dispatch d'une seule déclaration)
+│   ├── cron.py          # --install-cron / --manage-cron
+│   ├── config.py        # le hub --manage-config (les écrans de fichiers par outil ; `e` éditer, `d` supprimer un drop-in)
+│   └── ssh_keys.py      # l'entrée ssh : fichiers, vos clés, clés autorisées, clés de cet hôte, directives
 ├── checks/
 │   ├── __init__.py
 │   ├── _awall.py           # AwallStatus — awall installé, ses politiques activées

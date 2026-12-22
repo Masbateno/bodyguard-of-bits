@@ -101,7 +101,7 @@ Pas besoin de `sudo` — `--explain` est une consultation autonome, qui tient co
 Tu peux lister toutes les clés explicables :
 
 ```bash
-bob --explain list                          # 242 clés en v0.37.0, groupées par famille CIS
+bob --explain list                          # 242 clés, groupées par famille CIS
 bob --explain                               # sélecteur interactif (↑↓/jk, PgUp/PgDn, g/G, Entrée, Échap retour ; l langue et q quitter sur le premier écran)
 ```
 

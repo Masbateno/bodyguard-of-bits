@@ -243,9 +243,13 @@ def test_reset_baseline_in_a_folder_of_another_owner_deletes_nothing(as_root_for
     (folder / "last_baseline.json").write_text("{}")
     monkeypatch.setattr("bob.sysinfo.invoking_user_name", lambda: "nobody")
     real_fstat = os.fstat
-    monkeypatch.setattr(os, "fstat", lambda fd: types.SimpleNamespace(st_uid=4242) if fd >= 0 else real_fstat(fd))
-    with pytest.raises(NotTheAccountsOwn) as caught:
-        unlink_the_accounts_own(folder / "last_baseline.json")
+    # Scope the fake fstat to just the call under test: left active for the whole
+    # test it leaked into teardown, where an incidental os.fstat(...).st_size on a
+    # fd >= 0 hit the SimpleNamespace (no st_size) and crashed under Python 3.14.
+    with monkeypatch.context() as mp:
+        mp.setattr(os, "fstat", lambda fd: types.SimpleNamespace(st_uid=4242) if fd >= 0 else real_fstat(fd))
+        with pytest.raises(NotTheAccountsOwn) as caught:
+            unlink_the_accounts_own(folder / "last_baseline.json")
     assert caught.value.reason == "owner"
     assert (folder / "last_baseline.json").exists()
 

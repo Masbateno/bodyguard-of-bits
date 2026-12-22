@@ -4,7 +4,7 @@
 
 Deux parties complémentaires :
 
-- **Historique des tests unitaires** (table par version, plus sections détaillées pour les premières releases) — chaque release liste les tests ajoutés, supprimés ou corrigés, avec la plateforme et le compteur de tests de l'époque. C'est la trace d'audit de la croissance de la suite, de v0.1.0 (4200 tests) à la release courante (plus de 10 900). Les releases contract-preserving (comme les splits `ssh.py` / `cron.py` de v0.6.0 et le sunset UFW_AUDIT_SHARE) ajoutent zéro delta test ; les campagnes deep-audit et field-test sur vrai matériel expliquent l'essentiel de la croissance.
+- **Historique des tests unitaires** (table par version, plus sections détaillées pour les premières releases) — chaque release liste les tests ajoutés, supprimés ou corrigés, avec la plateforme et le compteur de tests de l'époque. C'est la trace d'audit de la croissance de la suite, de v0.1.0 (4200 tests) à la release courante (plus de 34 000). Les releases contract-preserving (comme les splits `ssh.py` / `cron.py` de v0.6.0 et le sunset UFW_AUDIT_SHARE) ajoutent zéro delta test ; les campagnes deep-audit et field-test sur vrai matériel expliquent l'essentiel de la croissance.
 - **Plan de régression UFW manuel** (Catégories A–E en bas) — règles UFW délibérément dangereuses et le comportement BOB attendu pour chacune. Utilisé pour valider la détection + remédiation sur de vrais systèmes.
 
 ---

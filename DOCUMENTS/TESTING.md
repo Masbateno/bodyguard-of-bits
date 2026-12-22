@@ -4,7 +4,7 @@
 
 Two complementary parts:
 
-- **Unit test history** (per-version table, plus detailed sections for the early releases) — every release lists the tests added, removed, or corrected, with the platform and test count at the time. This is the audit trail of how the suite grew from v0.1.0 (4200 tests) to the current release (over 10,900). Contract-preserving releases (like the v0.6.0 `ssh.py` / `cron.py` splits and the UFW_AUDIT_SHARE sunset) add zero test delta; the deep-audit and real-hardware field-test campaigns account for most of the growth.
+- **Unit test history** (per-version table, plus detailed sections for the early releases) — every release lists the tests added, removed, or corrected, with the platform and test count at the time. This is the audit trail of how the suite grew from v0.1.0 (4200 tests) to the current release (over 34,000). Contract-preserving releases (like the v0.6.0 `ssh.py` / `cron.py` splits and the UFW_AUDIT_SHARE sunset) add zero test delta; the deep-audit and real-hardware field-test campaigns account for most of the growth.
 - **Manual UFW regression plan** (Categories A–E at the bottom) — deliberately dangerous UFW rules and the expected BOB behaviour for each. Used to validate detection + remediation on real systems.
 
 ---

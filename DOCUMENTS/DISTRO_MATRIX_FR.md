@@ -65,7 +65,7 @@ réellement actif. Là où la distinction compte, elle est signalée.
 **État.** Les sections 1 à 10 ont été vérifiées avec BOB 0.21.3 et sont amendées
 là où une version ultérieure a changé une ligne (l'amendement nomme sa version) ;
 les sections de passes terrain qui suivent *Lacunes et leur résolution* consignent
-0.22.0 → 0.25.0. Un ✓ ne vaut que pour la version qu'il nomme.
+0.22.0 → 0.33.0. Un ✓ ne vaut que pour la version qu'il nomme.
 
 ---
 

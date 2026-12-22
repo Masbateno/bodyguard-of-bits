@@ -84,6 +84,11 @@ _SYSCTL_CONF_MAIN = Path("/etc/sysctl.conf")
 _SYSCTL_D = Path("/etc/sysctl.d")
 _MODPROBE_D = Path("/etc/modprobe.d")
 _SSH_CONFIG = Path("/etc/ssh/ssh_config")
+#: v0.58.0 (user, 21 December 2026) — the ssh drop-in directories whose
+#: ``*.conf`` ``bob --manage-config`` may delete; the main ``sshd_config`` /
+#: ``ssh_config`` live in ``/etc/ssh`` itself, so they are never among them.
+_SSHD_CONFIG_D = Path("/etc/ssh/sshd_config.d")
+_SSH_CONFIG_D = Path("/etc/ssh/ssh_config.d")
 _SSH_KNOWN_HOSTS = Path("/etc/ssh/ssh_known_hosts")
 _BASHRC_SYSTEM = (Path("/etc/bash.bashrc"), Path("/etc/bashrc"), Path("/etc/bash/bashrc"))
 _PROFILE = Path("/etc/profile")
@@ -1936,6 +1941,152 @@ def restore_asked(tool: str, path: str, name: str, t, *, ask=None, say=None) -> 
     out = restore(f, _copy_named(f, name), t, ask=ask, say=say)
     if out.kind == "written":
         _WRITTEN.add(tool)
+    return out
+
+
+def _deletable_file(f: File) -> bool:
+    """A configuration drop-in ``bob --manage-config`` may delete from disk:
+    root's (not the caller's own), in a known drop-in directory of its tool,
+    with a known suffix — an apt source in ``/etc/apt/sources.list.d``
+    (``*.list`` / ``*.sources``), or an ssh drop-in in
+    ``/etc/ssh/sshd_config.d`` or ``/etc/ssh/ssh_config.d`` (``*.conf``). The
+    main files (``/etc/apt/sources.list``, ``sshd_config``, ``ssh_config``)
+    have the tool's own ``/etc`` directory as parent, not a drop-in directory,
+    so they are editable (``e``) but never deleted here. The directories are
+    read at call time (seams for the tests). v0.58.0 (user, 21 December
+    2026)."""
+    if f.own:
+        return False
+    dropins = {
+        "sources": ((_APT_PARTS,), (".list", ".sources")),
+        "ssh": ((_SSHD_CONFIG_D, _SSH_CONFIG_D), (".conf",)),
+    }
+    spec = dropins.get(f.tool)
+    if spec is None:
+        return False
+    dirs, suffixes = spec
+    return f.path.parent in dirs and f.path.suffix in suffixes
+
+
+def is_deletable_file(f: File) -> bool:
+    """Whether :func:`remove_config_file` would accept *f* — the screens offer
+    only these for deletion."""
+    return _deletable_file(f)
+
+
+def _unlink_file(path: Path) -> None:
+    """Remove the directory entry *path* without following a symlink for the
+    leaf: the parent opened as a descriptor, the name unlinked through it (a
+    link is removed, never its target). The parent is root's alone and in no
+    tree another account can write — :func:`safe_path` checked it."""
+    dfd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.unlink(path.name, dir_fd=dfd)
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+
+
+def remove_config_file(tool: str, path: str, t, *, ask=None, say=None) -> Outcome:
+    """Served (a dialog), v0.58.0 (user, 21 December 2026): delete a
+    configuration drop-in from disk, a restorable copy kept first (the person's
+    choice). Only a file BOB lists for *tool* that :func:`_deletable_file`
+    accepts — never a main file, never a path in a tree another account can
+    write. Gated like the other writes (B-107): the caller's sudo or doas must
+    grant everything."""
+    from bob import journals, team
+    f = _listed(tool, path)
+    if not _deletable_file(f):
+        raise ConfigError("not_deletable", path=path)
+    if not _root():
+        raise ConfigError("needs_root")
+    _require_caller_full_sudo()        # v0.55.0 (B-107)
+    if not safe_path(str(f.path)):
+        raise ConfigError("unsafe_path", path=str(f.path))
+    if not team.gate(ATTRIBUTES[tool], "config_delete", t, ask=ask, say=say):
+        return Outcome("refused_team")
+    try:
+        original = _read(f.path)
+    except OSError as exc:
+        raise ConfigError("unreadable", path=path, reason=exc.strerror or str(exc)) from None
+    by = team._actor() or "root"
+    keep = load_settings().copies
+    out = Outcome("deleted", before=digest(original))
+    removed: "list[str]" = []
+    if keep:
+        out.copy, removed = _keep_copy(f, original, "delete", by, keep)
+    try:
+        _unlink_file(f.path)
+    except OSError as exc:
+        return Outcome("failed", [exc.strerror or str(exc)], out.before, "", out.copy)
+    _LAST_WRITE.pop(str(f.path), None)
+    _CREATED.discard(str(f.path))
+    _record("delete", f, out, say)
+    for name in removed:
+        journals.record("fichiers", "config_file", op="copy_removed", tool=tool, path=str(f.path),
+                        copy=name, say=say)
+    return out
+
+
+def _host_key_files(name: str) -> "list[File]":
+    """The files BOB lists for the host key *name* — its private file, .pub and
+    any -cert.pub, in /etc/ssh — deleted together as one key. v0.58.0 (user,
+    21 December 2026)."""
+    want = {name, name + ".pub", name + "-cert.pub"}
+    return [f for f in files("ssh") if f.role in ("host_private", "host_pub")
+            and f.path.parent == _SSH_DIR and f.path.name in want]
+
+
+def is_deletable_host_key(name: str) -> bool:
+    """Whether :func:`remove_host_key` would accept *name* — the screen offers
+    only these for deletion."""
+    return name.startswith("ssh_host_") and bool(_host_key_files(name))
+
+
+def remove_host_key(name: str, t, *, ask=None, say=None) -> Outcome:
+    """Served (a dialog), v0.58.0 (user, 21 December 2026): delete a host key's
+    files (private, .pub, -cert.pub) from /etc/ssh, a restorable copy of each
+    kept first (the person's choice). This changes the host's ssh identity —
+    clients that knew it warn until their known_hosts is updated. Only a host
+    key BOB lists (``ssh_host_*`` in /etc/ssh), never a path in a tree another
+    account can write. Gated like the other writes (B-107): the caller's sudo
+    or doas must grant everything."""
+    from bob import journals, team
+    if not name.startswith("ssh_host_"):
+        raise ConfigError("not_a_host_key", name=name)
+    group = _host_key_files(name)
+    if not group:
+        raise ConfigError("not_listed", path=name, tool="ssh")
+    if not _root():
+        raise ConfigError("needs_root")
+    _require_caller_full_sudo()        # v0.55.0 (B-107)
+    for f in group:
+        if f.path.parent != _SSH_DIR or not safe_path(str(f.path)):
+            raise ConfigError("unsafe_path", path=str(f.path))
+    if not team.gate(ATTRIBUTES["ssh"], "config_delete", t, ask=ask, say=say):
+        return Outcome("refused_team")
+    keep = load_settings().copies
+    by = team._actor() or "root"
+    removed: "list[str]" = []
+    for f in group:        # a restorable copy of every file first, then the unlinks
+        try:
+            original = _read(f.path)
+        except OSError as exc:
+            raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+        if keep:
+            cname, rem = _keep_copy(f, original, "delete", by, keep)
+            removed += rem
+    out = Outcome("deleted")
+    for f in group:
+        try:
+            _unlink_file(f.path)
+        except OSError as exc:
+            return Outcome("failed", [exc.strerror or str(exc)])
+        _LAST_WRITE.pop(str(f.path), None)
+        _CREATED.discard(str(f.path))
+        _record("delete", f, Outcome("deleted"), say)
+    for cn in removed:
+        journals.record("fichiers", "config_file", op="copy_removed", tool="ssh", path=name, copy=cn, say=say)
     return out
 
 

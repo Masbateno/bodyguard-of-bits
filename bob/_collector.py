@@ -722,6 +722,13 @@ _SCREENS.update({
     "config_files.set_copies": _cf("set_copies", {"value": _copies_number}, dialog=True),
     "config_files.set_path": _cf("set_path", {"tool": _tool, "path": _text(4096)}, dialog=True),
     "config_files.add_file": _cf("add_file", {"tool": _tool, "path": _text(4096), "remove": _bool}, dialog=True),
+    # v0.58.0 (user, 21 December 2026) — delete a configuration drop-in from
+    # disk (an apt source, or an ssh sshd_config.d/ssh_config.d *.conf), a
+    # restorable copy kept first; path-constrained, gated like the writes.
+    "config_files.remove_config_file": _cf("remove_config_file", {"tool": _tool, "path": _text(4096)}, dialog=True),
+    # v0.58.0 (user, 21 December 2026) — delete a host key (ssh_host_* in
+    # /etc/ssh), its files as one, a restorable copy kept first; full-sudo gated.
+    "config_files.remove_host_key": _cf("remove_host_key", {"name": _text(512)}, dialog=True),
     # v0.48.0 (B-071) — sshd's reload with the timed rollback armed first;
     # keeping the change, or the former text back at once; the delay.
     "config_files.reload_guarded": _cf("reload_guarded", {"tool": _tool, "path": _text(4096),

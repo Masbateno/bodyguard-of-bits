@@ -305,7 +305,7 @@ sudo bob --output-dir /var/reports --format json
 ```
 sudo bob --install-cron           # assistant interactif
 sudo bob --bob-tui                # tous les assistants dans un menu (F2-F8, Ctrl+G, Échap)
-sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, noyau, GRUB : modifier, vérifié avant, copies
+sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, noyau, GRUB : modifier/supprimer, vérifié avant, copies
 bob --manage-services             # services systemd : voir ; démarrer, arrêter, au démarrage (demandé, votre sudo)
 sudo bob --manage-cron            # gérer les jobs installés
 ```

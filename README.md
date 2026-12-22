@@ -301,7 +301,7 @@ sudo bob --output-dir /var/reports --format json
 ```
 sudo bob --install-cron           # interactive wizard
 sudo bob --bob-tui                # every wizard in one menu (F2-F8, Ctrl+G, Esc)
-sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, kernel, GRUB: edit, checked first, copies
+sudo bob --manage-config          # SSH, Bash, APT, Samba, CUPS, kernel, GRUB: edit/delete, checked first, copies
 bob --manage-services             # systemd services: seen; started, stopped, at boot (asked, your sudo)
 sudo bob --manage-cron            # manage installed jobs
 ```

@@ -790,6 +790,7 @@
       "delete_job": "supprimer la tâche",
       "delete_archives": "supprimer des archives",
       "new_key": "nouvelle clé",
+      "delete_key": "supprimer la clé",
       "new_allowed": "autoriser une clé",
       "delete_allowed": "ne plus autoriser",
       "new_master": "ajouter un maître",
@@ -5292,7 +5293,8 @@
       "team_group": "changement du groupe de l'équipe",
       "secret_sync": "ouvrir le bloc-notes secret à ses détenteurs",
       "service": "une commande sur un service",
-      "kernel_remove": "retirer un noyau"
+      "kernel_remove": "retirer un noyau",
+      "config_delete": "supprimer un fichier de configuration"
     },
     "outside": "{action} : hors du périmètre déclaré pour {account} — il ne comprend pas « {attribute} ». Si elle est faite, elle est inscrite au journal d'équipe comme hors du périmètre déclaré (maître : {master}).",
     "confirm": "La faire quand même ? [y/N]",
@@ -5969,7 +5971,7 @@
     },
     "ssh_menu": {
       "title": "SSH",
-      "body": "SSH sur cette machine :\n- 1 Fichiers : les fichiers de configuration que lisent ssh et sshd (serveur, client, les vôtres), ouverts et modifiés sans risque.\n- 2 Vos clés : les clés de votre ~/.ssh — ce qu'est chacune, où elle sert ici et, quand BOB l'a créée, quand, par qui et pour quoi ; créées, changées et retirées ici.\n- 3 Clés autorisées sur ce compte : votre ~/.ssh/authorized_keys, ligne par ligne.\n- 4 Les clés de l'hôte : /etc/ssh/ssh_host_*, en lecture seule.\n- 5 Base de connaissances : ce que fait chaque directive de sshd et de ssh, à côté de ce que cet hôte applique (mesuré à l'ouverture de sa fiche)."
+      "body": "SSH sur cette machine :\n- 1 Fichiers : les fichiers de configuration que lisent ssh et sshd (serveur, client, les vôtres), ouverts et modifiés sans risque.\n- 2 Vos clés : les clés de votre ~/.ssh — ce qu'est chacune, où elle sert ici et, quand BOB l'a créée, quand, par qui et pour quoi ; créées, changées et retirées ici.\n- 3 Clés autorisées sur ce compte : votre ~/.ssh/authorized_keys, ligne par ligne.\n- 4 Les clés de l'hôte : /etc/ssh/ssh_host_* ; d supprime celles choisies (root, une copie restaurable gardée d'abord).\n- 5 Base de connaissances : ce que fait chaque directive de sshd et de ssh, à côté de ce que cet hôte applique (mesuré à l'ouverture de sa fiche)."
     },
     "ssh_keys": {
       "title": "Vos clés",
@@ -5989,7 +5991,7 @@
     },
     "ssh_host": {
       "title": "Les clés de l'hôte",
-      "body": "Les clés par lesquelles sshd identifie cette machine (/etc/ssh/ssh_host_*), en lecture seule.\n- Un client compare l'empreinte à la première connexion, puis la garde dans son known_hosts : donnez-la à ceux qui se connectent, par un autre canal, pour qu'ils la vérifient.\n- Les parties privées sont à root : non lues ici.\nNon mesuré : lesquelles sshd offre (HostKey). Les changer demande root : pas proposé ici."
+      "body": "Les clés par lesquelles sshd identifie cette machine (/etc/ssh/ssh_host_*), non modifiées ici.\n- Un client compare l'empreinte à la première connexion, puis la garde dans son known_hosts : donnez-la à ceux qui se connectent, par un autre canal, pour qu'ils la vérifient.\n- Les parties privées sont à root : non lues ici.\n- d supprime les clés choisies (chaque fichier de chacune : privé, .pub, -cert.pub) : servi par root, votre propre sudo/doas, une copie restaurable gardée d'abord. En supprimer une change l'identité ssh de cet hôte — les clients qui la connaissaient avertissent jusqu'à ce que leur known_hosts soit mis à jour ; sshd recrée une clé par défaut manquante à son prochain démarrage.\nNon mesuré : lesquelles sshd offre (HostKey)."
     },
     "ssh_knowledge": {
       "title": "Une directive",
@@ -6278,6 +6280,18 @@
     "services_menu": {
       "title": "Services",
       "body": "Les gestionnaires de services que BOB lit (F8) : systemd et OpenRC, une entrée chacun.\n- Chacun dit s'il gère les services de cet hôte : systemd quand il tourne en PID 1 (/run/systemd/system) et que systemctl est là ; OpenRC quand il a tourné à ce démarrage (/run/openrc) et que rc-service est là.\n- Entrée ou 1-2 ouvre les services de celui sous le curseur ; un absent ici le dit, et ne liste rien.\nLes deux sont lus en tant que vous, sans root ; chaque commande est montrée, puis demandée, et passe par votre propre sudo ou doas."
+    },
+    "delete_files": {
+      "title": "Supprimer des fichiers de configuration",
+      "body": "Les drop-ins de configuration que BOB liste — sources apt de /etc/apt/sources.list.d (*.list, *.sources), ou drop-ins ssh de /etc/ssh/sshd_config.d et /etc/ssh/ssh_config.d (*.conf) — jamais un fichier principal (sources.list, sshd_config, ssh_config), qui reste modifiable par e.\n- Espace marque un fichier, a marque tout, u démarque ; Entrée supprime les marqués, ou celui sous le curseur.\n- Une copie restaurable de chacun est conservée d'abord ; le panneau Copies (c) la rend.\n- Échap revient, rien n'est supprimé."
+    },
+    "delete_keys": {
+      "title": "Supprimer des clés",
+      "body": "Les clés de ~/.ssh que BOB liste (fichier privé, .pub, -cert.pub).\n- Espace marque une clé, a marque tout, u démarque ; Entrée supprime les marquées, ou celle sous le curseur.\n- Une copie restaurable de chacune est conservée d'abord dans ~/.ssh/retired/<jour>/ — Retire (sur la fiche d'une clé) est l'autre sortie, réversible.\n- Rien n'est révoqué : un serveur qui accepte la clé l'accepte toujours, jusqu'à ce que vous l'y retiriez.\n- Échap revient, rien n'est supprimé."
+    },
+    "delete_host_keys": {
+      "title": "Supprimer des clés hôte",
+      "body": "Les clés hôte de /etc/ssh que BOB liste (ssh_host_*) : les fichiers de chaque clé — privé, .pub, -cert.pub — partent ensemble.\n- Espace marque une clé, a marque tout, u démarque ; Entrée supprime les marquées, ou celle sous le curseur.\n- Une copie restaurable de chacune est conservée d'abord (root, dans les copies de BOB) ; le panneau Copies de l'écran Fichiers la rend.\n- Supprimer une clé hôte change l'identité ssh de l'hôte : les clients qui la connaissaient avertiront jusqu'à la mise à jour de leur known_hosts. sshd refait une clé par défaut manquante à son prochain démarrage.\n- Échap revient, rien n'est supprimé."
     }
   },
   "team_mail": {
@@ -6449,7 +6463,9 @@
       "bad_rollback": "{value} : le délai du retour arrière va de {low} à {high} secondes.",
       "rollback_unarmed_done": "Le retour arrière minuté n'a pas pu être armé ({reason}) : l'ancien texte est revenu, sshd non rechargé — rien n'a changé pour lui.",
       "rollback_unarmed_skipped": "Le retour arrière minuté n'a pas pu être armé ({reason}), et le fichier a changé depuis que BOB l'a écrit : laissé tel quel, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière.",
-      "rollback_unarmed_failed": "Le retour arrière minuté n'a pas pu être armé ({reason}), ni l'ancien texte rendu : le nouveau texte reste, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière — voir le journal d'administration."
+      "rollback_unarmed_failed": "Le retour arrière minuté n'a pas pu être armé ({reason}), ni l'ancien texte rendu : le nouveau texte reste, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière — voir le journal d'administration.",
+      "not_deletable": "{path} n'est pas un drop-in de configuration que BOB peut supprimer (seules les sources apt sous /etc/apt/sources.list.d, ou les *.conf ssh sous /etc/ssh/sshd_config.d ou /etc/ssh/ssh_config.d ; jamais un fichier principal).",
+      "not_a_host_key": "{name} n'est pas une clé hôte que BOB peut supprimer (seulement ssh_host_* dans /etc/ssh)."
     },
     "done": {
       "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",
@@ -6470,7 +6486,8 @@
     "reload_bashrc": "Un nouveau shell le lit.",
     "copy_op": {
       "edit": "avant une modification",
-      "restore": "avant une restauration"
+      "restore": "avant une restauration",
+      "delete": "avant une suppression"
     },
     "reload_cups_not_running": "CUPS ne tourne pas : il lira le fichier à son démarrage.",
     "reload_modprobe": "Ses lignes valent au prochain chargement du module ; un module chargé maintenant le reste jusqu'à son déchargement ou au prochain démarrage. Un initramfs garde sa propre copie de modprobe.d (mkinitramfs, d'initramfs-tools, la copie) : BOB ne le refait pas — update-initramfs -u le refait.",
@@ -6558,7 +6575,11 @@
     "rollback_choice": "{seconds} s",
     "generate_ask": "Refaire grub.cfg maintenant : {command} ?",
     "generate_failed": "La fabrication de grub.cfg s'est terminée avec le code {code} : {last}",
-    "generated": "grub.cfg refait : le prochain démarrage le lit."
+    "generated": "grub.cfg refait : le prochain démarrage le lit.",
+    "no_file_to_delete": "Aucun fichier de configuration supprimable ici — seulement les drop-ins (jamais un fichier principal).",
+    "delete_files_head": "Les fichiers de configuration que vous pouvez supprimer. Espace en marque un, a marque tout ; une copie restaurable de chacun est conservée.",
+    "confirm_delete_files": "Supprimer {count} fichier(s) de configuration ? Une copie restaurable de chacun est conservée d'abord.",
+    "deleted": "{count} fichier(s) de configuration supprimé(s)."
   },
   "ssh_keys_ui": {
     "born": "créé le {date} à {time}",
@@ -6660,6 +6681,8 @@
       "nothing_to_retire": "{name} : aucun fichier à déplacer.",
       "retired_taken": "{path} existe déjà : rien de déplacé, rien d'écrasé.",
       "retire_failed": "Pas déplacée : {error}.",
+      "nothing_to_delete": "{name} : aucun fichier à supprimer.",
+      "delete_failed": "Non supprimé : {error}.",
       "not_a_key": "Pas une ligne de clé publique que ssh lit.",
       "already_allowed": "Cette clé est déjà autorisée, ligne {line}.",
       "line_moved": "~/.ssh/authorized_keys a changé entre-temps : rien d'écrit ; regardez de nouveau.",
@@ -6694,6 +6717,16 @@
     "retire_still": "Encore utilisée ici (voir plus haut).",
     "nothing_moved": "Rien de déplacé.",
     "retired": "{name} retirée : ses fichiers sont dans {path}.",
+    "no_key_to_delete": "Aucune clé à supprimer ici.",
+    "delete_keys_head": "Les clés que vous pouvez supprimer. Espace en marque une, a marque tout ; une copie restaurable de chacune est conservée dans ~/.ssh/retired.",
+    "delete_keys_serving": "Encore utilisée(s) : {names} (voir la fiche de chaque clé).",
+    "delete_keys_confirm": "Supprimer {count} clé(s) de ~/.ssh ? Une copie restaurable de chacune est conservée d'abord ; rien n'est révoqué (un serveur qui l'accepte l'accepte toujours).",
+    "deleted": "{count} clé(s) supprimée(s).",
+    "no_host_key_to_delete": "Aucune clé hôte à supprimer ici.",
+    "delete_host_keys_head": "Les clés hôte que vous pouvez supprimer. Espace en marque une, a marque tout ; les fichiers de chaque clé partent ensemble, une copie restaurable de chacun est conservée d'abord.",
+    "delete_host_keys_confirm": "Supprimer {count} clé(s) hôte de /etc/ssh ? Cela change l'identité ssh de l'hôte — les clients qui la connaissaient avertiront jusqu'à la mise à jour de leur known_hosts. Une copie restaurable de chacun est conservée d'abord.",
+    "host_deleted": "{count} clé(s) hôte supprimée(s).",
+    "host_delete_failed": "{name} non supprimée : {reason}.",
     "menu_allowed_count": "{count} clé(s)",
     "allowed_absent": "pas de ~/.ssh/authorized_keys",
     "allowed_unreadable": "~/.ssh/authorized_keys illisible",

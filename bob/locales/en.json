@@ -790,6 +790,7 @@
       "delete_job": "delete job",
       "delete_archives": "delete archives",
       "new_key": "new key",
+      "delete_key": "delete key",
       "new_allowed": "allow a key",
       "delete_allowed": "disallow key",
       "new_master": "add master",
@@ -5292,7 +5293,8 @@
       "team_group": "change of the team's group",
       "secret_sync": "open the secret notepad to its holders",
       "service": "a command on a service",
-      "kernel_remove": "remove a kernel"
+      "kernel_remove": "remove a kernel",
+      "config_delete": "deleting a configuration file"
     },
     "outside": "{action}: outside the perimeter declared for {account} — it does not include \"{attribute}\". If carried out, it is written to the team journal as outside the declared perimeter (master: {master}).",
     "confirm": "Carry it out anyway? [y/N]",
@@ -5969,7 +5971,7 @@
     },
     "ssh_menu": {
       "title": "SSH",
-      "body": "SSH on this machine:\n- 1 Files: the configuration files ssh and sshd read (server, client, yours), opened and edited safely.\n- 2 Your keys: the keys in your ~/.ssh — what each is, where it serves here, and, when BOB made it, when, by whom and what for; made, changed and retired here.\n- 3 Keys allowed into this account: your ~/.ssh/authorized_keys, line by line.\n- 4 This host's keys: /etc/ssh/ssh_host_*, read only.\n- 5 Directives: what each sshd and ssh directive does, beside what this host applies (measured when its panel opens)."
+      "body": "SSH on this machine:\n- 1 Files: the configuration files ssh and sshd read (server, client, yours), opened and edited safely.\n- 2 Your keys: the keys in your ~/.ssh — what each is, where it serves here, and, when BOB made it, when, by whom and what for; made, changed and retired here.\n- 3 Keys allowed into this account: your ~/.ssh/authorized_keys, line by line.\n- 4 This host's keys: /etc/ssh/ssh_host_*; d deletes chosen ones (root, a restorable copy kept first).\n- 5 Directives: what each sshd and ssh directive does, beside what this host applies (measured when its panel opens)."
     },
     "ssh_keys": {
       "title": "Your keys",
@@ -5989,7 +5991,7 @@
     },
     "ssh_host": {
       "title": "This host's keys",
-      "body": "The keys sshd identifies this machine with (/etc/ssh/ssh_host_*), read only.\n- A client compares the fingerprint the first time it connects, then keeps it in its known_hosts: give it to those who connect, by another channel, so they can check it.\n- The private parts are root's: not read here.\nNot measured: which of them sshd offers (HostKey). Changing them needs root: not offered here."
+      "body": "The keys sshd identifies this machine with (/etc/ssh/ssh_host_*), not edited here.\n- A client compares the fingerprint the first time it connects, then keeps it in its known_hosts: give it to those who connect, by another channel, so they can check it.\n- The private parts are root's: not read here.\n- d deletes chosen keys (every file of each: private, .pub, -cert.pub): root-served, your own sudo/doas, a restorable copy kept first. Deleting one changes this host's ssh identity — clients that knew it warn until their known_hosts is updated; sshd makes a missing default key again at its next start.\nNot measured: which of them sshd offers (HostKey)."
     },
     "ssh_knowledge": {
       "title": "A directive",
@@ -6278,6 +6280,18 @@
     "services_menu": {
       "title": "Services",
       "body": "The service managers BOB reads (F8): systemd and OpenRC, one entry each.\n- Each says whether it manages this host's services: systemd when it runs as PID 1 (/run/systemd/system) and systemctl is there; OpenRC when it ran this boot (/run/openrc) and rc-service is there.\n- Enter or 1-2 opens the services of the one under the cursor; one absent here says so, and lists nothing.\nBoth are read as you, without root; each command is shown, then asked, and runs through your own sudo or doas."
+    },
+    "delete_files": {
+      "title": "Deleting configuration files",
+      "body": "The configuration drop-ins BOB lists — apt sources in /etc/apt/sources.list.d (*.list, *.sources), or ssh drop-ins in /etc/ssh/sshd_config.d and /etc/ssh/ssh_config.d (*.conf) — never a main file (sources.list, sshd_config, ssh_config), which stays editable with e.\n- Space marks a file, a marks all, u unmarks; Enter deletes the marked ones, or the one under the cursor.\n- A restorable copy of each is kept first; the Copies panel (c) gives it back.\n- Esc goes back, nothing deleted."
+    },
+    "delete_keys": {
+      "title": "Deleting keys",
+      "body": "The keys of ~/.ssh BOB lists (private file, .pub, -cert.pub).\n- Space marks a key, a marks all, u unmarks; Enter deletes the marked ones, or the one under the cursor.\n- A restorable copy of each is kept first in ~/.ssh/retired/<day>/ — Retire (on a key's sheet) is the other, reversible way out.\n- Nothing is revoked: a server that allows the key still does, until you remove it there.\n- Esc goes back, nothing deleted."
+    },
+    "delete_host_keys": {
+      "title": "Deleting host keys",
+      "body": "The host keys of /etc/ssh BOB lists (ssh_host_*): each key's files — private, .pub, -cert.pub — go together.\n- Space marks a key, a marks all, u unmarks; Enter deletes the marked ones, or the one under the cursor.\n- A restorable copy of each is kept first (root, in BOB's copies); the Files screen's Copies panel gives it back.\n- Deleting a host key changes the host's ssh identity: clients that knew it warn until their known_hosts is updated. sshd makes a missing default key again at its next start.\n- Esc goes back, nothing deleted."
     }
   },
   "team_mail": {
@@ -6449,7 +6463,9 @@
       "bad_rollback": "{value}: the rollback's delay is {low} to {high} seconds.",
       "rollback_unarmed_done": "The timed rollback could not be armed ({reason}): the former text is back, sshd not reloaded — nothing changed for it.",
       "rollback_unarmed_skipped": "The timed rollback could not be armed ({reason}), and the file changed since BOB wrote it: left as it is, sshd not reloaded. It takes effect at its next reload or restart, without a rollback.",
-      "rollback_unarmed_failed": "The timed rollback could not be armed ({reason}), nor the former text given back: the new text stays, sshd not reloaded. It takes effect at its next reload or restart, without a rollback — see the admin journal."
+      "rollback_unarmed_failed": "The timed rollback could not be armed ({reason}), nor the former text given back: the new text stays, sshd not reloaded. It takes effect at its next reload or restart, without a rollback — see the admin journal.",
+      "not_deletable": "{path} is not a configuration drop-in BOB may delete (only apt sources under /etc/apt/sources.list.d, or ssh *.conf under /etc/ssh/sshd_config.d or /etc/ssh/ssh_config.d; never a main file).",
+      "not_a_host_key": "{name} is not a host key BOB may delete (only ssh_host_* in /etc/ssh)."
     },
     "done": {
       "copies_off": "No more copies are kept of the files edited.",
@@ -6470,7 +6486,8 @@
     "reload_bashrc": "A new shell reads it.",
     "copy_op": {
       "edit": "before an edit",
-      "restore": "before a restore"
+      "restore": "before a restore",
+      "delete": "before a deletion"
     },
     "reload_cups_not_running": "CUPS is not running: it reads the file when it starts.",
     "reload_modprobe": "Its lines hold at the module's next load; a module loaded now stays loaded until it is unloaded or the next boot. An initramfs keeps its own copy of modprobe.d (mkinitramfs, from initramfs-tools, copies it): BOB does not make it again — update-initramfs -u does.",
@@ -6558,7 +6575,11 @@
     "rollback_choice": "{seconds} s",
     "generate_ask": "Make grub.cfg again now: {command}?",
     "generate_failed": "Making grub.cfg ended with code {code}: {last}",
-    "generated": "grub.cfg made again: the next boot reads it."
+    "generated": "grub.cfg made again: the next boot reads it.",
+    "no_file_to_delete": "No configuration file here can be deleted — only drop-ins (never a main file).",
+    "delete_files_head": "The configuration files you may delete. Space marks one, a marks all; a restorable copy of each is kept.",
+    "confirm_delete_files": "Delete {count} configuration file(s)? A restorable copy of each is kept first.",
+    "deleted": "{count} configuration file(s) deleted."
   },
   "ssh_keys_ui": {
     "born": "created {date} at {time}",
@@ -6660,6 +6681,8 @@
       "nothing_to_retire": "{name}: no file to move.",
       "retired_taken": "{path} already exists: nothing moved, nothing overwritten.",
       "retire_failed": "Not moved: {error}.",
+      "nothing_to_delete": "{name}: no file to delete.",
+      "delete_failed": "Not deleted: {error}.",
       "not_a_key": "Not a public key line ssh reads.",
       "already_allowed": "This key is already allowed, line {line}.",
       "line_moved": "~/.ssh/authorized_keys changed meanwhile: nothing written; look again.",
@@ -6694,6 +6717,16 @@
     "retire_still": "Still in use here (see above).",
     "nothing_moved": "Nothing moved.",
     "retired": "{name} retired: its files are in {path}.",
+    "no_key_to_delete": "No key here to delete.",
+    "delete_keys_head": "The keys you may delete. Space marks one, a marks all; a restorable copy of each is kept in ~/.ssh/retired.",
+    "delete_keys_serving": "Still in use: {names} (see each key's sheet).",
+    "delete_keys_confirm": "Delete {count} key(s) from ~/.ssh? A restorable copy of each is kept first; nothing is revoked (a server that allows it still does).",
+    "deleted": "{count} key(s) deleted.",
+    "no_host_key_to_delete": "No host key here to delete.",
+    "delete_host_keys_head": "The host keys you may delete. Space marks one, a marks all; each key's files go together, a restorable copy of each kept first.",
+    "delete_host_keys_confirm": "Delete {count} host key(s) from /etc/ssh? This changes the host's ssh identity — clients that knew it warn until their known_hosts is updated. A restorable copy of each is kept first.",
+    "host_deleted": "{count} host key(s) deleted.",
+    "host_delete_failed": "{name} not deleted: {reason}.",
     "menu_allowed_count": "{count} key(s)",
     "allowed_absent": "no ~/.ssh/authorized_keys",
     "allowed_unreadable": "~/.ssh/authorized_keys unreadable",

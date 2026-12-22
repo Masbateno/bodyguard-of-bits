@@ -282,3 +282,18 @@ def test_a_proxy_s_account_and_password_are_hidden():
     from bob.tui import apt_knowledge as AK
     assert AK.shown(t, K.lookup("Acquire::http::Proxy"), "http://ann:secret@proxy.invalid:3128") \
         == "http://•••@proxy.invalid:3128"
+
+
+def test_a_source_drop_in_is_deleted_from_the_entries_screen(apt, monkeypatch):
+    # v0.58.0 (user, 21 December 2026) — the entries view (📦 Sources) offers the
+    # same delete as the files screen: the distinct drop-in files, a copy kept,
+    # never the main /etc/apt/sources.list.
+    monkeypatch.setattr(C, "_require_caller_full_sudo", lambda: None)
+    (apt / "sources.list").write_text("deb http://example.invalid/a stable main\n")
+    drop = apt / "sources.list.d" / "extra.sources"
+    drop.write_text("Types: deb\nURIs: http://example.invalid/b\nSuites: stable\nComponents: main\n")
+    # 3 → apt, 3 → sources (entries), d → delete, Space marks the drop-in, Enter takes, y confirms.
+    scr = run("3", "3", "d", " ", ENTER, "y", ESC, ESC, "q")
+    assert not drop.exists()
+    assert (apt / "sources.list").exists()          # the main list is never offered
+    assert seen(scr, "configuration file")          # the status names what happened
