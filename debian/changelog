@@ -1,3 +1,23 @@
+bodyguard-of-bits (0.58.0-1) unstable; urgency=medium
+
+  * Delete configuration drop-ins and SSH keys (user and host) from the
+    wizards, a restorable copy kept first. From --manage-config and the
+    SSH-keys wizard, `d` now deletes files BOB previously only listed or
+    edited: config drop-ins (an APT source in sources.list.d, an ssh drop-in
+    in sshd_config.d/ssh_config.d), your own keys in ~/.ssh, and host keys
+    (ssh_host_* in /etc/ssh) as a group. A restorable copy is written before
+    any unlink; the leaf is unlinked through its parent directory's descriptor,
+    never following a symlink. Deleting root's files (drop-ins, host keys) is
+    served by the root collector and gated like the other root writes: the
+    caller's own sudo/doas must grant everything (0.55.0 full-sudo), the path
+    must pass safe_path, and the team config_delete gate applies. Deleting
+    your own keys crosses no privilege boundary and is not root-served.
+  * Not BREAKING: a delete is a management action, not an audit check — no
+    JSON-schema, CSV-column, finding-key, EXPLAIN_KEYS, domain-key,
+    section-name or exit-code-meaning change.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Tue, 22 Dec 2026 19:00:00 +0100
+
 bodyguard-of-bits (0.57.0-1) unstable; urgency=medium
 
   * First audit (B-119): on a machine's very first audit (no history and no

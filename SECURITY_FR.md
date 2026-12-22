@@ -137,7 +137,8 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 
 | Version        | Supportée          |
 |----------------|--------------------|
-| 0.57.x         | ✅ courante         |
+| 0.58.x         | ✅ courante         |
+| 0.57.x         | ❌ fin de vie       |
 | 0.56.x         | ❌ fin de vie       |
 | 0.55.x         | ❌ fin de vie       |
 | 0.54.x         | ❌ fin de vie       |
@@ -186,17 +187,17 @@ Les correctifs de sécurité sont émis pour la dernière ligne de minor release
 | 0.6.x          | ❌ fin de vie       |
 | ≤ 0.5.x        | ❌ fin de vie       |
 
-Les correctifs sortent en `0.57.x+1`. Un changement du contrat stable — codes de
+Les correctifs sortent en `0.58.x+1`. Un changement du contrat stable — codes de
 sortie, schéma JSON, noms d'options, clés de constat ([CONVENTIONS](DOCUMENTS/CONVENTIONS_FR.md#8-versionnage))
-— incrémente la version mineure (`0.58.0`). Un correctif peut tout de même faire
+— incrémente la version mineure (`0.59.0`). Un correctif peut tout de même faire
 bouger les scores, quand un constat est corrigé d'après une mesure : son entrée de
 changelog dit alors *BREAKING pour les scores* et liste chaque pénalité qu'il
 déclenche nouvellement (de 0.31.1 à 0.31.4, c'était le cas).
 
-**v0.56.x est en fin de vie le jour où 0.57.0 sort**, selon la politique
+**v0.57.x est en fin de vie le jour où 0.58.0 sort**, selon la politique
 « ligne minor la plus récente uniquement » ci-dessus. Aucun correctif de
-sécurité ne sera backporté. Les utilisateurs sur v0.56.x doivent
-`pipx upgrade bodyguard-of-bits` vers v0.57.x.
+sécurité ne sera backporté. Les utilisateurs sur v0.57.x doivent
+`pipx upgrade bodyguard-of-bits` vers v0.58.x.
 
 La mise à jour change ce que le score **signifie** quand BOB ne peut pas lire
 une partie de l'hôte. Jusqu'en v0.16.0, le score était une somme sur les checks

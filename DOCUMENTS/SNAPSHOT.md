@@ -123,8 +123,8 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  bob 0.57.0     ~101.2 kLoC Python · 0 runtime deps outside stdlib        │
-│                 34824 unit tests · 33 doc files · 7+ distros field-tested │
+│  bob 0.58.0     ~101.6 kLoC Python · 0 runtime deps outside stdlib        │
+│                 34991 unit tests · 33 doc files · 7+ distros field-tested │
 └─────────────────────────────────────────────────────────────────────────┘
 
 LAYER (top→bottom = imports flow down)
@@ -172,7 +172,7 @@ LAYER (top→bottom = imports flow down)
     bob/json_output.py + html_output.py + csv_output.py + markdown_output.py + report_markdown.py
         ← export formatters
     bob/formatter.py + bob/i18n.py + bob/_i18n_safe.py + bob/locales/{en,fr}.json
-        ← locale-independent reconstruction + i18n (6726 keys per language;
+        ← locale-independent reconstruction + i18n (6753 keys per language;
           _i18n_safe.py since v0.8.2 = shared make_fallback_t + t_or_hardcoded)
 
 DATA (read-only at runtime, shipped in the package)
@@ -316,7 +316,7 @@ bodyguard-of-bits/
 │   ├── breakdown.py           ← --breakdown score computation transparency
 │   ├── exposure.py            ← attack-surface table (compute_exposure)
 │   ├── formatter.py           ← locale-independent reconstruction (v0.4.1)
-│   ├── i18n.py                ← t(key, **vars), 6726 keys per locale (strict parity)
+│   ├── i18n.py                ← t(key, **vars), 6753 keys per locale (strict parity)
 │   ├── locales/
 │   │   ├── en.json            ← English translation keys
 │   │   └── fr.json            ← French translation keys (strict parity)
@@ -369,7 +369,7 @@ bodyguard-of-bits/
 │   └── _tty.py                ← safe_input + raw-mode read_line() + prompt_wizard() (Esc-to-cancel); EOFError swallow contract uniform (v0.6.1 I-2)
 ├── .ruff.toml                 ← v0.13.3 correctness-only lint gate (E9/F/B); nothing ignored since v0.14.0
 ├── scripts/lint_locales.py    ← v0.8.2 locale linter (EN/FR parity + placeholder sanity)
-├── tests/                     ← 695 test files, ~11469 functions, 34824 collected (0.57.0)
+├── tests/                     ← 697 test files, ~11512 functions, 34991 collected (0.58.0)
 ├── DOCUMENTS/                 ← public technical documentation
 ├── debian/                    ← Debian source package (one binary, bob; built in CI since 0.53.0)
 ├── packaging/rpm/             ← Fedora COPR RPM spec
@@ -415,7 +415,7 @@ bodyguard-of-bits/
 | `breakdown.py` | 257 | `--breakdown` / `-B` score computation transparency display; **v0.40.0** `breakdown_state` (what the engine held, kept in a `-d` report's `.state`) and `breakdown_lines` (replayed through `display_breakdown` itself, for the `b` block of the `--manage-logs` preview) |
 | `exposure.py` | 302 | `compute_exposure()` — attack-surface table for the audit summary (synthesises firewall state + ports + network context + finding keys) |
 | `formatter.py` | 119 | `format_finding()`, `format_deduction()` — locale-independent via `template_vars` |
-| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 6726 keys EN/FR |
+| `i18n.py` | 311 | `t(key, **vars)`, locale auto-detect (POSIX), 6753 keys EN/FR |
 | `compare.py` | 946 | `AuditBaseline`, `AuditDelta`, `build_baseline()`, `compute_delta()`, `display_delta()`. **v0.9.0 F-2**: `AuditBaseline.hostname` field + `BaselineLoadError` + strict-mode `load_baseline(path, strict=True)` for `--diff [PATH]` cross-machine compare. **v0.9.2**: `load_baseline` calls `bob._v090_renames.remap_finding_key` per entry to remap legacy section prefixes at load + `BaselineLoadError` raise sites use `_i18n_safe.t_or_hardcoded` for 4 new `compare.baseline_load.*` keys. |
 | `correlation.py` | 161 | 6 compound-risk rules (`CorrelationRule` with frozensets) |
 | `recurrence.py` | 101 | Recurring finding tracker: consecutive-audit counters |
@@ -427,12 +427,12 @@ bodyguard-of-bits/
 | `fix_witness.py` | 314 | **v0.40.0** `read_witness` (journald, root-sent lines only — `_UID` is set by journald, not by the sender), `verify` → `Verdict`: line differs from its witness, re-chained after a changed line, two witnesses disagreeing, witness with no line (cut, deleted), no witness though journald covers the date (unproven), witness gone with rotation (said, not a falsification), append-only removed, sealing set up or not |
 | `team.py` | 418 | **v0.43.0** team perimeters (B-045): `load`/`write` the declaration, `allows`/`perimeter`, `fix_attribute` (score domain of the finding), `gate(attribute, action, t, ask=, say=)` — BOB prevents nothing: outside the declared perimeter the author is told, asked (not by `-y`), and the attempt written; `run`/`journal_lines` for `--team`/`--team-journal` |
 | `shared_reports.py` | 150 | **v0.45.0** (B-055 step 3) the team's reports folder: `team_gid`, **v0.45.1** (B-061) `close_personal` (the folders 0.45.0 gave to an account's own group, taken back), `ensure` (root, before the split: made or brought back to root:bob 2770), `for_me` (the kernel's answer: may this account write there), `is_shared` |
-| `_collector.py` | 1188 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller; **v0.53.0** `served`: the only operations answered — `collections()` for bob-audit's audit, `team_mail.reported` for its summary) |
+| `_collector.py` | 1195 | **v0.45.0** (B-055 step 2) root collects, the calling account does the rest: `registry` (every `from_system` without arguments, plus the functions measured outside them), `answer` (an unknown operation, argument or value refused, nothing run), `serve` / `_Client` (one JSON line up, one pickle down: root never unpickles what the child sends), `install` (the child's proxies at each site), `split` (fork; the child becomes the caller; **v0.53.0** `served`: the only operations answered — `collections()` for bob-audit's audit, `team_mail.reported` for its summary) |
 | `notepads.py` | 618 | **v0.45.0** (B-052) the team's notepads in `/var/lib/bob/notepads`: `Acl` / `decode` (the kernel's `system.posix_acl_access` format), `effective` (owner, named user and mask, groups, other), `look` (what the reader may do; a reducing mask, an open notepad, an ACL gone, a team notepad behind the team), `plan`/`setup`/`set_rights`/`repair`/`sync_team` (root, read back, written to the team journal), `read_text`/`edit` (in a child as the calling account; rewritten in place) |
 | `team_journal.py` | 68 | **v0.43.0** the team journal: a thin layer over `journals.py` (`append`, `load`, last declaration digest) |
 | `team_mail.py` | 717 | **v0.45.0** (B-045, B-049) the masters' mail: `after_attempt` (called by `team_journal.append`, so as root; `each` / `first` of the day), `masters_changed` (to the other masters), `summary` (`--team mail-summary`: each day due since the mail was set, late ones said with `missed_reason` — off only between two boots `journalctl --list-boots` knows, the running boot lasting until now), `schedule` (`bob-team-mail.timer` with `Persistent=true`, `/etc/cron.d/bob_team_mail`, or root's crontab). Every mail written to the team journal; never raises. **v0.53.0** (B-055 step 5): a scheduled summary (`BOB_SCHEDULED=1`) is prepared by root (`Mail`, `_compose`) and handed to sendmail by `bob-audit` (`_send_as_account`, the op `reported` checked against `_PLAN`); without the account, `_deliver_all` as root, `_as_root_notes` in the mail |
 | `mail_probe.py` | 84 | **v0.45.0** (asked by the user, 29 November 2026) `send_test(to, t, purpose)` — a valid address, a `sendmail` binary, the real hand-over, said without its glyph (the screen gives the tone); traced as `--test-email` (admin journal, `config`; for a master the account, never the address); `from_screen` asks the team's perimeter (`config`) on the context row first |
-| `config_files.py` | 2073 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines), **v0.58.0** `remove_config_file` / `is_deletable_file` (a drop-in under apt `sources.list.d` or ssh `*_config.d`, root-served, full sudo/doas, a copy kept) and `remove_host_key` / `is_deletable_host_key` (`/etc/ssh/ssh_host_*`, every matching file, same gate); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
+| `config_files.py` | 2224 | **v0.45.0** (B-048) `files(tool)`, `validate(file, text)` (a drop-in checked by redirecting the main file's `Include` to the copy), `edit` (root reads; the editor runs as the caller on a private copy, the text comes back through a pipe; the caller's own `~/.bashrc` entirely as the caller), `restore`, `copies`/`compare`, `reload_command`, `marks` (findings → lines), **v0.58.0** `remove_config_file` / `is_deletable_file` (a drop-in under apt `sources.list.d` or ssh `*_config.d`, root-served, full sudo/doas, a copy kept) and `remove_host_key` / `is_deletable_host_key` (`/etc/ssh/ssh_host_*`, every matching file, same gate); settings `/etc/bob/config-files.conf`, copies `/var/lib/bob/config-copies` (0700) |
 | `ssh_keys.py` | 885 | **v0.47.0** (B-069) `keys(home)` → `Panel` (keys, folder/agent/register states), `host_keys()`, `allowed()` / `parse_allowed()` / `added_text()` / `removed_text()`, `keygen_command()` (never `-N`), `comment_command()` / `passphrase_command()` / `agent_command()`, `retire()`, **v0.58.0** `delete()` (a restorable copy kept first, `_forget` drops the register line), `record_key()` / `read_registry()` (a register BOB cannot read is never replaced); seams `_home`, `agent_fingerprints`, `HOST_DIR` (conftest points them away from the host) |
 | `ssh_knowledge.py` | 585 | **v0.48.0** (B-070) `directives(side)`, `lookup(side, name)` → `Directive` (kind, values, `many`, aliases, value synonyms, findings); `read_order` (Include followed, depth 8), `verdicts` / `winner`; `defaults(side)`, `applied(main)`, `check_line(side, text)` through `_run` (C locale, own session, 10 s); `recorded_for` (fallback when `-T` is refused: OpenSSH 9.6 without `/run/sshd`), `varies`; `reading(side, files, text_of)` on `config_files.files`; `facts(side, name, read, line)` → `Facts`, the panel's data |
 | `ssh_assist.py` | 423 | **v0.48.0** (B-071) `SERVER_GROUPS`, `SERVER_READ_ONLY`, `CLIENT_FIELDS`; `check_value`; `current(text, d)`, `generate_server(text, answers)`; `blocks(text)` → `Block`, `generate_client(text, block, patterns, answers)`; `effective(side, files, text_of, path, new_text, keys, defaults)`; `matches` (sshd's pattern lists), `risks(before, after, changed, caller, groups, own_keys, others)` → `Risk` (refuse / confirm) |
@@ -1055,7 +1055,7 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 ## Quick references
 
 - **Add a service**: edit `bob/data/services.json` (38 entries, schema in `bob/data/schemas/`). No Python code change. See [README_DEV.md § Adding a service](README_DEV.md).
-- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 6726 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
+- **Add a language**: copy `bob/locales/en.json` → `bob/locales/de.json`, translate all 6753 values keeping the exact key tree, then append `"de"` to `SUPPORTED_LANGS` in `bob/i18n.py` (currently `("en", "fr")`). `cli.py` validates the *shape* since v0.14.1 (`_LANG_RE = ^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$`, enforced by `_validate_lang`) — a well-formed but unsupported code still falls back to English, while a path-shaped value is rejected outright and `i18n.init()` falls back to `DEFAULT_LANG` if the file is missing.
 - **Add a check** (full checklist):
   1. Create `bob/checks/foo.py` with `FooSnapshot.from_system()` + `check_foo(snapshot, t)` (follow the pattern of an existing simple check, e.g. `ntp.py`).
   2. Wire in `bob/runner.py`: add the import at the top, add a `_Section` entry to the `_SECTIONS` tuple (`bob/runner.py`, v0.9.0 D-2) — `_ALL_SECTIONS` is *derived* from it (`tuple(s.name for s in _SECTIONS if not s.always_on)`) and cannot be appended to, and invoke via `_sec("foo", foo_snapshot, check_foo)` in the appropriate GROUP block.
@@ -1081,12 +1081,12 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Metric | Value | Source |
 |---|---:|---|
 | Python source (bob/) | 53,849 LoC across 137 files (0.26.0 work tree) | `find bob -name '*.py' | xargs wc -l` |
-| Tests | 695 test files, ~11469 functions, **34824 collected** (0.57.0) | `pytest --collect-only -q` |
+| Tests | 697 test files, ~11512 functions, **34991 collected** (0.58.0) | `pytest --collect-only -q` |
 | Runtime deps outside stdlib | **0** | `pyproject.toml` |
 | Optional runtime deps | `geoip2` (IP geolocation) | `pipx inject bodyguard-of-bits geoip2` |
 | Distro CI matrix | 9 distro containers + 1 emulated arm64 job + 1 Debian package job | `.github/workflows/integration.yml` |
 | Python versions tested | 3.10, 3.11, 3.12, 3.13, 3.14 | `.github/workflows/tests.yml` + `pyproject.toml` classifiers |
-| Locale keys | 6726 EN ↔ 6726 FR (strict parity) | `bob/locales/{en,fr}.json` |
+| Locale keys | 6753 EN ↔ 6753 FR (strict parity) | `bob/locales/{en,fr}.json` |
 | EXPLAIN_KEYS | 242 (in 62 prefixes) | `bob.explain.EXPLAIN_KEYS` |
 | CIS references | 242 primary (91 CIS Ubuntu 22.04 + 7 CIS Docker 1.6 + 7 CIS Kubernetes 2.0 + **1 CIS Red Hat 8/9** + 136 BOB-authored best-practice) + **339 cross-benchmark citations** on 95 keys (91 CIS Debian 12 + 82 CIS Debian 13 + 91 CIS Ubuntu 24.04 + 75 CIS Ubuntu 26.04, the last Level 1 only as ComplianceAsCode publishes it since 20 November 2026; sourced from ComplianceAsCode/content by `scripts/gen_cis_benchmarks.py`, which also re-bases the primary Ubuntu 22.04 numbering onto CAC v2.0.0 from the rule anchor) | `bob/data/cis_refs.json` |
 | Known services | 39 | `bob/data/services.json` |
@@ -1099,8 +1099,8 @@ plus an emulated arm64 job (`debian:bookworm-slim` under QEMU, `ci/arm64_smoke.s
 | Doc files | 26 public markdown (20 in `DOCUMENTS/` + 6 at the repo root) + 3 man pages | `DOCUMENTS/` + `man/` |
 | JSON schema_version | `"3"` only (v1 retired v0.9.0 F-3, v2 retired v0.12.0 F9) | `bob.json_output.DEFAULT_SCHEMA_VERSION` |
 | Release-engineering CI guards | 5 — 3 workflow-level (integration-first / smoke-after-commit / smoke-plugin) + 2 pytest guards (`tests/test_version_consistency.py`, `tests/test_doc_version_consistency.py`) **plus the ruff correctness gate** (v0.13.3, `bob/` only, nothing ignored since v0.14.0) | `.github/workflows/*.yml` |
-| Version | 0.57.0, released 2026-12-20 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
-| Supported branch | 0.57.x (everything ≤ 0.56.x is EOL — latest-minor-only policy) | `SECURITY.md` |
+| Version | 0.58.0, released 2026-12-22 (bare SemVer, no `v` prefix since 0.21.0) | `pyproject.toml::version` |
+| Supported branch | 0.58.x (everything ≤ 0.57.x is EOL — latest-minor-only policy) | `SECURITY.md` |
 | First release | v0.1.0 (2026-04-26) | `CHANGELOG.md` |
 
 ---

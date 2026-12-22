@@ -6,6 +6,26 @@ Toutes les modifications notables du projet sont documentées ici.
 
 ---
 
+## [0.58.0] — 22-12-2026
+
+**Mineure — supprimer des drop-ins de configuration et des clés SSH (du compte et de l'hôte) depuis les assistants, une copie restaurable gardée d'abord.** Depuis `--manage-config` et l'assistant des clés SSH, BOB peut désormais **supprimer** des fichiers qu'il se contentait de lister ou d'éditer. Une copie restaurable est gardée d'abord — vos propres clés SSH toujours, dans `~/.ssh/retired/<jour>/` ; les drop-ins de configuration et les clés d'hôte quand le réglage `copies` de la personne est actif (le défaut, dans le répertoire de copies de BOB) — et la suppression des fichiers de root passe par les mêmes gardes de chemin et de privilège que les autres écritures root.
+
+**Drop-ins de configuration.** L'écran des fichiers de configuration et l'écran des entrées de sources APT gagnent `d` — supprimer, à sélection multiple. Seul un drop-in que BOB liste pour l'outil est proposé : une source APT dans `/etc/apt/sources.list.d` (`*.list` / `*.sources`), ou un drop-in ssh dans `/etc/ssh/sshd_config.d` ou `/etc/ssh/ssh_config.d` (`*.conf`). Jamais un fichier **principal** (`/etc/apt/sources.list`, `sshd_config`, `ssh_config`) — ceux-là ont le répertoire `/etc` propre à l'outil pour parent, pas un répertoire de drop-in, donc ils restent éditables (`e`) mais ne sont jamais supprimés ici — et jamais un fichier appartenant au compte appelant plutôt qu'à root.
+
+**Clés SSH — les vôtres.** L'écran des clés gagne `d` : supprime les clés choisies de `~/.ssh` (le fichier privé de la clé, `.pub` et tout `-cert.pub`), une copie restaurable de chacune gardée d'abord dans `~/.ssh/retired/<jour>/`. La confirmation nomme toute clé marquée encore en usage — une clé référencée dans `~/.ssh/config`, chargée dans l'agent, présente dans un `authorized_keys`, ou portant un nom par défaut (`id_ed25519`…) — pour qu'une clé en usage ne soit pas écartée à l'insu. Elle tourne sous le compte appelant, sur son propre `~/.ssh`.
+
+**Clés SSH — celles de l'hôte.** L'écran des clés d'hôte était en lecture seule ; il gagne `d`. Une clé d'hôte (`ssh_host_*` dans `/etc/ssh`) est supprimée en un seul groupe — son fichier privé, `.pub` et `-cert.pub` ensemble — une copie restaurable de chacune gardée d'abord quand le réglage `copies` est actif (le défaut, dans le répertoire de copies de BOB). La confirmation avertit que supprimer une clé d'hôte **change l'identité ssh de l'hôte** : les clients qui la connaissaient avertissent jusqu'à ce que leur `known_hosts` soit mis à jour.
+
+**Sûreté et privilège.** Une copie restaurable est écrite **avant** tout unlink (vos propres clés toujours ; les drop-ins de configuration et les clés d'hôte quand le réglage `copies` est actif, le défaut) ; à la suppression, le `-cert.pub` est copié aussi (les chemins de réécriture que prennent `ssh-keygen -c`/`-p` n'y touchent jamais, donc ils ne le copiaient jamais — v0.58.0). Chaque nom est délié par un descripteur de son répertoire parent, **sans jamais suivre un lien symbolique pour la feuille**. Une clé présente seulement dans l'agent ou un `authorized_keys`, sans fichier sur disque, est refusée (`nothing_to_delete`), pas supprimée de travers. La suppression des fichiers de **root** — drop-ins de configuration et clés d'hôte — est **servie par le collecteur root** (une paire de requêtes à liste fermée, `config_files.remove_config_file` / `config_files.remove_host_key`), gardée exactement comme les autres écritures root : le sudo (ou doas) du compte appelant doit tout accorder (la garde full-sudo de la 0.55.0), le chemin doit passer `safe_path` (absolu, sous `/etc` ou `/usr/etc`, chaque répertoire parent appartenant à root et modifiable par root seul), et la garde `config_delete` de l'équipe s'applique. Une connexion root directe n'est pas concernée. Supprimer vos propres clés ne franchit aucune frontière de privilège (votre propre `~/.ssh`), donc ce n'est pas servi par root et ne prend pas de `safe_path`.
+
+**Limite connue.** Une clé d'hôte, ce sont trois fichiers déliés tour à tour une fois toutes les copies faites : si un unlink échoue en milieu de groupe, l'état sur disque peut rester partiel — récupérable depuis toute copie gardée d'abord, et l'écran dit ce qui a échoué (suivi, B-120).
+
+**Pas BREAKING.** Une suppression est une action de gestion, comme les écritures de `--manage-config`, pas un contrôle d'audit : un audit est inchangé. Le schéma JSON (`schema_version` "3"), l'en-tête CSV, les clés de constat, `EXPLAIN_KEYS`, les six clés de domaine, les noms de section et les sens des codes de sortie sont tous inchangés (mesuré : aucun diff dans `explain.py`, `domain_scores.py`, `scoring.py`, `runner.py`, `bob/data/*.json`). Nouvelle affordance terminal : `d` supprime sur les écrans des fichiers de configuration, des sources APT, des clés SSH et des clés d'hôte (l'écran d'hôte était en lecture seule auparavant). Les 27 nouvelles clés de locale sont des chaînes d'affichage, pas des clés de constat.
+
+**Tests** 34824 → **34991**, mutations 4042 → **4073**, toutes tuées.
+
+---
+
 ## [0.57.0] — 20-12-2026
 
 **Mineure — aiguillage du premier audit, cadrage du score, et un profil AppArmor livré pour l'audit programmé.** Une version de nettoyage : elle vide en une seule fois l'éliminable du backlog (B-119, B-115, B-055 C et D).

@@ -6,6 +6,26 @@ All notable changes to this project are documented here.
 
 ---
 
+## [0.58.0] — 2026-12-22
+
+**Minor — delete configuration drop-ins and SSH keys (user and host) from the wizards, a restorable copy kept first.** From `--manage-config` and the SSH-keys wizard, BOB can now **delete** files it previously only listed or edited. A restorable copy is kept first — your own SSH keys always, in `~/.ssh/retired/<day>/`; config drop-ins and host keys when the person's `copies` setting is on (the default, in BOB's copies directory) — and the deletion of root's files goes through the same path and privilege gates as the other root writes.
+
+**Configuration drop-ins.** The config-files screen and the APT-sources entries screen gain `d` — delete, multi-select. Only a drop-in BOB lists for the tool is offered: an APT source in `/etc/apt/sources.list.d` (`*.list` / `*.sources`), or an ssh drop-in in `/etc/ssh/sshd_config.d` or `/etc/ssh/ssh_config.d` (`*.conf`). Never a **main** file (`/etc/apt/sources.list`, `sshd_config`, `ssh_config`) — those have the tool's own `/etc` directory as parent, not a drop-in directory, so they stay editable (`e`) but are never deleted here — and never a file the calling account owns rather than root.
+
+**SSH keys — yours.** The keys screen gains `d`: delete chosen keys from `~/.ssh` (the key's private file, `.pub` and any `-cert.pub`), a restorable copy of each kept first in `~/.ssh/retired/<day>/`. The confirmation names any marked key still in use — one referenced in `~/.ssh/config`, loaded in the agent, present in an `authorized_keys`, or carrying a default name (`id_ed25519`…) — so an in-use key is not dropped unknowingly. It runs as the calling account, on its own `~/.ssh`.
+
+**SSH keys — the host's.** The host-keys screen was read-only; it gains `d`. A host key (`ssh_host_*` in `/etc/ssh`) is deleted as one group — its private file, `.pub` and `-cert.pub` together — a restorable copy of each kept first when the `copies` setting is on (the default, in BOB's copies directory). The confirmation warns that deleting a host key **changes the host's ssh identity**: clients that knew it warn until their `known_hosts` is updated.
+
+**Safety and privilege.** A restorable copy is written **before** any unlink (your own keys always; config drop-ins and host keys when the `copies` setting is on, the default); on delete the `-cert.pub` is copied too (the rewrite paths `ssh-keygen -c`/`-p` take never touch it, so they never copied it — v0.58.0). Each name is unlinked through a descriptor of its parent directory, **never following a symlink for the leaf**. A key present only in the agent or an `authorized_keys`, with no file on disk, is refused (`nothing_to_delete`), not deleted sideways. The deletion of **root's** files — config drop-ins and host keys — is **served by the root collector** (a closed-allowlist request pair, `config_files.remove_config_file` / `config_files.remove_host_key`), gated exactly like the other root writes: the caller's own sudo (or doas) must grant everything (0.55.0's full-sudo gate), the path must pass `safe_path` (absolute, under `/etc` or `/usr/etc`, every parent directory root-owned and writable by root alone), and the team's `config_delete` gate applies. A direct root login is unaffected. Deleting your own keys crosses no privilege boundary (your own `~/.ssh`), so it is not root-served and takes no `safe_path`.
+
+**Known limitation.** A host key is three files unlinked in turn after all copies are made: if an unlink fails mid-group, the on-disk state can be left partial — recoverable from any copy kept first, and the screen says what failed (tracked, B-120).
+
+**Not BREAKING.** A delete is a management action, like the `--manage-config` writes, not an audit check: an audit run is unchanged. The JSON schema (`schema_version` "3"), the CSV header, the finding keys, `EXPLAIN_KEYS`, the six domain keys, the section names and the exit-code meanings are all unchanged (measured: no diff in `explain.py`, `domain_scores.py`, `scoring.py`, `runner.py`, `bob/data/*.json`). New terminal affordance: `d` deletes on the config-files, APT-sources, SSH-keys and host-keys screens (the host screen was read-only before). The 27 new locale keys are display strings, not finding keys.
+
+**Tests** 34824 → **34991**, mutations 4042 → **4073**, all killed.
+
+---
+
 ## [0.57.0] — 2026-12-20
 
 **Minor — first-audit discoverability, score framing, and a shipped AppArmor profile for the scheduled audit.** A cleanup release: it empties the eliminable backlog (B-119, B-115, B-055 C and D) in one version.

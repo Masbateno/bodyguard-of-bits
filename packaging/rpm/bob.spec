@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.57.0
+Version:        0.58.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,22 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Tue Dec 22 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.58.0-1
+- Delete configuration drop-ins and SSH keys (user and host) from the wizards,
+  a restorable copy kept first. From --manage-config and the SSH-keys wizard,
+  d now deletes files BOB previously only listed or edited: config drop-ins
+  (sources.list.d, sshd_config.d/ssh_config.d), your own keys in ~/.ssh, and
+  host keys (ssh_host_* in /etc/ssh) as a group. A restorable copy is written
+  before any unlink; the leaf is unlinked through its parent directory's
+  descriptor, never following a symlink.
+- Deleting root's files (drop-ins, host keys) is served by the root collector
+  and gated like the other root writes: the caller's own sudo/doas must grant
+  everything (0.55.0 full-sudo), the path must pass safe_path, and the team
+  config_delete gate applies. Deleting your own keys is not root-served.
+- Not BREAKING: a delete is a management action, not an audit check — no
+  JSON-schema, CSV-column, finding-key, EXPLAIN_KEYS, domain-key, section-name
+  or exit-code-meaning change.
+
 * Sun Dec 20 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.57.0-1
 - First audit (B-119): on a machine's very first audit (no history/baseline yet)
   the summary ends with one dim line pointing to bob --bob-tui and
