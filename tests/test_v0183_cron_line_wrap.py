@@ -14,7 +14,7 @@ from __future__ import annotations
 from bob.tui.cron import _cron_render_lines, _cron_sched_col
 
 _LONG = ", ".join(f"{n}th" for n in range(1, 32)) + " of every month at 12:03"
-_EMAILS = "cedricclauzel30@gmail.com ; cedricclauzel@mailo.com"
+_EMAILS = "alice@example.com ; bob@example.invalid"
 
 
 def _lines(w, emails=_EMAILS, marked=False):
@@ -36,7 +36,7 @@ def test_the_addresses_flow_onto_the_schedule_continuation():
     """The addresses come after the schedule, on the job's last line —
     v0.44.0: a line of their own, under a column (CONVENTIONS.md)."""
     lines = _lines(60)
-    assert "cedricclauzel" in lines[-1]
+    assert "example" in lines[-1]
 
 
 def test_continuation_lines_align_under_the_schedule_column():
