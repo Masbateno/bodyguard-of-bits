@@ -55,6 +55,7 @@ def test_every_target_resolves_to_a_real_directive():
     consistent with the directives it is built from."""
     from bob import cups_knowledge as CK
     from bob import grub_knowledge as GK
+    from bob import nftables_knowledge as NK
     from bob import samba_knowledge as MK
     from bob import ssh_knowledge as SK
     from bob import sysctl_knowledge as YK
@@ -63,6 +64,9 @@ def test_every_target_resolves_to_a_real_directive():
         for tgt in targets:
             if tgt.tool == "ssh":
                 assert SK.lookup(tgt.side, tgt.directive) is not None, (key, tgt)
+            elif tgt.tool == "nftables":
+                # nftables' "directive" is a catalogue rule key, not a setting.
+                assert NK.lookup(tgt.directive) is not None, (key, tgt)
             else:
                 mod = {"samba": MK, "cups": CK, "kernel": YK, "grub": GK}[tgt.tool]
                 assert any(s.key == tgt.directive for s in mod.settings()), (key, tgt)

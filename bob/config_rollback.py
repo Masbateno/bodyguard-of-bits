@@ -20,6 +20,19 @@ state: a timer that wakes without one does nothing. Firing restores only a
 file still as BOB wrote it (a later change is never undone), with the
 owner, mode, SELinux context and ACL of the file then, and reloads the
 service with root's own command (``config_files.reload_command``).
+
+v0.59.0 (B-126, lot 0) — the same timer, state folder, ``keep``/``fire``/``now``
+also roll a **firewall** back, for the same reason (a rule can cut the session
+that set it). The state's ``kind`` is then ``"ruleset"``: it holds a *backend*
+(``nftables``, ``iptables``, ``ip6tables`` — a closed list, each with a fixed
+restore command, never a stored argv) and a snapshot that restores the live
+ruleset (``nft -f -`` / ``iptables-restore`` on stdin). There is no file to
+guard, so firing restores unconditionally — the access was not confirmed —
+the stale guard aside.
+
+The firewall caller (the live apply, B-126 lot 3) reads the current ruleset
+with :func:`capture_ruleset` and arms it with :func:`arm_ruleset` before it
+writes the new one; the rest of the flow (``keep``/``fire``) is the file's.
 """
 
 from __future__ import annotations
@@ -42,6 +55,39 @@ SECONDS_MAX = 600
 #: A state older than this was left by a rollback that never ran (the host
 #: rebooted): said, never acted on.
 _STALE = SECONDS_MAX * 4
+
+#: v0.59.0 (B-126, lot 0) — the firewall backends a ruleset rollback knows, each
+#: with how to read the live ruleset and how to put one back. A closed list,
+#: fixed commands: the state never holds a command to run, only a backend name.
+#: nftables' dump is prefixed with ``flush ruleset`` so a reload replaces it
+#: rather than appending; ``iptables-restore`` replaces each table on its own.
+_RULESET: "dict[str, dict]" = {
+    "nftables":  {"save": ("nft", "list", "ruleset"), "restore": ("nft", "-f", "-"), "flush": b"flush ruleset\n"},
+    "iptables":  {"save": ("iptables-save",),  "restore": ("iptables-restore",),  "flush": b""},
+    "ip6tables": {"save": ("ip6tables-save",), "restore": ("ip6tables-restore",), "flush": b""},
+}
+
+
+def _ruleset_run(argv: "tuple[str, ...]", data: "bytes | None" = None) -> "tuple[int, bytes]":
+    """Run a ruleset command (a seam for the tests): (code, stdout bytes).
+    *data*, when given, is fed on stdin (a snapshot to restore)."""
+    try:
+        done = subprocess.run(list(argv), input=data,
+                              stdin=subprocess.DEVNULL if data is None else None,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return 127, b""
+    return done.returncode, done.stdout or b""
+
+
+def capture_ruleset(backend: str) -> "bytes | None":
+    """Root: the live ruleset of *backend* as the bytes that restore it (a nft
+    dump prefixed with ``flush ruleset``), or None when it could not be read."""
+    spec = _RULESET.get(backend)
+    if spec is None:
+        raise ValueError(f"not a firewall backend: {backend!r}")
+    code, out = _ruleset_run(spec["save"])
+    return spec["flush"] + out if code == 0 else None
 
 
 def _valid_token(token: str) -> bool:
@@ -120,33 +166,49 @@ def _start(token: str, seconds: int) -> str:
     return "detached"
 
 
-def arm(tool: str, path: str, before: bytes, after_digest: str, seconds: int) -> "tuple[str, str]":
-    """Root: the rollback of *path* to *before* in *seconds*, unless kept.
-    (token, how)."""
+def _arm(state: dict, seconds: int) -> "tuple[str, str]":
+    """Root: *state* written to a fresh 0600 token file, then the timer armed;
+    *seconds* and the arming time added. (token, how). A timer that cannot
+    start leaves no state (nothing is then applied on the strength of it).
+
+    Reported by a static scanner (PkgRadar, on 0.49.0) as "base64 decode
+    combined with exec/subprocess". A false positive, read on 6 December 2026:
+    a former text (or ruleset) kept as base64 in this 0600 JSON state and given
+    back as a file or fed to a fixed restore command, never executed; the
+    subprocesses here are systemctl, systemd-run and the timer's launcher
+    (BOB's own fire, python -I), fixed arguments or a hexadecimal token.
+    Kept as it is (SECURITY.md, "What static package scanners report")."""
     if not SECONDS_MIN <= seconds <= SECONDS_MAX:
         raise ValueError(f"rollback delay out of range: {seconds}")
     token = secrets.token_hex(16)
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(STATE_DIR, 0o700)
-    # Reported by a static scanner (PkgRadar, on 0.49.0) as "base64 decode
-    # combined with exec/subprocess". A false positive, read on 6 December
-    # 2026: the former text of the file is kept as base64 in this
-    # 0600 JSON state and given back as a file, never executed; the
-    # subprocesses here are systemctl, systemd-run and the timer's launcher
-    # (BOB's own fire, python -I), fixed arguments or a hexadecimal token.
-    # Kept as it is (SECURITY.md, "What static package scanners report").
-    state = {"tool": tool, "path": path, "before": base64.b64encode(before).decode("ascii"),
-             "after": after_digest, "seconds": seconds, "armed": time.time(), "file": _identity(path)}
     p = _state_path(token)
     fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(state, fh)
+        json.dump(dict(state, seconds=seconds, armed=time.time()), fh)
     try:
         how = _start(token, seconds)
     except (OSError, subprocess.SubprocessError):
         p.unlink(missing_ok=True)
         raise
     return token, how
+
+
+def arm(tool: str, path: str, before: bytes, after_digest: str, seconds: int) -> "tuple[str, str]":
+    """Root: the rollback of *path* to *before* in *seconds*, unless kept.
+    (token, how)."""
+    return _arm({"tool": tool, "path": path, "before": base64.b64encode(before).decode("ascii"),
+                 "after": after_digest, "file": _identity(path)}, seconds)
+
+
+def arm_ruleset(backend: str, snapshot: bytes, seconds: int) -> "tuple[str, str]":
+    """Root: the rollback of *backend*'s live ruleset to *snapshot* in
+    *seconds*, unless kept. (token, how). v0.59.0 (B-126, lot 0)."""
+    if backend not in _RULESET:
+        raise ValueError(f"not a firewall backend: {backend!r}")
+    return _arm({"kind": "ruleset", "backend": backend,
+                 "snapshot": base64.b64encode(snapshot).decode("ascii")}, seconds)
 
 
 def _take(token: str) -> "dict | None":
@@ -175,7 +237,8 @@ def keep(token: str) -> bool:
         subprocess.run(["systemctl", "stop", f"{unit_name(token)}.timer"], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
     from bob import journals
-    journals.record("fichiers", "config_file", op="rollback_kept", tool=state["tool"], path=state["path"])
+    tool, path = _names(state)
+    journals.record("fichiers", "config_file", op="rollback_kept", tool=tool, path=path)
     return True
 
 
@@ -200,6 +263,35 @@ def now(token: str) -> "str":
         subprocess.run(["systemctl", "stop", f"{unit_name(token)}.timer"], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
     return {0: "done", 3: "skipped"}.get(_restore(state), "failed")
+
+
+def _names(state: dict) -> "tuple[str, str]":
+    """The (tool, path) a journal line names, for a file or a ruleset state."""
+    if state.get("kind") == "ruleset":
+        backend = state.get("backend", "?")
+        return backend, "ruleset:" + backend
+    return state["tool"], state["path"]
+
+
+def _restore_ruleset(state: dict) -> int:
+    """Root: *backend*'s snapshot fed to its fixed restore command (v0.59.0,
+    B-126, lot 0). 0 done, 1 failed, 3 the state waited too long (a reboot
+    since: the ruleset already came from its boot config). Journaled."""
+    from bob import journals
+    backend = state.get("backend", "")
+    tool, path = _names(state)
+    if time.time() - float(state.get("armed", 0)) > _STALE:
+        journals.record("fichiers", "config_file", op="rollback_stale", tool=tool, path=path)
+        return 3
+    spec = _RULESET.get(backend)
+    if spec is None:
+        journals.record("fichiers", "config_file", op="rollback_failed", tool=tool, path=path,
+                        value="unknown backend")
+        return 1
+    code, _out = _ruleset_run(spec["restore"], base64.b64decode(state["snapshot"]))
+    journals.record("fichiers", "config_file", op="rollback", tool=tool, path=path,
+                    value=" ".join(spec["restore"]), outcome=str(code))
+    return 0 if code == 0 else 1
 
 
 def _identity(path: str) -> "list[int]":
@@ -256,6 +348,8 @@ def give_back(tool: str, path: str, before: bytes, after_digest: str) -> str:
 
 
 def _restore(state: dict) -> int:
+    if state.get("kind") == "ruleset":
+        return _restore_ruleset(state)
     from bob import config_files as C
     from bob import journals
     path = Path(state["path"])

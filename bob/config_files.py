@@ -37,11 +37,13 @@ import difflib
 import errno
 import glob
 import hashlib
+import io
 import os
 import re
 import shutil
 import stat
 import subprocess
+import tarfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -49,7 +51,7 @@ from pathlib import Path
 from bob._atomic import write_all
 
 #: The tools, in the order of the screen.
-TOOLS = ("ssh", "bashrc", "sources", "samba", "cups", "kernel", "grub")
+TOOLS = ("ssh", "bashrc", "sources", "samba", "cups", "kernel", "grub", "nftables", "ufw")
 #: The team attribute each tool's root files need (the caller's own ~/.bashrc
 #: needs none: it is theirs).
 ATTRIBUTES = {tool: f"edit:{tool}" for tool in TOOLS}
@@ -67,6 +69,12 @@ _TIMEOUT = 20
 _GRUB_TIMEOUT = 300
 #: Where an edited file, or a path given for one, may be: what only root writes.
 _ROOT_TREES = ("/etc/", "/usr/etc/")
+#: v0.59.0 (B-125, lot 2) — where a pristine copy of a package's file sits on
+#: disk, read offline: systemd's factory-reset tree, then the split /usr vendor
+#: tree (openSUSE, newer distributions). apt keeps the .deb a conffile came in.
+_FACTORY_ETC = "/usr/share/factory/etc"
+_USR_ETC = "/usr/etc"
+_APT_ARCHIVES = "/var/cache/apt/archives"
 _SSH_DIR = Path("/etc/ssh")
 _SSHD_CONFIG = Path("/etc/ssh/sshd_config")
 _SSHD_VENDOR = Path("/usr/etc/ssh/sshd_config")
@@ -99,10 +107,38 @@ _BASH_LOGOUT = (Path("/etc/bash.bash_logout"), Path("/etc/bash/bash_logout"))
 #: distribution's; /etc/profile reads it (login shells only on Debian, Ubuntu,
 #: Mint — measured after each write). Always listed: BOB may create it.
 BOB_PROFILE_NAME = "bob.sh"
+#: v0.59.0 (B-126 lot 1) — the nftables script the host loads at boot. The
+#: path is taken from nftables.service's ExecStart (``nft -f <path>``), since
+#: it is not /etc/nftables.conf everywhere (Fedora: /etc/sysconfig/nftables.conf;
+#: openSUSE Leap 16 ships none); this default is the repair of last resort.
+_NFTABLES_CONF = Path("/etc/nftables.conf")
+#: Where nftables.service may be defined, highest precedence first. Read as a
+#: file, not through ``systemctl``, so listing the tool on the home screen
+#: forks nothing (a subprocess per render; measured as noise in the tests).
+_NFTABLES_UNITS = (Path("/etc/systemd/system/nftables.service"),
+                   Path("/usr/lib/systemd/system/nftables.service"),
+                   Path("/lib/systemd/system/nftables.service"))
 
 
 def bob_profile() -> Path:
     return _PROFILE_D / BOB_PROFILE_NAME
+
+
+def nftables_conf_path() -> Path:
+    """The nftables script ``bob --manage-config`` edits: the file
+    ``nftables.service`` loads (its ExecStart's ``nft -f <path>``), read from
+    the unit file, or :data:`_NFTABLES_CONF` when no unit names one. The first
+    unit that exists decides (its drop-ins aside)."""
+    for unit in _NFTABLES_UNITS:
+        try:
+            text = unit.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"^ExecStart=.*?\bnft\b.*?\s-f\s+(\S+)", text, re.MULTILINE)
+        if m:
+            return Path(m.group(1).strip('"'))
+        break
+    return _NFTABLES_CONF
 #: v0.45.0 (the user, 29 November 2026: "every configuration file, server,
 #: client…") — a login shell's files in the order bash reads them, then the
 #: rest; ``.bashrc`` always listed (BOB may create it).
@@ -523,6 +559,11 @@ def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
     """The files of *tool*, each probed (never read past its state): every
     configuration file of the tool, server and client (the user, 29 November
     2026), in the order the tool reads them."""
+    if tool == "ufw":
+        # v0.59.0 (B-126 lot 2) — ufw is a command tool: its rules are generated
+        # by ufw (/etc/ufw/*.rules), never edited by hand. It has no file to
+        # list here; its actions are the ufw screen (bob/tui/ufw_config.py).
+        return []
     settings = settings or load_settings()
     from bob.sysinfo import get_user_home
     home = get_user_home()
@@ -642,9 +683,14 @@ def files(tool: str, settings: "Settings | None" = None) -> "list[File]":
             if custom:
                 add(p, "custom", "grub_script")
         add(G.SCRIPT, "bob", "grub_script")
+    elif tool == "nftables":
+        # v0.59.0 (B-126 lot 1) — the one script the host loads at boot, wherever
+        # nftables.service names it; listed even absent (BOB may write it). The
+        # live ruleset is a thing apart, applied under arm_ruleset (lot 3).
+        add(nftables_conf_path(), "main", "nftables")
     seen = {str(f.path) for f in found}
     default_kind = {"ssh": "sshd", "bashrc": "bash", "samba": "smb", "cups": "cupsd", "kernel": "sysctl",
-                    "grub": "grub_default"}
+                    "grub": "grub_default", "nftables": "nftables"}
     for added in settings.added.get(tool, []):
         if added not in seen:
             kind = default_kind.get(tool) or ("apt_sources" if added.endswith((".list", ".sources"))
@@ -722,6 +768,8 @@ def group_of(f: File) -> str:
         return "kernel_" + f.kind
     if f.tool == "grub" and f.role in ("main", "grub_d", "custom", "bob"):
         return "grub_settings" if f.kind == "grub_default" else "grub_scripts"
+    if f.tool == "nftables":
+        return "nftables"
     return next((g for g, roles in GROUPS if f.role in roles), "added")
 
 
@@ -729,7 +777,7 @@ def grouped(found: "list[File]") -> "list[tuple[str, list[File]]]":
     """The files under their groups, in the groups' order; each group's files
     in the order the tool reads them."""
     order = [g for g, _r in GROUPS] + ["samba", "cups", "kernel_sysctl", "kernel_modprobe", "grub_settings",
-                                       "grub_scripts"]
+                                       "grub_scripts", "nftables"]
     out: "dict[str, list[File]]" = {}
     for f in found:
         out.setdefault(group_of(f), []).append(f)
@@ -752,6 +800,14 @@ def available(tool: str) -> "str | None":
         from bob import grub_knowledge as G
         if not G.mkconfig():
             return "no_grub"
+    if tool == "nftables" and not shutil.which("nft"):
+        # v0.59.0 (B-126 lot 1) — editing the file needs nft to check it
+        # (nft -c -f). The firewalld / iptables-nft safety gates belong to the
+        # live apply (lot 3): editing an unloaded file changes nothing live.
+        return "no_nft"
+    if tool == "ufw" and not shutil.which("ufw"):
+        # v0.59.0 (B-126 lot 2) — ufw drives everything through its own command.
+        return "no_ufw"
     return None
 
 
@@ -765,11 +821,11 @@ def _checker(kind: str) -> "str | None":
             "apt_prefs": shutil.which("apt-cache"), "apt_conf": shutil.which("apt-config"),
             "smb": shutil.which("testparm"), "cupsd": _cupsd(), "cups_files": _cupsd(),
             "sysctl": "bob", "modprobe": _modprobe(), "grub_default": shutil.which("sh"),
-            "grub_script": shutil.which("sh") and _grub_check()}
+            "grub_script": shutil.which("sh") and _grub_check(), "nftables": shutil.which("nft")}
     keys = {"sshd": "no_sshd", "ssh": "no_ssh", "keys": "no_ssh", "bash": "no_bash", "profile": "no_bash",
             "apt_sources": "no_apt", "apt_prefs": "no_apt", "apt_conf": "no_apt", "smb": "no_testparm",
             "cupsd": "no_cupsd", "cups_files": "no_cupsd", "modprobe": "no_modprobe",
-            "grub_default": "no_sh", "grub_script": "no_grub_check"}
+            "grub_default": "no_sh", "grub_script": "no_grub_check", "nftables": "no_nft"}
     return None if need.get(kind) else keys.get(kind, "no_checker")
 
 
@@ -834,6 +890,18 @@ def _run_env(argv: "list[str]", extra: "dict[str, str]") -> "tuple[int, str]":
     except (OSError, subprocess.SubprocessError) as exc:
         return 127, str(exc)
     return done.returncode, done.stderr or ""
+
+
+def _run_bytes(argv: "list[str]", *, timeout: int = _TIMEOUT) -> "tuple[int, bytes]":
+    """Its exit code and raw stdout — undecoded, for a binary stream like the
+    data tarball ``dpkg-deb --fsys-tarfile`` writes (v0.59.0, B-125, lot 2)."""
+    env = dict(os.environ, LC_ALL="C", LANG="C", LANGUAGE="")
+    try:
+        done = subprocess.run(argv, capture_output=True, timeout=timeout, env=env,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return 127, b""
+    return done.returncode, done.stdout or b""
 
 
 #: testparm's words for a line it skipped: exit 0, the parameter ignored.
@@ -973,6 +1041,12 @@ def validate(f: File, text: bytes) -> "tuple[bool, list[str]]":
         elif f.kind == "modprobe":
             code, said = _run([_modprobe() or "modprobe", "-C", copy, "-c"], err_only=True)
             ok = code == 0 and not _MODPROBE_REFUSED.search(said)
+        elif f.kind == "nftables":
+            # v0.59.0 (B-126 lot 1) — nft -c checks the whole script (syntax and
+            # semantics) without applying it: the firewall is untouched until the
+            # live apply (lot 3). The file is a complete script (flush ruleset …).
+            code, said = _run(["nft", "-c", "-f", copy], err_only=True)
+            ok = code == 0
         elif f.kind in ("cupsd", "cups_files"):
             # The edited file beside the real other one: cupsd reads both.
             server = copy if f.kind == "cupsd" else str(_CUPSD_CONF)
@@ -1610,6 +1684,12 @@ def reload_command(tool: str) -> "tuple[list[str] | None, str]":
         if tool_path and cfg:
             return [os.path.basename(tool_path), "-o", cfg], ""
         return None, "reload_grub_no_cfg"
+    if tool == "nftables":
+        # v0.59.0 (B-126 lot 1) — applying the file live (nft -f) replaces the
+        # running ruleset and can cut the operator off. That is not an ordinary
+        # reload: it is done under arm_ruleset, with an access confirmation
+        # (lot 3), never here. The file edit holds at the next boot regardless.
+        return None, "reload_nftables_armed"
     return None, "reload_bashrc"
 
 
@@ -1720,8 +1800,9 @@ class EditTarget:
 def edit_targets() -> "dict[str, tuple[EditTarget, ...]]":
     """{finding key → the assisted-edit targets that address it}, built from the
     ``findings`` each knowledge directive declares, over the tools whose audit
-    maps to a managed file: ssh, samba, cups, kernel, grub. A finding key absent
-    from the result has no assisted edit (v0.59.0, B-124, lot 1).
+    maps to a managed file: ssh, samba, cups, kernel, grub, nftables (whose
+    catalogue entry is a rule, not a directive — B-126 lot 1). A finding key
+    absent from the result has no assisted edit (v0.59.0, B-124, lot 1).
 
     The pont (audit → assisted edit) is the reverse of this index: a finding's
     key leads to the directive that sets it right. A key may have several
@@ -1751,6 +1832,9 @@ def edit_targets() -> "dict[str, tuple[EditTarget, ...]]":
     from bob import grub_knowledge as _GK
     for s in _GK.settings():
         add(s.findings, EditTarget("grub", "", s.key))
+    from bob import nftables_knowledge as _NK
+    for r in _NK.rules():
+        add(r.findings, EditTarget("nftables", "", r.key))
     return {k: tuple(v) for k, v in out.items()}
 
 
@@ -1792,6 +1876,7 @@ _TARGET_ROLE = {
     ("ssh", "sshd"): "main", ("ssh", "ssh"): "client",
     ("samba", ""): "main", ("cups", ""): "main",
     ("kernel", ""): "bob", ("grub", ""): "main",
+    ("nftables", ""): "main",
 }
 
 
@@ -1803,6 +1888,217 @@ def edit_file(target: EditTarget) -> "File | None":
     if role is None:
         return None
     return next((f for f in files(target.tool) if f.role == role), None)
+
+
+@dataclass(frozen=True)
+class PackageOrigin:
+    """Whether a managed file still matches what its package shipped.
+
+    v0.59.0 (B-125, lot 1) — offline only: it asks the package manager's own
+    index and verifier, never the network. Four states, deliberately apart,
+    the way ``FileOwner`` keeps "unowned" apart from "could not ask":
+
+      * ``drifted``      — the manager owns the file and its content differs
+                           from what the package shipped (an edited conffile).
+      * ``pristine``     — owned, and the content still matches.
+      * ``unowned``      — the manager answered, and no package owns it
+                           (a file an operator added by hand).
+      * ``unverifiable`` — nothing could be established: no manager, a manager
+                           that cannot verify offline (pacman, apk — v1), or a
+                           probe that did not answer. Never read as pristine.
+
+    ``manager`` is the verifier that answered (``dpkg`` or ``rpm``), empty when
+    none did; ``package`` the owning package when one is known.
+    """
+
+    manager: str
+    package: str
+    state: str
+
+
+def _drift_state(verify_out: str, path: str) -> str:
+    """``drifted`` when *verify_out* (``dpkg --verify`` / ``rpm -Vf``, both the
+    rpm 9-column format) flags *path*'s content checksum (column 3 is ``5``),
+    else ``pristine``: a file the verifier does not list is unchanged."""
+    for line in verify_out.splitlines():
+        parts = line.split()
+        if parts and parts[-1] == path:
+            flags = parts[0]
+            return "drifted" if len(flags) >= 3 and flags[2] == "5" else "pristine"
+    return "pristine"
+
+
+def package_origin(f: File) -> PackageOrigin:
+    """How *f* compares to what its owning package shipped, offline
+    (v0.59.0, B-125, lot 1).
+
+    Ownership goes through ``package_owning`` (the measured dpkg/rpm/pacman/apk
+    probe); the content comparison through the distribution's own verifier.
+    ``dpkg --verify`` and ``rpm -Vf`` both report a conffile whose checksum
+    moved (``package_integrity`` filters those out precisely because they fire).
+    pacman and apk own files but have no offline file verifier BOB models yet,
+    so their files come back ``unverifiable`` with the package still named."""
+    from bob.checks._run import package_owning
+    owner = package_owning(str(f.path))
+    if not owner.known:
+        return PackageOrigin("", "", "unverifiable")
+    if owner.package is None:
+        return PackageOrigin("", "", "unowned")
+    path = str(f.path)
+    if shutil.which("dpkg"):
+        _, out = _run(["dpkg", "--verify", owner.package])
+        return PackageOrigin("dpkg", owner.package, _drift_state(out, path))
+    if shutil.which("rpm"):
+        _, out = _run(["rpm", "-Vf", path])
+        return PackageOrigin("rpm", owner.package, _drift_state(out, path))
+    return PackageOrigin("", owner.package, "unverifiable")
+
+
+@dataclass(frozen=True)
+class PristineCopy:
+    """What the owning package shipped for a file, found offline — the baseline
+    a drift is read against, and what a restore would put back.
+
+    v0.59.0 (B-125, lot 2). ``data`` is the original bytes, or None when no
+    offline source holds them (the honest answer, never an empty file). When
+    present, ``source`` names where they came from — ``factory`` (systemd's
+    ``/usr/share/factory/etc``), ``usr-etc`` (the split vendor tree), or
+    ``deb-cache`` (the .deb apt still has) — and ``detail`` the path or archive.
+    When absent, ``detail`` says why there was nothing to read."""
+
+    data: "bytes | None"
+    source: str
+    detail: str
+
+
+def _factory_candidates(path: str) -> "list[tuple[Path, str]]":
+    """On-disk vendor copies to try for *path*, best first. Only ``/etc`` files
+    have one: a factory tree and the ``/usr/etc`` mirror both shadow ``/etc``."""
+    if not path.startswith("/etc/"):
+        return []
+    rest = path[len("/etc/"):]
+    return [(Path(_FACTORY_ETC) / rest, "factory"), (Path(_USR_ETC) / rest, "usr-etc")]
+
+
+def _cached_debs(package: str) -> "list[str]":
+    """The .deb archives apt has cached for *package*, oldest name first."""
+    return sorted(glob.glob(os.path.join(_APT_ARCHIVES, glob.escape(package) + "_*.deb")))
+
+
+def _tar_member(tar: "tarfile.TarFile", path: str) -> "tarfile.TarInfo | None":
+    """The regular-file member of *tar* at *path*, however it spells the prefix
+    (``./etc/x``, ``etc/x`` and ``/etc/x`` are one file)."""
+    want = path.lstrip("/")
+    for m in tar.getmembers():
+        name = m.name[2:] if m.name.startswith("./") else m.name
+        if m.isfile() and name.lstrip("/") == want:
+            return m
+    return None
+
+
+def _from_deb_cache(package: str, path: str) -> "PristineCopy | None":
+    """*path* as the cached .deb for *package* shipped it, newest cached version
+    first, or None when apt has cached none that carries the file."""
+    for deb in reversed(_cached_debs(package)):
+        code, data = _run_bytes(["dpkg-deb", "--fsys-tarfile", deb])
+        if code != 0 or not data:
+            continue
+        try:
+            with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+                member = _tar_member(tar, path)
+                if member is None or member.size > _MAX:
+                    continue
+                stream = tar.extractfile(member)
+                if stream is None:
+                    continue
+                return PristineCopy(stream.read(_MAX + 1)[:_MAX], "deb-cache", deb)
+        except (tarfile.TarError, OSError):
+            continue
+    return None
+
+
+def pristine_copy(f: File, origin: PackageOrigin) -> PristineCopy:
+    """The bytes the owning package shipped for *f*, found offline, so a drift
+    can be shown against them and set back (v0.59.0, B-125, lot 2).
+
+    A cascade, each tier honest about not holding the file: a vendor copy
+    already on disk (factory tree, then ``/usr/etc``), then — for a dpkg host —
+    the .deb apt still has cached. rpm, pacman and apk hosts have no archive
+    tier BOB extracts from yet, so there they fall to the on-disk tiers alone.
+    Nothing is fetched; a host with a cleaned cache and no vendor tree gets a
+    truthful "no offline source"."""
+    path = str(f.path)
+    for cand, source in _factory_candidates(path):
+        try:
+            return PristineCopy(_read(cand), source, str(cand))
+        except OSError:
+            continue
+    if origin.manager == "dpkg" and origin.package:
+        copy = _from_deb_cache(origin.package, path)
+        if copy is not None:
+            return copy
+    return PristineCopy(None, "", "no offline source")
+
+
+@dataclass(frozen=True)
+class OriginView:
+    """What ``--manage-config``'s origin panel shows for a file: its drift
+    against the package, and — when drifted and an original was found offline —
+    the diff to it and where it came from (v0.59.0, B-125, lot 3).
+
+    ``state`` is the ``PackageOrigin`` state; ``diff`` the unified diff from the
+    package original to the file as it is now (empty unless drifted and an
+    original was found); ``available`` says a restore to the original is
+    possible. When no original was found, ``detail`` says why."""
+
+    state: str
+    manager: str
+    package: str
+    source: str
+    detail: str
+    diff: "list[str]"
+    available: bool
+
+
+def _origin_diff(original: bytes, current: bytes, label: str, path: str) -> "list[str]":
+    """The unified diff from the package *original* to *current* (what drifting
+    changed; a restore would undo it), labelled with where each came from."""
+    return list(difflib.unified_diff(
+        original.decode("utf-8", "replace").splitlines(),
+        current.decode("utf-8", "replace").splitlines(),
+        label, path, lineterm="", n=2)) or []
+
+
+def _origin_view(f: File) -> OriginView:
+    origin = package_origin(f)
+    if origin.state != "drifted":
+        return OriginView(origin.state, origin.manager, origin.package, "", "", [], False)
+    copy = pristine_copy(f, origin)
+    if copy.data is None:
+        return OriginView("drifted", origin.manager, origin.package, "", copy.detail, [], False)
+    try:
+        current = _read(f.path)
+    except OSError as exc:
+        return OriginView("drifted", origin.manager, origin.package, "", exc.strerror or str(exc), [], False)
+    diff = _origin_diff(copy.data, current, copy.detail, str(f.path))
+    return OriginView("drifted", origin.manager, origin.package, copy.source, copy.detail, diff, True)
+
+
+def origin_view(f: File) -> OriginView:
+    """How *f* compares to what its package shipped, for the origin panel — the
+    drift state and, when drifted, the diff to the original. A root-only file is
+    read through root (:func:`root_origin`); every other file here, offline."""
+    if not f.own and _in_child():
+        return root_origin(f.tool, str(f.path))
+    return _origin_view(f)
+
+
+def root_origin(tool: str, path: str) -> OriginView:
+    """Served: the drift of a file root lists against its package, with the diff
+    to the original. Gated like :func:`root_text` (B-110) — the diff reveals the
+    content of a file only root may read."""
+    _require_caller_full_sudo()
+    return _origin_view(_listed(tool, path))
 
 
 #: v0.50.0 — the findings by which a check says it did not read what it
@@ -2041,6 +2337,37 @@ def restore_asked(tool: str, path: str, name: str, t, *, ask=None, say=None) -> 
     if out.kind == "written":
         _WRITTEN.add(tool)
     return out
+
+
+def restore_origin(tool: str, path: str, t, *, ask=None, say=None) -> Outcome:
+    """Served (a dialog), v0.59.0 (B-125, user 23 December 2026): give a managed
+    file back what its package shipped. The original is the one found offline
+    (:func:`pristine_copy`); it is written by the same safe path as a copy
+    restore — the tool checks it, the current text is kept as a copy first, a
+    failed write is rolled back. Only a file BOB lists for *tool* (never the
+    caller's own), gated like the other writes (B-107); refused when the file is
+    not drifted, or no offline original was found."""
+    from bob import team
+    f = _listed(tool, path)
+    if not _root():
+        raise ConfigError("needs_root")
+    _require_caller_full_sudo()        # v0.55.0 (B-107)
+    if not safe_path(str(f.path)):
+        raise ConfigError("unsafe_path", path=str(f.path))
+    origin = package_origin(f)
+    if origin.state != "drifted":
+        raise ConfigError("not_drifted", path=str(f.path))
+    copy = pristine_copy(f, origin)
+    if copy.data is None:
+        raise ConfigError("no_origin", path=str(f.path))
+    if not team.gate(ATTRIBUTES[tool], "config_restore", t, ask=ask, say=say):
+        return Outcome("refused_team")
+    try:
+        before_stat = os.stat(f.path)
+        original = _read(f.path)
+    except OSError as exc:
+        raise ConfigError("unreadable", path=str(f.path), reason=exc.strerror or str(exc)) from None
+    return _apply(f, original, before_stat, copy.data, "restore", t, say, copy_name=copy.source)
 
 
 def _deletable_file(f: File) -> bool:

@@ -499,7 +499,9 @@ def _edits(stdscr, curses, t, has_color, last: "Path | None") -> str:
         rows: "list[int]" = []
         for i, f in enumerate(items):
             rows.append(len(body))
-            body.append((f"  {i + 1:>2}  {f.label}", "body"))
+            # v0.59.0 (B-124) — ⚠ + the warn tone mark each row as a finding
+            # (the state BOB measured, to set right), not a setting to adopt.
+            body.append((f"  {i + 1:>2}  ⚠ {f.label}", "warn"))
         body_h = max(1, h - _chrome.BODY_TOP - _chrome.chrome_height(t, _EDITS_KEYS, w))
         _fl._draw(stdscr, curses, t, title, body, _EDITS_KEYS, has_color,
                   _fl._follow(rows[cursor], 0, body_h), rows[cursor], status)
@@ -558,7 +560,9 @@ def _fixes(stdscr, curses, t, has_color, choices: Choices, last: "Path | None") 
                     why = t("audit_tui.fixes_manual")
                 else:
                     why = t("audit_tui.reason." + (F.plan(f["cmd"])[1] or "shell"))
-                out.append(("    · " + f["message"] + f" ({why})", "body"))
+                # v0.59.0 (B-124) — ⚠ + warn tone, as on the edits screen: each
+                # line is a finding (the measured state), not a setting to adopt.
+                out.append(("    ⚠ " + f["message"] + f" ({why})", "warn"))
                 if f["cmd"]:
                     out.append(("      " + f["cmd"], "verbatim"))
         return out

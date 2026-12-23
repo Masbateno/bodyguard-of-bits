@@ -252,7 +252,7 @@ def test_what_bob_does_not_run_says_why(terminal, folder, steps_run):
     scr = run(DOWN, DOWN, ENTER, ESC, "q")
     fixes_screen = " ".join(next(f for f in scr.frames if "The fixes of" in f).split())
     assert "The firewall is off (BOB does not run it: it can cut the access to this host" in fixes_screen
-    assert "Its fixes: 1 to apply, 1 to read, 1 not run" in " ".join(scr.frames[0].split())
+    assert "Its fixes: 1 to apply, 1 to read, 1 outside auto" in " ".join(scr.frames[0].split())
 
 
 def test_a_step_is_shown_quoted_as_it_runs(terminal, folder, steps_run):

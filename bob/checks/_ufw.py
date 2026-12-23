@@ -565,6 +565,14 @@ def outward_interfaces(addr_output: str, routes_v4: str, routes_v6: "str | None"
     return {False: frozenset(found[False]), True: frozenset(found[True]) if routes_v6 is not None else None}
 
 
+def status_verbose() -> str:
+    """v0.59.0 (B-126 lot 2) — the raw ``ufw status verbose`` output, read for
+    ``bob --manage-config``'s ufw screen, or ``""`` when it could not be read
+    (ufw needs root: a de-privileged session gets nothing, said as not read)."""
+    from bob.checks._run import _run
+    return _run("ufw", "status", "verbose")
+
+
 def read_outward_interfaces() -> "dict[bool, frozenset[str] | None] | None":
     """:func:`outward_interfaces` of this host; None when the addresses or the
     IPv4 routes could not be read."""

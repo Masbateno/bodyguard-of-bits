@@ -766,6 +766,7 @@
       "config_edit": "modifier le fichier",
       "copies": "copies",
       "restore": "restaurer une copie",
+      "origin": "original du paquet",
       "path": "chemin de l'outil",
       "run": "lancer",
       "key_comment": "commentaire de la clé",
@@ -838,6 +839,7 @@
       "svc_view_mine": "vue : ma sélection",
       "select_button": "appuyer",
       "assist_module": "tenir à l'écart / laisser charger",
+      "assist_rule": "ajouter / retirer",
       "delete_kernel": "retirer le noyau",
       "peer_notepad": "bloc-notes",
       "toggle_rights": "droits suivants",
@@ -5969,6 +5971,10 @@
       "title": "Une copie",
       "body": "Le texte d'une copie, ou sa comparaison avec le fichier. Échap revient aux copies."
     },
+    "config_origin": {
+      "title": "Original du paquet",
+      "body": "Comment ce fichier se compare à ce que son paquet a livré, lu hors-ligne — jamais depuis le réseau.\n- La dérive est vérifiée par le propre vérificateur du gestionnaire de paquets (dpkg --verify, rpm -Vf) ; l'original est cherché sur le disque (l'arbre factory du système, /usr/etc) et dans le .deb encore en cache apt.\n- Quand le fichier a dérivé et qu'un original a été trouvé, le diff le montre (- l'original, + le fichier), et r rend cet original au fichier : vérifié avant, le texte actuel gardé en copie, écrit au journal admin.\n- Aucun paquet ne possède le fichier, rien n'a pu être vérifié hors-ligne, ou aucune copie de l'original n'a été trouvée : c'est dit, et aucune restauration n'est offerte. Une restauration annule vos modifications du fichier — y compris voulues."
+    },
     "ssh_menu": {
       "title": "SSH",
       "body": "SSH sur cette machine :\n- 1 Fichiers : les fichiers de configuration que lisent ssh et sshd (serveur, client, les vôtres), ouverts et modifiés sans risque.\n- 2 Vos clés : les clés de votre ~/.ssh — ce qu'est chacune, où elle sert ici et, quand BOB l'a créée, quand, par qui et pour quoi ; créées, changées et retirées ici.\n- 3 Clés autorisées sur ce compte : votre ~/.ssh/authorized_keys, ligne par ligne.\n- 4 Les clés de l'hôte : /etc/ssh/ssh_host_* ; d supprime celles choisies (root, une copie restaurable gardée d'abord).\n- 5 Base de connaissances : ce que fait chaque directive de sshd et de ssh, à côté de ce que cet hôte applique (mesuré à l'ouverture de sa fiche)."
@@ -6281,6 +6287,26 @@
       "title": "Le script du superutilisateur",
       "body": "Ce que BOB va écrire dans son script, l'empreinte à la place du mot de passe, et ce que cela change au démarrage. y l'écrit (sh -n et grub-script-check d'abord) ; puis la fabrication de grub.cfg est proposée, lancée seulement si vous confirmez."
     },
+    "nftables_rules": {
+      "title": "Règles nftables",
+      "body": "Les règles de durcissement que BOB connaît pour nftables, chacune lue dans le script comme l'audit la lit : présente, absente, ou inconnue (pas de chaîne de base sur le hook à modifier).\n- Entrée : ce qu'est la règle, pourquoi, le danger.\n- a l'ajoute à /etc/nftables.conf (absente) ou la retire (présente) ; une politique d'entrée restrictive garde d'abord votre voie d'accès (loopback, trafic établi, découverte de voisins ICMPv6, les ports SSH).\nSeul le fichier est modifié ici, le texte vérifié par nft -c -f ; l'appliquer au pare-feu en cours est une étape à part (elle peut vous verrouiller dehors)."
+    },
+    "nftables_rule": {
+      "title": "Une règle nftables",
+      "body": "Ce qu'est la règle, pourquoi elle durcit l'hôte, ce que son basculement peut casser ; puis son état dans le fichier et ce que a fera."
+    },
+    "nftables_review": {
+      "title": "Avant d'écrire (nftables)",
+      "body": "La différence entre le fichier et ce qui sera écrit.\n- y l'écrit, le texte vérifié par nft -c -f d'abord.\n- L'appliquer au pare-feu en cours n'est pas fait ici : c'est une étape à part, sous repli minuté.\n- Échap revient en arrière."
+    },
+    "ufw_actions": {
+      "title": "Actions ufw",
+      "body": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant (lecture nécessitant root ; sinon montrée comme non mesurée) : activée, non activée, ou non lue.\n- Entrée : ce qu'est l'action, pourquoi, le danger, et la commande ufw qui l'applique.\n- BOB montre la commande, il ne la lance pas ici ; l'appliquer au pare-feu en cours est une étape à part, sous repli minuté. La commande d'une action à risque de verrouillage autorise d'abord les ports SSH."
+    },
+    "ufw_action": {
+      "title": "Une action ufw",
+      "body": "Ce qu'est l'action, pourquoi elle durcit l'hôte, ce qu'elle peut casser ; son état dans ufw maintenant ; et la commande ufw qui l'applique (montrée, jamais lancée ici). Une action à risque de verrouillage demande d'abord les ports SSH, pour que la commande garde votre voie d'accès."
+    },
     "services_menu": {
       "title": "Services",
       "body": "Les gestionnaires de services que BOB lit (F8) : systemd et OpenRC, une entrée chacun.\n- Chacun dit s'il gère les services de cet hôte : systemd quand il tourne en PID 1 (/run/systemd/system) et que systemctl est là ; OpenRC quand il a tourné à ce démarrage (/run/openrc) et que rc-service est là.\n- Entrée ou 1-2 ouvre les services de celui sous le curseur ; un absent ici le dit, et ne liste rien.\nLes deux sont lus en tant que vous, sans root ; chaque commande est montrée, puis demandée, et passe par votre propre sudo ou doas."
@@ -6390,7 +6416,9 @@
       "samba": "Samba (smb.conf)",
       "cups": "CUPS (cupsd.conf)",
       "kernel": "Noyau (sysctl, modules)",
-      "grub": "GRUB (/etc/default/grub, superutilisateur)"
+      "grub": "GRUB (/etc/default/grub, superutilisateur)",
+      "nftables": "nftables (règles de pare-feu)",
+      "ufw": "ufw (commandes de pare-feu)"
     },
     "role": {
       "main": "fichier principal",
@@ -6443,7 +6471,9 @@
       "no_modprobe": "Pas de modprobe sur cette machine (kmod) : une copie ne peut pas être vérifiée, rien n'est donc modifié.",
       "no_grub": "GRUB n'est pas installé ici (pas de grub-mkconfig).",
       "no_sh": "Pas de sh ici : rien ne peut vérifier un fichier de réglages de GRUB.",
-      "no_grub_check": "grub-script-check n'est pas installé : un script de GRUB ne peut être vérifié ici."
+      "no_grub_check": "grub-script-check n'est pas installé : un script de GRUB ne peut être vérifié ici.",
+      "no_nft": "Pas de nft sur cette machine (nftables) : une copie ne peut être vérifiée, donc rien n'est édité.",
+      "no_ufw": "Pas de ufw sur cette machine : ses actions ne peuvent être montrées."
     },
     "err": {
       "needs_root": "Ce fichier est à root : ouvrez bob --manage-config avec sudo.",
@@ -6469,7 +6499,9 @@
       "rollback_unarmed_skipped": "Le retour arrière minuté n'a pas pu être armé ({reason}), et le fichier a changé depuis que BOB l'a écrit : laissé tel quel, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière.",
       "rollback_unarmed_failed": "Le retour arrière minuté n'a pas pu être armé ({reason}), ni l'ancien texte rendu : le nouveau texte reste, sshd non rechargé. Il prendra effet à son prochain rechargement ou redémarrage, sans retour arrière — voir le journal d'administration.",
       "not_deletable": "{path} n'est pas un drop-in de configuration que BOB peut supprimer (seules les sources apt sous /etc/apt/sources.list.d, ou les *.conf ssh sous /etc/ssh/sshd_config.d ou /etc/ssh/ssh_config.d ; jamais un fichier principal).",
-      "not_a_host_key": "{name} n'est pas une clé hôte que BOB peut supprimer (seulement ssh_host_* dans /etc/ssh)."
+      "not_a_host_key": "{name} n'est pas une clé hôte que BOB peut supprimer (seulement ssh_host_* dans /etc/ssh).",
+      "not_drifted": "{path} ne diffère plus de ce que son paquet a livré : rien à restaurer.",
+      "no_origin": "{path} : aucune copie de ce que le paquet a livré n'a été trouvée hors-ligne — rien vers quoi restaurer."
     },
     "done": {
       "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",
@@ -6497,7 +6529,8 @@
     "reload_modprobe": "Ses lignes valent au prochain chargement du module ; un module chargé maintenant le reste jusqu'à son déchargement ou au prochain démarrage. Un initramfs garde sa propre copie de modprobe.d (mkinitramfs, d'initramfs-tools, la copie) : BOB ne le refait pas — update-initramfs -u le refait.",
     "reload_grub_no_cfg": "Aucun grub.cfg à refaire n'a été trouvé : lancez vous-même update-grub ou grub-mkconfig -o <grub.cfg>.",
     "takes_effect_reboot": "Le noyau en cours garde son menu de démarrage et sa ligne de commande jusqu'au prochain démarrage : redémarrez pour que cela prenne effet.",
-    "takes_effect_initramfs": "Si cette option est lue au démarrage précoce depuis l'initramfs, elle n'y tient qu'après reconstruction de l'initramfs (update-initramfs -u, ou dracut -f) et redémarrage de l'hôte."
+    "takes_effect_initramfs": "Si cette option est lue au démarrage précoce depuis l'initramfs, elle n'y tient qu'après reconstruction de l'initramfs (update-initramfs -u, ou dracut -f) et redémarrage de l'hôte.",
+    "reload_nftables_armed": "Appliquer ce fichier remplace le pare-feu en cours et peut vous verrouiller dehors : BOB ne le recharge pas ici. L'application à chaud est une étape à part, sous un retour arrière minuté qui remet l'ancien ruleset sauf confirmation de votre accès."
   },
   "config_ui": {
     "title": "Fichiers de configuration",
@@ -6517,7 +6550,8 @@
       "samba": "smb.conf et ce qu'il inclut — lu par le serveur comme par les outils clients de Samba. Chaque modification est vérifiée par testparm avant d'être écrite — ses avertissements aussi (il sort en 0 sur un paramètre inconnu).",
       "cups": "cupsd.conf (le serveur d'impression : ce qu'il écoute, qui peut imprimer et administrer) et cups-files.conf (ses fichiers et ses groupes). Chaque nouveau texte est vérifié par cupsd -t, ses avertissements comptés ; printers.conf est à cupsd, jamais modifié ici.",
       "kernel": "Les réglages du noyau (/etc/sysctl.conf, /etc/sysctl.d) et ses modules (/etc/modprobe.d). Un texte sysctl est vérifié par BOB (sysctl.d(5) : nom = valeur), un texte modprobe par modprobe -C ; les fichiers du système (/usr/lib) sont lus, jamais modifiés ici.",
-      "grub": "Les réglages de GRUB (/etc/default/grub, grub.d), ses scripts personnalisés et le superutilisateur que pose BOB. Un fichier de réglages est vérifié par sh -n, un script par sh -n et grub-script-check ; grub.cfg n'est refait que si vous confirmez."
+      "grub": "Les réglages de GRUB (/etc/default/grub, grub.d), ses scripts personnalisés et le superutilisateur que pose BOB. Un fichier de réglages est vérifié par sh -n, un script par sh -n et grub-script-check ; grub.cfg n'est refait que si vous confirmez.",
+      "nftables": "L'unique script nftables que charge le service (/etc/nftables.conf, ou là où son unité le nomme). Chaque modification est vérifiée par nft -c -f avant d'être écrite. L'appliquer au pare-feu en cours peut vous verrouiller dehors : c'est une étape à part, sous repli minuté — jamais un simple rechargement ici."
     },
     "path_set": "Fichier principal choisi ici : {path} (p le change ; l'audit le lit aussi).",
     "not_added": "{path} n'est pas un fichier ajouté ici : seuls ceux-là se retirent de la liste.",
@@ -6551,6 +6585,19 @@
     "same_as_file": "Cette copie est le fichier tel qu'il est maintenant.",
     "compare_title": "comparée au fichier",
     "confirm_restore": "Rendre à {path} son texte du {at} (vérifié avant, son texte actuel gardé) ?",
+    "origin_title": "original du paquet",
+    "origin_drifted": "Diffère de ce que le paquet a livré ({package}).",
+    "origin_source": "Original trouvé : {source} ({detail}).",
+    "origin_no_copy": "Diffère du paquet, mais aucune copie de l'original n'a été trouvée hors-ligne — rien vers quoi restaurer.",
+    "origin_pristine": "Identique à ce que le paquet a livré : aucune dérive.",
+    "origin_unowned": "Ce fichier n'appartient à aucun paquet.",
+    "origin_unverifiable": "Vérification impossible : aucun gestionnaire de paquets ne répond pour ce fichier hors-ligne ici.",
+    "origin_src": {
+      "factory": "l'arbre factory du système",
+      "usr-etc": "la copie vendeur de /usr/etc",
+      "deb-cache": "le .deb gardé en cache par apt"
+    },
+    "confirm_restore_origin": "Rendre à {path} ce que le paquet a livré ? Son texte actuel est gardé en copie d'abord.",
     "needs_terminal": "La modification demande un terminal : lancez bob --manage-config dans un terminal (avec sudo pour les fichiers de root).",
     "group": {
       "ssh_server": "Configuration du serveur",
@@ -6570,7 +6617,8 @@
       "kernel_sysctl": "Réglages du noyau (sysctl)",
       "kernel_modprobe": "Modules du noyau (modprobe)",
       "grub_settings": "Réglages de GRUB",
-      "grub_scripts": "Scripts de GRUB"
+      "grub_scripts": "Scripts de GRUB",
+      "nftables": "Script du pare-feu"
     },
     "service_reads_other": "{path} est le fichier audité ici, mais le service lit {used} (son unité systemd) : ce que vous changez ici ne l'atteint pas tant qu'il n'est pas démarré avec ce fichier.",
     "rollback_line": "Retour arrière minuté après le rechargement de sshd (tout fichier de sshd écrit ici) : {seconds} s (t le change).",
@@ -6584,6 +6632,108 @@
     "delete_files_head": "Les fichiers de configuration que vous pouvez supprimer. Espace en marque un, a marque tout ; une copie restaurable de chacun est conservée.",
     "confirm_delete_files": "Supprimer {count} fichier(s) de configuration ? Une copie restaurable de chacun est conservée d'abord.",
     "deleted": "{count} fichier(s) de configuration supprimé(s)."
+  },
+  "nft_kb": {
+    "loopback": {
+      "what": "Accepter le trafic sur l'interface de boucle locale (lo).",
+      "why": "Les services et outils locaux dialoguent via 127.0.0.1/::1 ; une politique d'entrée restrictive qui n'accepte pas lo d'abord les casse.",
+      "danger": "La retirer, sous une politique drop, peut couper les services locaux les uns des autres."
+    },
+    "conntrack": {
+      "what": "Accepter les paquets des connexions établies et liées.",
+      "why": "Sans elle, une politique d'entrée restrictive jette les réponses aux connexions que l'hôte a lui-même ouvertes — mises à jour, DNS, toute session sortante.",
+      "danger": "La retirer, sous une politique drop, casse les connexions sortantes de l'hôte."
+    },
+    "icmpv6_nd": {
+      "what": "Accepter les messages de découverte de voisins ICMPv6 dont IPv6 a besoin.",
+      "why": "IPv6 s'appuie sur la sollicitation et l'annonce de voisins comme IPv4 sur ARP ; les jeter casse IPv6 sur le lien.",
+      "danger": "La retirer, sous une politique drop, peut casser la connectivité IPv6."
+    },
+    "input_drop": {
+      "what": "Refuser le trafic entrant par défaut (politique d'entrée drop).",
+      "why": "Une politique d'entrée en refus par défaut est l'ossature du pare-feu : seul ce qui est explicitement accepté entre.",
+      "danger": "Appliquée au pare-feu en cours sans garder votre voie d'accès, elle vous verrouille dehors. BOB insère d'abord la voie d'accès (loopback, trafic établi, découverte de voisins ICMPv6, les ports SSH) et ne l'applique jamais en direct ici."
+    },
+    "forward_drop": {
+      "what": "Refuser le trafic transféré par défaut (politique forward drop).",
+      "why": "Un hôte qui n'est pas un routeur ne devrait pas transférer de paquets ; une politique forward en refus par défaut l'empêche d'être utilisé comme tel.",
+      "danger": "Sur un routeur ou un hôte de conteneurs qui doit transférer, cela casse ce transfert."
+    }
+  },
+  "nft_kb_ui": {
+    "intro": "Les règles de durcissement que BOB connaît pour nftables, chacune lue dans ce script. a ajoute une règle au fichier ou la retire ; seul le fichier est modifié ici.",
+    "armed_note": "Appliquer un changement au pare-feu en cours est une étape à part — elle peut vous verrouiller dehors — et n'est pas faite ici.",
+    "group": {
+      "input": "Chaîne d'entrée",
+      "forward": "Chaîne de transfert"
+    },
+    "col_now": "dans ce fichier :",
+    "state": {
+      "present": "présente",
+      "absent": "absente",
+      "unknown": "pas de chaîne de base"
+    },
+    "head_doc": "Ce que c'est",
+    "head_measured": "Dans ce fichier",
+    "label": {
+      "why": "Pourquoi :",
+      "danger": "Danger :"
+    },
+    "lockout": "Ce changement peut couper l'opérateur : BOB garde d'abord la voie d'accès et ne l'applique que sous un repli minuté (pas ici).",
+    "now": "Ce fichier : {state}",
+    "hint": {
+      "present": "a la retire du fichier.",
+      "absent": "a l'ajoute au fichier.",
+      "unknown": "Pas de chaîne de base sur ce hook à modifier : BOB modifie une chaîne déjà là, il n'en crée pas."
+    },
+    "no_chain": "Pas de chaîne de base {hook} dans ce fichier : BOB modifie une chaîne déjà là, il n'en crée pas.",
+    "no_ssh_ports": "Les ports SSH sont inconnus : un drop qui pourrait couper sshd n'est pas écrit.",
+    "ssh_ports_prompt": "Ports TCP à garder joignables (SSH), séparés par des espaces",
+    "bad_ports": "Aucun port valide donné : rien de fait.",
+    "nothing": "Le fichier se lit déjà comme demandé : rien à écrire.",
+    "review_foot": "y écrit le fichier (vérifié par nft -c -f d'abord). L'appliquer au pare-feu en cours est une étape à part, sous repli minuté — pas faite ici.",
+    "unreadable": "{path} ne peut être lu : rien de fait."
+  },
+  "ufw_kb": {
+    "enable": {
+      "what": "Activer le pare-feu (ufw enable).",
+      "why": "Un ufw inactif ne filtre rien : chaque port en écoute est ouvert à quiconque peut l'atteindre.",
+      "danger": "L'activer au défaut d'ufw (deny incoming) peut couper votre session SSH. La commande de BOB autorise d'abord les ports SSH, puis active."
+    },
+    "deny_incoming": {
+      "what": "Refuser le trafic entrant par défaut (ufw default deny incoming).",
+      "why": "Le refus par défaut est l'ossature du pare-feu : seul ce qui est explicitement autorisé entre.",
+      "danger": "Le poser sans autoriser d'abord vos ports SSH vous coupe. La commande de BOB autorise les ports SSH, puis pose la politique."
+    },
+    "logging": {
+      "what": "Activer la journalisation ufw (ufw logging low).",
+      "why": "Sans journalisation, le trafic bloqué et autorisé ne laisse aucune trace : une attaque ou une erreur de configuration est invisible après coup.",
+      "danger": "Aux niveaux élevés la journalisation peut être bruyante ; low est le défaut mesuré."
+    }
+  },
+  "ufw_ui": {
+    "home_actions": "{count} actions de durcissement",
+    "intro": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant. Entrée montre ce que c'est et la commande qui l'applique.",
+    "not_read": "L'état d'ufw n'a pu être lu (ufw nécessite root) : l'état ci-dessous n'est pas mesuré. Lancez bob en root pour le lire.",
+    "apply_note": "BOB ne lance pas ces commandes ici — il les montre. Les appliquer au pare-feu en cours est une étape à part, sous repli minuté.",
+    "col_now": "dans ufw :",
+    "state": {
+      "present": "activée",
+      "absent": "non activée",
+      "unknown": "non lu"
+    },
+    "head_doc": "Ce que c'est",
+    "head_measured": "Dans ufw maintenant",
+    "label": {
+      "why": "Pourquoi :",
+      "danger": "Danger :"
+    },
+    "lockout": "Cette action peut couper l'opérateur : la commande de BOB garde d'abord les ports SSH, et l'application à chaud (lot 3) passe sous un repli minuté.",
+    "now": "ufw maintenant : {state}",
+    "head_command": "La commande qui l'applique",
+    "not_run": "Montrée seulement — BOB ne la lance pas ici.",
+    "no_ssh_ports": "Aucun port SSH donné : la commande qui garde votre voie d'accès n'est pas montrée (un changement qui pourrait couper sshd n'est pas un correctif).",
+    "ssh_ports_prompt": "Ports TCP à garder joignables (SSH), séparés par des espaces"
   },
   "ssh_keys_ui": {
     "born": "créé le {date} à {time}",
@@ -7374,7 +7524,7 @@
     "row_report": "Dernier rapport : {name} ({folder}) — Entrée l'ouvre",
     "row_no_report": "Aucun rapport encore : un audit lancé ici en écrit un.",
     "row_no_fixes": "Ses correctifs : aucun avant un rapport.",
-    "row_fixes": "Ses correctifs : {auto} à appliquer, {reads} à lire, {other} non lancé(s) — Entrée pour choisir",
+    "row_fixes": "Ses correctifs : {auto} à appliquer, {reads} à lire, {other} hors auto — Entrée pour choisir",
     "row_fixes_unkept": "Ses correctifs : non gardés avec ce rapport (écrit avant la 0.49.0, ou son état n'a pas pu être écrit).",
     "row_fixes_none": "Ses correctifs : aucun dans ce rapport.",
     "row_edits": "Ses constats à corriger : {count} — Entrée pour en corriger un dans --manage-config",
@@ -7404,8 +7554,8 @@
     "ended": "L'audit a fini avec le code {code} ({meaning}) : {name}.",
     "fixes_title": "Les correctifs de {name}",
     "fixes_head": "{count} correctif(s) que --fix --apply lance, une fois demandé(s). Espace marque ; x applique les marqués (sinon celui sous le curseur) à partir d'un audit refait, chaque commande demandée à nouveau.",
-    "fixes_none": "Aucun que BOB lance.",
-    "fixes_other": "{count} que BOB ne lance pas :",
+    "fixes_none": "Aucun correctif automatique.",
+    "fixes_other": "{count} hors de l'action automatique de BOB — à corriger vous-même :",
     "fixes_manual": "pas de commande : à la main",
     "fixes_no_key": "Ces correctifs ne portent pas de clé de constat : appliquez-les avec bob --fix --apply.",
     "fix_what_runs": "Un audit refait d'abord, puis les commandes de ce(s) {count} constat(s) seulement, chacune demandée une par une (y/n) et écrite au journal des correctifs ; -y n'est jamais donné. BOB se met en pause ; {tool} demande ici le mot de passe que ses règles exigent, s'il en faut un.",
@@ -7414,7 +7564,7 @@
     "back_to_bob": "— Code {code}. Entrée : retour à BOB —",
     "fixes_steps": "(en {count} étapes, chacune demandée)",
     "edits_title": "Corriger un constat de {name}",
-    "edits_head": "{count} constat(s) qu'une édition assistée peut corriger. Entrée ouvre celui sous le curseur dans --manage-config, sur le fichier qui porte sa directive — une copie restaurable est gardée d'abord.",
+    "edits_head": "{count} constat(s) du dernier rapport — l'état actuel que BOB a mesuré, à corriger (pas un réglage conseillé). Chaque ligne est marquée ⚠. Entrée ouvre celui sous le curseur dans --manage-config, sur le fichier qui porte sa directive — une copie restaurable est gardée d'abord.",
     "edits_none": "Aucun constat de ce rapport n'a d'édition assistée (ils ne fixent aucune directive d'un fichier géré).",
     "edits_no_file": "Le fichier de ce constat n'est pas présent sur cet hôte.",
     "fixes_reads": "{count} lecture(s) — des commandes que BOB classe comme diagnostics, non comme changements : x lance celle sous le curseur sur le terminal, par votre propre sudo ou doas, chaque étape montrée d'abord.",

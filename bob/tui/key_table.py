@@ -77,6 +77,7 @@ SCREENS: "tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]" = (
                          "bob.tui.config:_KERNEL_FILE_KEYS", "bob.tui.config:_GRUB_FILE_KEYS")),
         ("config_copies", ("bob.tui.config:_COPIES_KEYS",)),
         ("config_copy", ("bob.tui.config:_READ_KEYS",)),
+        ("config_origin", ("bob.tui.config:_ORIGIN_KEYS", "bob.tui.config:_ORIGIN_RESTORE_KEYS")),
         ("ssh_menu", ("bob.tui.ssh_keys:_MENU_KEYS",)),
         ("ssh_keys", ("bob.tui.ssh_keys:_LIST_KEYS",)),
         ("ssh_key", ("bob.tui.ssh_keys:_SHEET_KEYS",)),
@@ -150,6 +151,8 @@ SCREENS: "tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]" = (
         ("audit_sections", ("bob.tui.team:_CHECK_KEYS",)),
         ("audit_fixes", ("bob.tui.audit:_FIX_KEYS", "bob.tui.audit:_FIX_MARKED_KEYS",
                          "bob.tui.audit:_FIX_READS_KEYS", "bob.tui.audit:_FIX_NONE_KEYS")),
+        # v0.59.0 (B-124) — the audit's editable-findings list → --manage-config.
+        ("audit_edits", ("bob.tui.audit:_EDITS_KEYS",)),
     )),
     # v0.51.0 (B-076) — the services (F8).
     ("services", (

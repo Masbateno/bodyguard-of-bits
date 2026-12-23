@@ -1,0 +1,16 @@
+{
+  "note": "v0.59.0 (B-126 lot 1, decided with the user 23 December 2026) — the nftables hardening rules bob --manage-config knows, a closed catalogue aligned on the audit's own findings. The unit is a rule (or a chain's policy), not a directive=value: nftables is not sysctl. Each entry maps to the audit findings it answers (the bridge, B-124). Recognizers live in bob.checks.iptables_nftables, reused from the audit (proven in network namespaces); this file carries only the declarative binding. Texts are in the locales (nft_kb.<key>.what/.why/.danger, added in lot 4). kind: rule | policy. lockout: the apply must preserve the operator's way in and go through arm_ruleset (lot 3). needs: the parameters the apply asks for (ssh_ports). Closed on purpose: an open rule editor would write rulesets the audit cannot read back, breaking 'say only what was measured'.",
+  "rules": [
+    {"key": "loopback", "kind": "rule", "hook": "input", "families": ["ip", "inet"],
+     "recognizer": "loopback", "findings": ["firewall_iptables.no_loopback"]},
+    {"key": "conntrack", "kind": "rule", "hook": "input", "families": ["ip", "inet"],
+     "recognizer": "conntrack", "findings": ["firewall_iptables.no_conntrack"]},
+    {"key": "icmpv6_nd", "kind": "rule", "hook": "input", "families": ["inet", "ip6"],
+     "recognizer": "nd", "findings": []},
+    {"key": "input_drop", "kind": "policy", "hook": "input", "families": ["ip", "inet"],
+     "recognizer": "input_policy", "lockout": true, "needs": ["ssh_ports"],
+     "findings": ["firewall_iptables.input_accept"]},
+    {"key": "forward_drop", "kind": "policy", "hook": "forward", "families": ["ip", "inet"],
+     "recognizer": "forward_policy", "findings": ["firewall_iptables.forward_accept"]}
+  ]
+}

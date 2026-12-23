@@ -67,6 +67,14 @@ def test_a_limited_account_cannot_compare_a_copy(root, monkeypatch):
     assert exc.value.key == "needs_full_sudo"
 
 
+def test_a_limited_account_cannot_see_the_origin(root, monkeypatch):
+    # v0.59.0 (B-125) — the origin diff reveals a root-only file's content too.
+    main = ssh_main(root, "Port 22\n")
+    with pytest.raises(CF.ConfigError) as exc:
+        CF.root_origin("ssh", str(main))
+    assert exc.value.key == "needs_full_sudo"
+
+
 def test_unreadable_rules_refuse_the_read_too(root, monkeypatch):
     _full(monkeypatch, None)          # sudo -l could not be read
     main = ssh_main(root, "Port 22\n")

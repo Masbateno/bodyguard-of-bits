@@ -766,6 +766,7 @@
       "config_edit": "edit file",
       "copies": "copies",
       "restore": "restore copy",
+      "origin": "package original",
       "path": "tool's path",
       "run": "run",
       "key_comment": "key comment",
@@ -838,6 +839,7 @@
       "svc_view_mine": "view: my selection",
       "select_button": "press",
       "assist_module": "keep out / let load",
+      "assist_rule": "add / revert",
       "delete_kernel": "remove kernel",
       "peer_notepad": "notepad",
       "toggle_rights": "next rights",
@@ -5969,6 +5971,10 @@
       "title": "A copy",
       "body": "A copy's text, or its comparison with the file. Esc goes back to the copies."
     },
+    "config_origin": {
+      "title": "Package original",
+      "body": "How this file compares to what its package shipped, read offline — never from the network.\n- The drift is checked with the package manager's own verifier (dpkg --verify, rpm -Vf); the original is looked for on disk (the system factory tree, /usr/etc) and in the .deb apt still has cached.\n- When the file drifted and an original was found, the diff shows it (- the original, + the file), and r gives the file that original back: checked first, the current text kept as a copy, written to the admin journal.\n- No package owns the file, nothing could be verified offline, or no copy of the original was found: it says so, and offers no restore. A restore reverts your edits to the file — intended ones included."
+    },
     "ssh_menu": {
       "title": "SSH",
       "body": "SSH on this machine:\n- 1 Files: the configuration files ssh and sshd read (server, client, yours), opened and edited safely.\n- 2 Your keys: the keys in your ~/.ssh — what each is, where it serves here, and, when BOB made it, when, by whom and what for; made, changed and retired here.\n- 3 Keys allowed into this account: your ~/.ssh/authorized_keys, line by line.\n- 4 This host's keys: /etc/ssh/ssh_host_*; d deletes chosen ones (root, a restorable copy kept first).\n- 5 Directives: what each sshd and ssh directive does, beside what this host applies (measured when its panel opens)."
@@ -6281,6 +6287,26 @@
       "title": "The superuser script",
       "body": "What BOB will write in its script, the digest in place of the password, and what it changes at boot. y writes it (sh -n and grub-script-check first); then the making of grub.cfg is proposed, run only if you confirm."
     },
+    "nftables_rules": {
+      "title": "nftables rules",
+      "body": "The hardening rules BOB knows for nftables, each read from the script as the audit reads it: present, absent, or unknown (no base chain on the hook to edit).\n- Enter: what the rule is, why, the danger.\n- a adds it to /etc/nftables.conf (absent) or reverts it (present); a restrictive input policy keeps your way in first (loopback, established traffic, ICMPv6 neighbour discovery, the SSH ports).\nThe file is only edited here, the text checked by nft -c -f; applying it to the running firewall is a step of its own (it can lock you out)."
+    },
+    "nftables_rule": {
+      "title": "An nftables rule",
+      "body": "What the rule is, why it hardens the host, what flipping it can break; then its state in the file and what a will do."
+    },
+    "nftables_review": {
+      "title": "Before writing (nftables)",
+      "body": "The difference between the file and what will be written.\n- y writes it, the text checked by nft -c -f first.\n- Applying it to the running firewall is not done here: it is a step of its own, under a timed rollback.\n- Esc goes back."
+    },
+    "ufw_actions": {
+      "title": "ufw actions",
+      "body": "The hardening actions BOB knows for ufw, each read from ufw now (needs root to read; otherwise shown as not measured): set, not set, or not read.\n- Enter: what the action is, why, the danger, and the ufw command that applies it.\n- BOB shows the command, it does not run it here; applying it to the running firewall is a step of its own, under a timed rollback. A lockout-prone action's command allows the SSH ports first."
+    },
+    "ufw_action": {
+      "title": "A ufw action",
+      "body": "What the action is, why it hardens the host, what it can break; its state in ufw now; and the ufw command that applies it (shown, never run here). A lockout-prone action asks the SSH ports first, so the command keeps your way in."
+    },
     "services_menu": {
       "title": "Services",
       "body": "The service managers BOB reads (F8): systemd and OpenRC, one entry each.\n- Each says whether it manages this host's services: systemd when it runs as PID 1 (/run/systemd/system) and systemctl is there; OpenRC when it ran this boot (/run/openrc) and rc-service is there.\n- Enter or 1-2 opens the services of the one under the cursor; one absent here says so, and lists nothing.\nBoth are read as you, without root; each command is shown, then asked, and runs through your own sudo or doas."
@@ -6390,7 +6416,9 @@
       "samba": "Samba (smb.conf)",
       "cups": "CUPS (cupsd.conf)",
       "kernel": "Kernel (sysctl, modules)",
-      "grub": "GRUB (/etc/default/grub, superuser)"
+      "grub": "GRUB (/etc/default/grub, superuser)",
+      "nftables": "nftables (firewall rules)",
+      "ufw": "ufw (firewall commands)"
     },
     "role": {
       "main": "main file",
@@ -6443,7 +6471,9 @@
       "no_modprobe": "No modprobe on this machine (kmod): a copy cannot be checked, so nothing is edited.",
       "no_grub": "GRUB is not installed here (no grub-mkconfig).",
       "no_sh": "No sh here: nothing can check a GRUB settings file.",
-      "no_grub_check": "grub-script-check is not installed: a GRUB script cannot be checked here."
+      "no_grub_check": "grub-script-check is not installed: a GRUB script cannot be checked here.",
+      "no_nft": "No nft on this machine (nftables): a copy cannot be checked, so nothing is edited.",
+      "no_ufw": "No ufw on this machine: its actions cannot be shown."
     },
     "err": {
       "needs_root": "This file is root's: open bob --manage-config with sudo.",
@@ -6469,7 +6499,9 @@
       "rollback_unarmed_skipped": "The timed rollback could not be armed ({reason}), and the file changed since BOB wrote it: left as it is, sshd not reloaded. It takes effect at its next reload or restart, without a rollback.",
       "rollback_unarmed_failed": "The timed rollback could not be armed ({reason}), nor the former text given back: the new text stays, sshd not reloaded. It takes effect at its next reload or restart, without a rollback — see the admin journal.",
       "not_deletable": "{path} is not a configuration drop-in BOB may delete (only apt sources under /etc/apt/sources.list.d, or ssh *.conf under /etc/ssh/sshd_config.d or /etc/ssh/ssh_config.d; never a main file).",
-      "not_a_host_key": "{name} is not a host key BOB may delete (only ssh_host_* in /etc/ssh)."
+      "not_a_host_key": "{name} is not a host key BOB may delete (only ssh_host_* in /etc/ssh).",
+      "not_drifted": "{path} no longer differs from what its package shipped: nothing to restore.",
+      "no_origin": "{path}: no copy of what the package shipped was found offline — nothing to restore to."
     },
     "done": {
       "copies_off": "No more copies are kept of the files edited.",
@@ -6497,7 +6529,8 @@
     "reload_modprobe": "Its lines hold at the module's next load; a module loaded now stays loaded until it is unloaded or the next boot. An initramfs keeps its own copy of modprobe.d (mkinitramfs, from initramfs-tools, copies it): BOB does not make it again — update-initramfs -u does.",
     "reload_grub_no_cfg": "No grub.cfg to make again was found: run update-grub or grub-mkconfig -o <grub.cfg> yourself.",
     "takes_effect_reboot": "The running kernel keeps its boot menu and command line until the next boot: reboot for this to take effect.",
-    "takes_effect_initramfs": "If this option is read at early boot from the initramfs, it holds there only after the initramfs is rebuilt (update-initramfs -u, or dracut -f) and the host is rebooted."
+    "takes_effect_initramfs": "If this option is read at early boot from the initramfs, it holds there only after the initramfs is rebuilt (update-initramfs -u, or dracut -f) and the host is rebooted.",
+    "reload_nftables_armed": "Applying this file replaces the running firewall and can lock you out: BOB does not reload it here. The live apply is a step of its own, under a timed rollback that puts the former ruleset back unless you confirm your access."
   },
   "config_ui": {
     "title": "Configuration files",
@@ -6517,7 +6550,8 @@
       "samba": "smb.conf and what it includes — read by the server and by Samba's client tools alike. Each edit is checked by testparm before it is written — its warnings too (it exits 0 on an unknown parameter).",
       "cups": "cupsd.conf (the print server: what it listens on, who may print and administer) and cups-files.conf (its files and groups). Each new text is checked by cupsd -t, its warnings counted; printers.conf is cupsd's own, never edited here.",
       "kernel": "The kernel's settings (/etc/sysctl.conf, /etc/sysctl.d) and its modules (/etc/modprobe.d). A sysctl text is checked by BOB (sysctl.d(5): name = value), a modprobe text by modprobe -C; the system's own files (/usr/lib) are read, never edited here.",
-      "grub": "GRUB's settings (/etc/default/grub, grub.d), its custom scripts and the superuser BOB sets. A settings file is checked by sh -n, a script by sh -n and grub-script-check; grub.cfg is made again only when you confirm."
+      "grub": "GRUB's settings (/etc/default/grub, grub.d), its custom scripts and the superuser BOB sets. A settings file is checked by sh -n, a script by sh -n and grub-script-check; grub.cfg is made again only when you confirm.",
+      "nftables": "The one nftables script the service loads (/etc/nftables.conf, or wherever its unit names it). Each edit is checked by nft -c -f before it is written. Applying it to the running firewall can lock you out, so it is a step of its own under a timed rollback — never an ordinary reload here."
     },
     "path_set": "Main file chosen here: {path} (p changes it; the audit reads it too).",
     "not_added": "{path} is not one added here: only those are removed from the list.",
@@ -6551,6 +6585,19 @@
     "same_as_file": "This copy is the file as it is now.",
     "compare_title": "compared with the file",
     "confirm_restore": "Give {path} back its text of {at} (checked first, its current text kept)?",
+    "origin_title": "package original",
+    "origin_drifted": "Differs from what the package shipped ({package}).",
+    "origin_source": "Original found: {source} ({detail}).",
+    "origin_no_copy": "Differs from the package, but no copy of the original was found offline — nothing to restore to.",
+    "origin_pristine": "Matches what the package shipped: no drift.",
+    "origin_unowned": "No package owns this file.",
+    "origin_unverifiable": "Cannot be checked: no package manager here answers for this file offline.",
+    "origin_src": {
+      "factory": "the system factory tree",
+      "usr-etc": "the /usr/etc vendor copy",
+      "deb-cache": "the .deb apt has cached"
+    },
+    "confirm_restore_origin": "Give {path} back what the package shipped? Its current text is kept as a copy first.",
     "needs_terminal": "Editing needs a terminal: run bob --manage-config in one (with sudo for root's files).",
     "group": {
       "ssh_server": "Server configuration",
@@ -6570,7 +6617,8 @@
       "kernel_sysctl": "Kernel settings (sysctl)",
       "kernel_modprobe": "Kernel modules (modprobe)",
       "grub_settings": "GRUB's settings",
-      "grub_scripts": "GRUB's scripts"
+      "grub_scripts": "GRUB's scripts",
+      "nftables": "Firewall script"
     },
     "service_reads_other": "{path} is the file audited here, but the service reads {used} (its systemd unit): what you change here does not reach it until it is started with this file.",
     "rollback_line": "Timed rollback after sshd's reload (every sshd file written here): {seconds} s (t changes it).",
@@ -6584,6 +6632,108 @@
     "delete_files_head": "The configuration files you may delete. Space marks one, a marks all; a restorable copy of each is kept.",
     "confirm_delete_files": "Delete {count} configuration file(s)? A restorable copy of each is kept first.",
     "deleted": "{count} configuration file(s) deleted."
+  },
+  "nft_kb": {
+    "loopback": {
+      "what": "Accept traffic on the loopback interface (lo).",
+      "why": "Local services and tools talk over 127.0.0.1/::1; a restrictive input policy that does not accept lo first breaks them.",
+      "danger": "Reverting it, under a drop policy, can cut local services off from one another."
+    },
+    "conntrack": {
+      "what": "Accept the packets of established and related connections.",
+      "why": "Without it, a restrictive input policy drops the replies to the connections the host itself opened — updates, DNS, every outbound session.",
+      "danger": "Reverting it, under a drop policy, breaks the host's own outbound connections."
+    },
+    "icmpv6_nd": {
+      "what": "Accept the ICMPv6 neighbour-discovery messages IPv6 needs.",
+      "why": "IPv6 relies on neighbour solicitation and advertisement the way IPv4 relies on ARP; dropping them breaks IPv6 on the link.",
+      "danger": "Reverting it, under a drop policy, can break IPv6 connectivity."
+    },
+    "input_drop": {
+      "what": "Refuse incoming traffic by default (input policy drop).",
+      "why": "A default-deny input policy is the firewall's backbone: only what is explicitly accepted gets in.",
+      "danger": "Applied to the running firewall without keeping your way in, it locks you out. BOB inserts the way in first (loopback, established traffic, ICMPv6 neighbour discovery, the SSH ports) and never applies it live here."
+    },
+    "forward_drop": {
+      "what": "Refuse forwarded traffic by default (forward policy drop).",
+      "why": "A host that is not a router should not forward packets; a default-deny forward policy stops it being used as one.",
+      "danger": "On a router or a container host that must forward, this breaks that forwarding."
+    }
+  },
+  "nft_kb_ui": {
+    "intro": "The hardening rules BOB knows for nftables, each read from this script. a adds a rule to the file or reverts it; the file alone is edited here.",
+    "armed_note": "Applying a change to the running firewall is a step of its own — it can lock you out — and is not done here.",
+    "group": {
+      "input": "Input chain",
+      "forward": "Forward chain"
+    },
+    "col_now": "in this file:",
+    "state": {
+      "present": "present",
+      "absent": "absent",
+      "unknown": "no base chain"
+    },
+    "head_doc": "What it is",
+    "head_measured": "In this file",
+    "label": {
+      "why": "Why:",
+      "danger": "Danger:"
+    },
+    "lockout": "This change can cut the operator off: BOB keeps the way in first and applies it only under a timed rollback (not here).",
+    "now": "This file: {state}",
+    "hint": {
+      "present": "a reverts it from the file.",
+      "absent": "a adds it to the file.",
+      "unknown": "No base chain on this hook to edit: BOB edits a chain already there, it does not create one."
+    },
+    "no_chain": "No {hook} base chain in this file: BOB edits a chain already there, it does not create one.",
+    "no_ssh_ports": "The SSH ports are unknown: a drop that might cut sshd is not written.",
+    "ssh_ports_prompt": "TCP ports to keep reachable (SSH), space-separated",
+    "bad_ports": "No valid port given: nothing done.",
+    "nothing": "The file already reads as asked: nothing to write.",
+    "review_foot": "y writes the file (checked by nft -c -f first). Applying it to the running firewall is a step of its own, under a timed rollback — not done here.",
+    "unreadable": "{path} cannot be read: nothing done."
+  },
+  "ufw_kb": {
+    "enable": {
+      "what": "Turn the firewall on (ufw enable).",
+      "why": "An inactive ufw filters nothing: every listening port is open to anyone who can reach it.",
+      "danger": "Turning it on at ufw's default (deny incoming) can cut your SSH session. BOB's command allows the SSH ports first, then enables."
+    },
+    "deny_incoming": {
+      "what": "Refuse incoming traffic by default (ufw default deny incoming).",
+      "why": "Default-deny is the firewall's backbone: only what is explicitly allowed gets in.",
+      "danger": "Setting it without allowing your SSH ports first cuts you off. BOB's command allows the SSH ports, then sets the policy."
+    },
+    "logging": {
+      "what": "Turn ufw logging on (ufw logging low).",
+      "why": "Without logging, blocked and allowed traffic leaves no trace: an attack or a misconfiguration is invisible after the fact.",
+      "danger": "At high levels logging can be noisy; low is the measured default."
+    }
+  },
+  "ufw_ui": {
+    "home_actions": "{count} hardening actions",
+    "intro": "The hardening actions BOB knows for ufw, each read from ufw now. Enter shows what it is and the command that applies it.",
+    "not_read": "ufw status could not be read (ufw needs root): the state below is not measured. Run bob as root to read it.",
+    "apply_note": "BOB does not run these commands here — it shows them. Applying them to the running firewall is a step of its own, under a timed rollback.",
+    "col_now": "in ufw now:",
+    "state": {
+      "present": "set",
+      "absent": "not set",
+      "unknown": "not read"
+    },
+    "head_doc": "What it is",
+    "head_measured": "In ufw now",
+    "label": {
+      "why": "Why:",
+      "danger": "Danger:"
+    },
+    "lockout": "This action can cut the operator off: BOB's command keeps the SSH ports first, and the live apply (lot 3) goes under a timed rollback.",
+    "now": "ufw now: {state}",
+    "head_command": "The command that applies it",
+    "not_run": "Shown only — BOB does not run it here.",
+    "no_ssh_ports": "No SSH port given: the command that keeps your way in is not shown (a change that might cut sshd is no fix).",
+    "ssh_ports_prompt": "TCP ports to keep reachable (SSH), space-separated"
   },
   "ssh_keys_ui": {
     "born": "created {date} at {time}",
@@ -7374,7 +7524,7 @@
     "row_report": "Last report: {name} ({folder}) — Enter opens it",
     "row_no_report": "No report yet: an audit run here writes one.",
     "row_no_fixes": "Its fixes: none before a report.",
-    "row_fixes": "Its fixes: {auto} to apply, {reads} to read, {other} not run — Enter to choose",
+    "row_fixes": "Its fixes: {auto} to apply, {reads} to read, {other} outside auto — Enter to choose",
     "row_fixes_unkept": "Its fixes: not kept with this report (written before 0.49.0, or its state could not be written).",
     "row_fixes_none": "Its fixes: none in this report.",
     "row_edits": "Its findings to edit: {count} — Enter to set one right in --manage-config",
@@ -7404,8 +7554,8 @@
     "ended": "The audit ended with code {code} ({meaning}): {name}.",
     "fixes_title": "The fixes of {name}",
     "fixes_head": "{count} fix(es) that --fix --apply runs, once asked. Space marks; x applies the marked ones (else the one under the cursor) out of an audit made afresh, each command asked again.",
-    "fixes_none": "None that BOB runs.",
-    "fixes_other": "{count} BOB does not run:",
+    "fixes_none": "No automatic fix.",
+    "fixes_other": "{count} outside BOB's automatic action — to set right yourself:",
     "fixes_manual": "no command: by hand",
     "fixes_no_key": "These fixes carry no finding key: apply them with bob --fix --apply.",
     "fix_what_runs": "An audit made afresh first, then the commands of these {count} finding(s) only, each asked one by one (y/n) and written to the journal of fixes; -y is never given. BOB pauses; {tool} asks here for the password its rules require, if one is needed.",
@@ -7414,7 +7564,7 @@
     "back_to_bob": "— Code {code}. Enter: back to BOB —",
     "fixes_steps": "(in {count} steps, each asked)",
     "edits_title": "Set a finding of {name} right",
-    "edits_head": "{count} finding(s) an assisted edit can set right. Enter opens the one under the cursor in --manage-config, on the file that holds its directive — a restorable copy is kept first.",
+    "edits_head": "{count} finding(s) from the last report — the current state BOB measured, to set right (not a recommended setting). ⚠ marks each one. Enter opens the one under the cursor in --manage-config, on the file that holds its directive — a restorable copy is kept first.",
     "edits_none": "None of this report's findings has an assisted edit (they set no managed-file directive).",
     "edits_no_file": "The file for this finding is not on this host.",
     "fixes_reads": "{count} read(s) — commands BOB classes as diagnostics, not changes: x runs the one under the cursor on the terminal, through your own sudo or doas, each step shown first.",

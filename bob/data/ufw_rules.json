@@ -1,0 +1,10 @@
+{
+  "note": "v0.59.0 (B-126 lot 2, decided with the user 23 December 2026) — the ufw hardening actions bob --manage-config knows, a closed catalogue aligned on the firewall audit's own findings. ufw is driven by commands, not files: an action is applied by a `ufw` subcommand (atomic, file and live at once), never by editing /etc/ufw/*. Each entry maps to the audit finding it answers (the bridge, B-124). Recognizers read `ufw status verbose` (the audit's own parse, mirrored). Texts in the locales (ufw_kb.<key>.what/.why/.danger, added in lot 4). lockout: the apply can cut the operator off (enable, deny-incoming) — it keeps the SSH ports first and goes under arm_ruleset (lot 3). needs: the parameters the apply asks for (ssh_ports). Closed on purpose, like the nftables catalogue.",
+  "actions": [
+    {"key": "enable", "recognizer": "active", "lockout": true, "needs": ["ssh_ports"],
+     "findings": ["firewall.inactive"]},
+    {"key": "deny_incoming", "recognizer": "incoming_deny", "lockout": true, "needs": ["ssh_ports"],
+     "findings": ["firewall.policy_open"]},
+    {"key": "logging", "recognizer": "logging_on", "findings": ["firewall.logging_off"]}
+  ]
+}

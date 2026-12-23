@@ -119,6 +119,9 @@ CONFIG_EDIT = "config_edit"
 COPIES = "copies"
 RESTORE = "restore"
 PATH = "path"
+#: v0.59.0 (B-125) — o compares a system file with what its package shipped
+#: (offline) and, when it drifted, restores that original.
+ORIGIN = "origin"
 #: v0.46.0 (B-060, decided with the user, 4 December 2026) — x runs the
 #: commands a screen shows (the team's group): their exact words first, then
 #: a confirmation.
@@ -362,6 +365,7 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     CONFIG_EDIT: (ord("e"), ord("E")),
     COPIES: (ord("c"), ord("C")),
     RESTORE: (ord("r"), ord("R")),
+    ORIGIN: (ord("o"), ord("O")),
     PATH: (ord("p"), ord("P")),
     RUN: (ord("x"), ord("X")),
     KEY_COMMENT: (ord("c"), ord("C")),
@@ -412,6 +416,7 @@ _GLYPH = {
     CONFIG_EDIT: "e",
     COPIES: "c",
     RESTORE: "r",
+    ORIGIN: "o",
     PATH: "p",
     RUN: "x",
     KEY_COMMENT: "c",

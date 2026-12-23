@@ -715,6 +715,11 @@ _SCREENS.update({
     "config_files.edit_done": _cf("edit_done", {"token": _token, "text": _edited_text}, dialog=True),
     "config_files.restore_asked": _cf("restore_asked", {"tool": _tool, "path": _text(4096), "name": _text(512)},
                                       dialog=True),
+    # v0.59.0 (B-125, user 23 December 2026) — the drift of a listed file against
+    # its package (read, full-sudo gated like root_text), and giving it back the
+    # package original found offline (a write, gated like the others).
+    "config_files.root_origin": _cf("root_origin", {"tool": _tool, "path": _text(4096)}),
+    "config_files.restore_origin": _cf("restore_origin", {"tool": _tool, "path": _text(4096)}, dialog=True),
     "config_files.reload_written": _cf("reload_written", {"tool": _tool, "command": _reload_argv}, dialog=True),
     "config_files.trace_own": _cf("trace_own", {
         "op": _one_of("edit", "restore"), "tool": _tool, "path": _text(4096), "before": _text(64),

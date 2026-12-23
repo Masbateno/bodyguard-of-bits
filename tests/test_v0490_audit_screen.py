@@ -320,7 +320,7 @@ def test_the_landing_screen_counts_the_last_report_s_fixes(folder):
     report(folder, "bob_2026-12-05_19-00-00.log", FIXES)
     shown = run("q").frames[0]
     assert "Last report: bob_2026-12-05_19-00-00.log" in shown
-    assert "Its fixes: 2 to apply, 0 to read, 2 not run — Enter to choose" in shown
+    assert "Its fixes: 2 to apply, 0 to read, 2 outside auto — Enter to choose" in shown
 
 
 def test_a_report_without_its_fixes_kept_says_so(folder):
@@ -353,7 +353,8 @@ def test_the_marked_fixes_are_applied_out_of_a_fresh_audit_each_asked(terminal, 
     report(folder, "bob_2026-12-05_19-00-00.log", FIXES)
     scr = run(DOWN, DOWN, ENTER, " ", DOWN, " ", "x", "x", "y", "q")
     fixes_screen = next(f for f in scr.frames if "The fixes of bob_2026-12-05_19-00-00.log" in f)
-    assert "2 BOB does not run:" in fixes_screen and "smartctl" not in fixes_screen.split("does not run:")[0]
+    assert "2 outside BOB's automatic action" in fixes_screen and \
+        "smartctl" not in fixes_screen.split("to set right yourself:")[0]
     assert any(" ✔ 1  The firewall is off" in f and " ✔ 2  root may log in over SSH" in f for f in scr.frames)
     argv = terminal["ran"][0]
     assert argv == ["sudo", "bob", "-d", "--fix", "--apply", "--fix-only=firewall.inactive,ssh.root_login",
@@ -416,7 +417,9 @@ def test_with_no_fix_it_runs_no_key_to_mark_or_run_is_announced_nor_acts(termina
     report(folder, "bob_2026-12-05_19-00-00.log", FIXES[2:])
     scr = run(DOWN, DOWN, ENTER, " ", "a", "x", ESC, "q")
     fixes_screen = next(f for f in scr.frames if "The fixes of bob_2026-12-05_19-00-00.log" in f)
-    assert "None that BOB runs." in fixes_screen and "2 BOB does not run:" in fixes_screen
+    assert "No automatic fix." in fixes_screen and "2 outside BOB's automatic action" in fixes_screen
+    # v0.59.0 (B-124) — each by-hand finding is marked ⚠ (the measured state to fix).
+    assert fixes_screen.split("to set right yourself:")[1].count("⚠") >= 2
     assert "Space marks" not in fixes_screen
     footer = fixes_screen.rstrip().splitlines()[-2:]
     assert not any("mark" in line or "run" in line or " all" in line for line in footer), footer
@@ -466,6 +469,10 @@ def test_edits_screen_opens_the_file_of_the_finding_under_the_cursor(folder, mon
     # v0.59.0 (B-124 lot 4) — the file opens on the directive the finding names.
     assert opened == [(fake_file, "permitrootlogin")]
     assert any("label ssh.permit_root_login" in f and "label samba.smb1_enabled" in f for f in scr.frames)
+    # v0.59.0 (B-124) — each row is framed as a finding to set right: ⚠ + the
+    # header saying it is the measured state, not a setting to adopt.
+    assert any("⚠ label ssh.permit_root_login" in f for f in scr.frames)
+    assert any("not a recommended setting" in f for f in scr.frames)
 
 
 def test_edits_screen_with_nothing_editable_is_a_read_only_page(folder, monkeypatch):

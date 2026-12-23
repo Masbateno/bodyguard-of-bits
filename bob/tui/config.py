@@ -27,38 +27,52 @@ _TOOL_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, 
 #: ssh and samba: p moves the main file (the audit follows).
 _TOOL_PATH_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.PATH,
                                       _keys.labelled(_keys.NEW, "file"), _keys.labelled(_keys.DELETE, "file"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.59.0 (B-126 lot 1) — nftables: one script the service loads, no drop-in
+#: directory, so no add/remove-a-file (n/d); the rules are edited inside it (a).
+_TOOL_NODROPIN_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.CONFIG_EDIT, _keys.COPIES, _keys.HELP) + _keys.NESTED_EXIT
+#: Tools with a single script and no drop-in directory: n/d make no sense.
+_NO_DROPIN = frozenset({"nftables"})
 _FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.COPIES, _keys.HELP) + _keys.NESTED_EXIT
 #: v0.48.0 (B-070) — an sshd or ssh file read: i, the panel of a line.
-_SSH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.KNOWLEDGE, _keys.HELP) \
-    + _keys.NESTED_EXIT
+_SSH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.ORIGIN, _keys.KNOWLEDGE,
+                                     _keys.HELP) + _keys.NESTED_EXIT
 #: v0.50.0 (B-077) — a bash file read: i the panel of a line's setting, a
 #: the assisted edit (~/.bashrc and BOB's file).
 _BASH_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
                                       _keys.labelled(_keys.KNOWLEDGE, "setting"), _keys.HELP) + _keys.NESTED_EXIT
 #: v0.50.0 (B-078) — an apt file read: i the panel of a line (a setting, an
 #: entry, a pin), a its assisted edit.
-_APT_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+_APT_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.ORIGIN,
                                      _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
 #: v0.50.0 (B-079) — a Samba file read: i the panel of a line's parameter, a
 #: the assisted edit of a line's section.
 _SAMBA_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.labelled(_keys.ASSIST, "section"), _keys.COPIES,
-                                       _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+                                       _keys.ORIGIN, _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) \
+    + _keys.NESTED_EXIT
 #: v0.51.0 — a CUPS file read: i the panel of a line's directive, a the
 #: assisted edit of the file's directives.
-_CUPS_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+_CUPS_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.ORIGIN,
                                       _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
 #: v0.51.0 — a kernel file read: i the panel of a line's setting or module, a
 #: the assisted edit (BOB's files).
-_KERNEL_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+_KERNEL_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.ORIGIN,
                                         _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
 #: v0.51.0 — a GRUB file read: i the panel of a line's setting, a the
 #: assisted edit (a settings file's form; BOB's script: the password).
-_GRUB_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES,
+_GRUB_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.ASSIST, _keys.COPIES, _keys.ORIGIN,
                                       _keys.labelled(_keys.KNOWLEDGE, "line"), _keys.HELP) + _keys.NESTED_EXIT
+#: v0.59.0 (B-126 lot 1) — an nftables script read: a the rule screen (the
+#: closed catalogue, each rule added to or reverted from the file).
+_NFTABLES_FILE_KEYS = _keys.NAVIGATION + (_keys.CONFIG_EDIT, _keys.labelled(_keys.ASSIST, "rule"), _keys.COPIES,
+                                          _keys.HELP) + _keys.NESTED_EXIT
 _COPIES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.COMPARE, _keys.RESTORE, _keys.HELP) + _keys.NESTED_EXIT
+#: v0.59.0 (B-125) — the origin panel: r restores the package original (only
+#: offered when the file drifted and the original was found offline).
+_ORIGIN_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
+_ORIGIN_RESTORE_KEYS = _keys.NAVIGATION + (_keys.RESTORE, _keys.HELP) + _keys.NESTED_EXIT
 _READ_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _ICON = {"ssh": "🔑", "bashrc": "🐚", "sources": "📦", "samba": "🗂", "cups": "🖨", "kernel": "🐧",
-         "grub": "🥾"}
+         "grub": "🥾", "nftables": "🧱", "ufw": "🛡"}
 _STATE_KIND = {"readable": "body", "absent": "info", "unreadable": "warn", "not_regular": "warn",
                "not_opened": "info"}
 
@@ -81,6 +95,11 @@ def _home_rows(t) -> "list[tuple[str, str]]":
         found = C.files(tool)
         if why:
             summary, kind = t(f"config_files.unavailable.{why}"), "info"
+        elif tool == "ufw":
+            # v0.59.0 (B-126 lot 2) — ufw is a command tool, no files: its
+            # summary is the count of hardening actions, not of files.
+            from bob import ufw_knowledge as _uk
+            summary, kind = t("ufw_ui.home_actions", count=len(_uk.actions())), "body"
         else:
             unread = sum(1 for f in found if f.state in ("unreadable", "not_regular"))
             summary = t("config_ui.home_files", count=sum(1 for f in found if f.state == "readable"))
@@ -161,6 +180,12 @@ def _run(stdscr, config, t, status: str = "") -> int:
                 from bob.tui import grub_config as _gc
                 status = _gc.menu(stdscr, curses, t, has_color,
                                   lambda: _tool(stdscr, curses, t, has_color, "grub"))
+            elif C.TOOLS[cursor] == "ufw":
+                # v0.59.0 (B-126 lot 2) — ufw opens its own command screen (no
+                # files): the hardening actions, their state, the command each
+                # applies — shown, never run here (the live apply is lot 3).
+                from bob.tui import ufw_config as _uc
+                status = _uc.screen(stdscr, curses, t, has_color)
             else:
                 status = _tool(stdscr, curses, t, has_color, C.TOOLS[cursor])
         elif act == _keys.COPIES:
@@ -260,7 +285,7 @@ def _tool(stdscr, curses, t, has_color, tool: str) -> str:
     from bob import config_files as C
     from bob.tui import _chrome
     from bob.tui import fixlog as _fl
-    keys = _TOOL_PATH_KEYS if tool in C.AUDITED else _TOOL_KEYS
+    keys = _TOOL_PATH_KEYS if tool in C.AUDITED else _TOOL_NODROPIN_KEYS if tool in _NO_DROPIN else _TOOL_KEYS
     cursor, status = 0, ""
     while True:
         why = C.available(tool)
@@ -533,7 +558,8 @@ def _file_view(stdscr, curses, t, has_color, f, found, start=None) -> str:
             _SAMBA_FILE_KEYS if text is not None and f.tool == "samba" else \
             _CUPS_FILE_KEYS if text is not None and f.tool == "cups" else \
             _KERNEL_FILE_KEYS if text is not None and f.tool == "kernel" else \
-            _GRUB_FILE_KEYS if text is not None and f.tool == "grub" else _FILE_KEYS
+            _GRUB_FILE_KEYS if text is not None and f.tool == "grub" else \
+            _NFTABLES_FILE_KEYS if text is not None and f.tool == "nftables" else _FILE_KEYS
         if start is not None:
             # v0.59.0 (B-124) — reached from the audit screen's edit list: open
             # the assist once, positioned on the directive the finding names.
@@ -567,6 +593,11 @@ def _file_view(stdscr, curses, t, has_color, f, found, start=None) -> str:
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.COPIES:
             status = _copies(stdscr, curses, t, has_color, f)
+        elif act == _keys.ORIGIN and text is not None:
+            # v0.59.0 (B-125) — how the file compares to what its package
+            # shipped, and r to restore that original.
+            status = _origin(stdscr, curses, t, has_color, f)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.KNOWLEDGE and text is not None and f.tool == "bashrc":
             from bob.tui import bash_knowledge as BK
             status = BK.for_line(stdscr, curses, t, has_color, f, text)
@@ -617,15 +648,22 @@ def _file_view(stdscr, curses, t, has_color, f, found, start=None) -> str:
             from bob.tui import cups_assist as CUA
             status = CUA.assist(stdscr, curses, t, has_color, f, text)
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
+        elif act == _keys.ASSIST and text is not None and f.tool == "nftables":
+            # v0.59.0 (B-126 lot 1) — the nftables rule screen (the closed
+            # catalogue, each rule added to or reverted from the file).
+            from bob.tui import nftables_config as NFC
+            status = NFC.rules_list(stdscr, curses, t, has_color, f, text)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
         elif act == _keys.ASSIST and text is not None:
             # v0.48.0 (B-071) — the assisted edit (bob/tui/ssh_assist.py).
             from bob.tui import ssh_assist as SA
             status = SA.assist(stdscr, curses, t, has_color, f, text)
             f = next((g for g in C.files(f.tool) if g.path == f.path), f)
-        if act in (_keys.CONFIG_EDIT, _keys.COPIES, _keys.ASSIST):
+        if act in (_keys.CONFIG_EDIT, _keys.COPIES, _keys.ASSIST, _keys.ORIGIN):
             # v0.48.0 — the findings measured again after a write (e, a copy
             # restored, the form): measured on Ubuntu 26.04 (5 December 2026),
             # "MaxAuthTries = 6" stayed beside the line just set to 5.
+            # v0.59.0 (B-125) — and after an origin restore.
             found = C.findings(f.tool, t)
 
 
@@ -918,6 +956,59 @@ def _copies(stdscr, curses, t, has_color, f) -> str:
                 status = _chrome.refused(t("config_ui.not_written", path=str(f.path)))
             else:
                 status = _after(stdscr, curses, t, f, out, said, shells)
+
+
+def _origin_body(t, view) -> "list[tuple[str, str]]":
+    """What the origin panel shows for *view*: the drift and the diff to the
+    package original when there is one, else the one line that says why not."""
+    if view.state == "drifted" and view.available:
+        src = t("config_ui.origin_src." + view.source) if view.source else view.source
+        return [("  " + t("config_ui.origin_drifted", package=view.package or "?"), "warn"),
+                ("  " + t("config_ui.origin_source", source=src, detail=view.detail), "info"),
+                ("", "body")] + compare_lines(t, view.diff)
+    key = {"pristine": "origin_pristine", "unowned": "origin_unowned",
+           "unverifiable": "origin_unverifiable"}.get(view.state, "origin_no_copy")
+    tone = "info" if view.state == "pristine" else "warn" if view.state == "drifted" else "body"
+    return [("  " + t("config_ui." + key), tone)]
+
+
+def _origin(stdscr, curses, t, has_color, f) -> str:
+    """How *f* compares to what its package shipped (offline): its drift, the
+    diff to the original when drifted, and r to restore that original —
+    validated and the current text kept as a copy first, as an edit is.
+    v0.59.0 (B-125, lot 3)."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui import fixlog as _fl
+    status = ""
+    while True:
+        try:
+            view = C.origin_view(f)
+        except C.ConfigError as exc:
+            return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+        keys = _ORIGIN_RESTORE_KEYS if view.available else _ORIGIN_KEYS
+        act = _fl._read(stdscr, curses, t, _title(t, str(f.path), t("config_ui.origin_title")),
+                        _origin_body(t, view), keys, has_color, status, topic="config_origin")
+        status = ""
+        if act == _keys.BACK:
+            return ""
+        if act == _keys.RESTORE and view.available:
+            if not _chrome.ask_confirm(stdscr, curses, t, t("config_ui.confirm_restore_origin", path=str(f.path))):
+                status = _chrome.info(t("tui.cancelled"))
+                continue
+            said: "list[str]" = []
+            shells = _shells_before(f)
+            try:
+                out = C.restore_origin(f.tool, str(f.path), t, ask=_asker(stdscr, t), say=said.append)
+            except C.ConfigError as exc:
+                status = _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+                continue
+            if out.kind == "refused":
+                _refused_read(stdscr, curses, t, has_color, f, out.lines)
+                status = _chrome.refused(t("config_ui.not_written", path=str(f.path)))
+            else:
+                status = _after(stdscr, curses, t, f, out, said, shells)
+            f = next((g for g in C.files(f.tool) if g.path == f.path), f)
 
 
 def _refused_read(stdscr, curses, t, has_color, f, lines):

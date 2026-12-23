@@ -89,7 +89,7 @@ FIX_ALL = "fix:*"
 #: v0.45.0 (B-048, decided with the user, 23 November 2026) — editing and
 #: restoring the configuration files of one tool in bob --manage-config.
 EDIT_ATTRIBUTES = ("edit:ssh", "edit:bashrc", "edit:sources", "edit:samba", "edit:cups", "edit:kernel",
-                   "edit:grub")
+                   "edit:grub", "edit:nftables", "edit:ufw")
 ATTRIBUTES = BASE_ATTRIBUTES + EDIT_ATTRIBUTES + tuple(f"fix:{d}" for d in DOMAINS) + (FIX_ALL,)
 _MAX_FILE = 64 << 10
 #: v0.45.0 (B-049, decided with the user, 29 November 2026) — at most three
