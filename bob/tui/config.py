@@ -848,6 +848,12 @@ def _after(stdscr, curses, t, f, out, said: "list[str]", shells: "tuple[str, dic
         import curses as _c
         from bob.tui import ssh_assist as SA
         return SA.guarded_reload(stdscr, curses, t, _c.has_colors(), f, done)
+    if f.tool == "nftables":
+        # v0.59.0 (B-126 lot 3) — the script loaded live (nft -f) under a
+        # ruleset rollback armed first; the file edit holds at boot anyway.
+        import curses as _c
+        from bob.tui import nftables_config as NFC
+        return NFC.apply_live(stdscr, curses, t, _c.has_colors(), f, done)
     if f.tool == "samba" and shells is not None:
         # v0.50.0 (B-079, decided with the user, 6 December 2026) — every
         # Samba file written here: testparm reads the files again, the former

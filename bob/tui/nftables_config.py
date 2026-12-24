@@ -13,12 +13,14 @@ not do it.
 from __future__ import annotations
 
 import re
+import time
 
 from bob.tui import _keys
 
 _RULES_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.labelled(_keys.ASSIST, "rule"), _keys.HELP) + _keys.NESTED_EXIT
 _PANEL_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
 _REVIEW_KEYS = (_keys.CONFIRM,) + _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
+_KEEP_KEYS = (_keys.CONFIRM, _keys.ROLLBACK_NOW) + _keys.NESTED_EXIT
 
 
 def _title(t, *parts: str) -> str:
@@ -133,13 +135,12 @@ def rule_toggle(stdscr, curses, t, has_color, f, r) -> str:
 
 
 def _review_and_write(stdscr, curses, t, has_color, f, base: str, new: str) -> "str | None":
-    """The diff; y writes (the text checked first), then the armed live apply is
-    named (never run here). None: back to the rule list."""
+    """The diff; y writes (the text checked first), then offers the armed live
+    apply (``nft -f`` under a ruleset rollback). None: back to the rule list."""
     from bob.tui import _help
     from bob.tui import fixlog as _fl
     from bob.tui.apt_assist import _write
     from bob.tui.bash_assist import _after_write
-    from bob.tui.config import propose_reload
     from bob.tui.ssh_assist import diff_lines
     body = [("  " + t("ssh_assist_ui.review_head", path=str(f.path)), "title"), ("", "body")]
     body += diff_lines(base, new, str(f.path)) or [("    " + t("ssh_assist_ui.no_change"), "info")]
@@ -155,8 +156,53 @@ def _review_and_write(stdscr, curses, t, has_color, f, base: str, new: str) -> "
             status = _after_write(t, f, out, said)
             if out is None or out.kind != "written":
                 return status
-            return propose_reload(stdscr, curses, t, f, status)
+            return apply_live(stdscr, curses, t, has_color, f, status)
         _help.handled(act, stdscr, curses, t, has_color, "nftables_review")
+
+
+def apply_live(stdscr, curses, t, has_color, f, done: str) -> str:
+    """v0.59.0 (B-126 lot 3) — the written nftables script loaded into the
+    running kernel (``nft -f``) under a ruleset rollback armed first, then the
+    keep screen (y keeps / n reverts now / Esc leaves it armed). The file
+    already holds at the next boot; this makes it live now. The sshd twin is
+    ssh_assist.guarded_reload (lot 4 folds the keep screens into one)."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui.config import _asker
+    seconds = C.load_settings().rollback
+    if not _chrome.ask_confirm(stdscr, curses, t, t("nft_apply_ui.apply_ask", path=str(f.path), seconds=seconds)):
+        return _chrome.done(done + " " + t("nft_apply_ui.not_applied"))
+    said: "list[str]" = []
+    try:
+        armed = C.apply_nftables_guarded(str(f.path), t, ask=_asker(stdscr, t), say=said.append)
+    except C.ConfigError as exc:
+        return _chrome.refused(done + " " + t(f"config_files.err.{exc.key}", **exc.vars))
+    except OSError as exc:
+        return _chrome.refused(done + " " + t("nft_apply_ui.apply_unknown", reason=str(exc)))
+    if armed is None:
+        return _chrome.refused(done + " " + (" ".join(s.strip() for s in said) or t("nft_apply_ui.not_applied")))
+    return _keep_screen(stdscr, curses, t, has_color, f, armed)
+
+
+def _keep_screen(stdscr, curses, t, has_color, f, armed: dict) -> str:
+    """After the live load: y keeps it (asked from a new connection), n reverts
+    the ruleset now; Esc leaves, and the rollback runs at its time. The shared
+    timed-rollback panel (:mod:`bob.tui.rollback_panel`, lot 4)."""
+    from bob.tui import rollback_panel as RP
+    path = str(f.path)
+    if armed.get("code") not in (0, None):
+        lead = [("  " + t("nft_apply_ui.apply_failed", code=armed["code"], last=armed.get("last", "")), "alert")]
+    else:
+        lead = [("  " + t("nft_apply_ui.applied"), "ok")]
+    deadline = time.strftime("%H:%M:%S", time.localtime(time.time() + armed["seconds"]))
+    return RP.keep_panel(
+        stdscr, curses, t, has_color, keep_keys=_KEEP_KEYS, title=_title(t, t("nft_apply_ui.title")),
+        token=armed["token"], lead=lead,
+        keep_ask=t("nft_apply_ui.keep_ask", seconds=armed["seconds"], deadline=deadline),
+        armed_how=t(f"nft_apply_ui.armed_how.{armed['how']}"), topic="nftables_apply",
+        kept=t("nft_apply_ui.kept", path=path), too_late=t("nft_apply_ui.too_late", path=path),
+        now_texts={k: t(f"nft_apply_ui.now.{k}", path=path) for k in ("done", "skipped", "failed", "gone")},
+        left_armed=t("nft_apply_ui.left_armed", deadline=deadline))
 
 
 def rules_list(stdscr, curses, t, has_color, f, text: "str | None" = None) -> str:

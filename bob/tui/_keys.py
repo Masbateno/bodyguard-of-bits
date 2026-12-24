@@ -182,6 +182,14 @@ SVC_BOOT = "svc_boot"
 #: (labelled with the column it leads to), r reads the summary again.
 FOCUS = "focus"
 REREAD = "reread"
+#: v0.59.0 (B-126 lot 3, the user, 24 December 2026) — Space on the ufw screen:
+#: the on/off switch. It enables ufw (keeping the SSH ports first, under an
+#: armed rollback) or disables it, by what ufw's state is now.
+UFW_SWITCH = "ufw_switch"
+
+#: v0.59.0 (B-126 lot 3, 24 December 2026) — apply the selected ufw hardening
+#: action (deny-incoming or logging) live, under an armed rollback.
+UFW_APPLY = "ufw_apply"
 
 
 #: v0.46.0 (user, 4 December 2026) — set by bob/tui/switch.py's root_offer
@@ -391,6 +399,8 @@ _LITERAL: "dict[str, tuple[int, ...]]" = {
     SVC_BOOT: (ord("b"), ord("B")),
     FOCUS: (9,),
     REREAD: (ord("r"), ord("R")),
+    UFW_SWITCH: (ord(" "),),
+    UFW_APPLY: (ord("a"), ord("A")),
 }
 
 #: The glyph cluster shown for each action. Navigation is drawn without a
@@ -442,6 +452,8 @@ _GLYPH = {
     SVC_BOOT: "b",
     FOCUS: "Tab",
     REREAD: "r",
+    UFW_SWITCH: "Spc",
+    UFW_APPLY: "a",
 }
 
 

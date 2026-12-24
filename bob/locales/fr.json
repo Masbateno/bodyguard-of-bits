@@ -849,7 +849,9 @@
       "focus_summary": "récapitulatif",
       "focus_menu": "menu",
       "reread": "relire",
-      "focus": "changer de colonne"
+      "focus": "changer de colonne",
+      "ufw_switch": "activer/désactiver",
+      "ufw_apply": "appliquer"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "Cette question ne tient pas entière sur cet écran : rien de fait. Agrandissez le terminal, puis redemandez."
@@ -6297,11 +6299,19 @@
     },
     "nftables_review": {
       "title": "Avant d'écrire (nftables)",
-      "body": "La différence entre le fichier et ce qui sera écrit.\n- y l'écrit, le texte vérifié par nft -c -f d'abord.\n- L'appliquer au pare-feu en cours n'est pas fait ici : c'est une étape à part, sous repli minuté.\n- Échap revient en arrière."
+      "body": "La différence entre le fichier et ce qui sera écrit.\n- y l'écrit, le texte vérifié par nft -c -f d'abord.\n- Puis BOB propose de le charger dans le pare-feu en cours (nft -f), sous un repli minuté qui l'annule sauf si vous confirmez votre accès.\n- Échap revient en arrière."
+    },
+    "nftables_apply": {
+      "title": "Garder le jeu de règles chargé ?",
+      "body": "Le fichier a été chargé dans le pare-feu en cours ; l'ancien jeu de règles revient de lui-même à l'heure dite, sauf si vous le gardez.\n- Ouvrez une nouvelle connexion SSH vers cet hôte, en gardant celle-ci ouverte, et vérifiez qu'elle se connecte.\n- y le garde (le repli est désarmé) ; n ramène l'ancien jeu de règles tout de suite ; Échap quitte sans réponse : il revient à l'heure dite.\n- Le repli tourne à part de cette session (une minuterie systemd, ou un processus à part) : une connexion coupée ne l'arrête pas ; un redémarrage pendant le délai l'annule, et le jeu de règles chargé reste. Le fichier tient au prochain amorçage dans tous les cas."
     },
     "ufw_actions": {
       "title": "Actions ufw",
-      "body": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant (lecture nécessitant root ; sinon montrée comme non mesurée) : activée, non activée, ou non lue.\n- Entrée : ce qu'est l'action, pourquoi, le danger, et la commande ufw qui l'applique.\n- BOB montre la commande, il ne la lance pas ici ; l'appliquer au pare-feu en cours est une étape à part, sous repli minuté. La commande d'une action à risque de verrouillage autorise d'abord les ports SSH."
+      "body": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant (lecture nécessitant root ; sinon montrée comme non mesurée) : activée, non activée, ou non lue.\n- Entrée : ce qu'est l'action, pourquoi, le danger, et la commande ufw qui l'applique.\n- Espace : l'interrupteur marche/arrêt. Il active ufw (en autorisant d'abord vos ports SSH) ou le désactive, à chaud, sous un repli minuté.\n- a : applique l'action deny-incoming ou journalisation sélectionnée, à chaud, sous un repli minuté."
+    },
+    "ufw_switch": {
+      "title": "Garder la bascule ?",
+      "body": "ufw a été basculé ; il revient de lui-même à l'heure dite, sauf si vous le gardez.\n- Ouvrez une nouvelle connexion SSH vers cet hôte, en gardant celle-ci ouverte, et vérifiez qu'elle se connecte.\n- y garde la bascule (le repli est désarmé) ; n l'annule tout de suite ; Esc quitte sans réponse : ufw revient à l'heure dite.\n- Le repli tourne à part de cette session (une minuterie systemd, ou un processus à part) : une connexion coupée ne l'arrête pas ; un redémarrage de l'hôte pendant le délai l'annule, et la bascule reste."
     },
     "ufw_action": {
       "title": "Une action ufw",
@@ -6322,6 +6332,10 @@
     "delete_host_keys": {
       "title": "Supprimer des clés hôte",
       "body": "Les clés hôte de /etc/ssh que BOB liste (ssh_host_*) : les fichiers de chaque clé — privé, .pub, -cert.pub — partent ensemble.\n- Espace marque une clé, a marque tout, u démarque ; Entrée supprime les marquées, ou celle sous le curseur.\n- Une copie restaurable de chacune est conservée d'abord (root, dans les copies de BOB) ; le panneau Copies de l'écran Fichiers la rend.\n- Supprimer une clé hôte change l'identité ssh de l'hôte : les clients qui la connaissaient avertiront jusqu'à la mise à jour de leur known_hosts. sshd refait une clé par défaut manquante à son prochain démarrage.\n- Échap revient, rien n'est supprimé."
+    },
+    "ufw_apply": {
+      "title": "Garder le changement ?",
+      "body": "Le changement ufw a été appliqué à chaud ; ufw revient en l'état de lui-même à l'heure dite, sauf si vous le gardez.\n- Ouvrez une nouvelle connexion SSH vers cet hôte, en gardant celle-ci ouverte, et vérifiez qu'elle se connecte.\n- y garde le changement (le repli est désarmé) ; n remet ufw en l'état tout de suite ; Échap quitte sans réponse : il revient à l'heure dite.\n- Le repli tourne à part de cette session (une minuterie systemd, ou un processus à part) : une connexion coupée ne l'arrête pas ; un redémarrage de l'hôte pendant le délai l'annule, et le changement reste."
     }
   },
   "team_mail": {
@@ -6501,7 +6515,18 @@
       "not_deletable": "{path} n'est pas un drop-in de configuration que BOB peut supprimer (seules les sources apt sous /etc/apt/sources.list.d, ou les *.conf ssh sous /etc/ssh/sshd_config.d ou /etc/ssh/ssh_config.d ; jamais un fichier principal).",
       "not_a_host_key": "{name} n'est pas une clé hôte que BOB peut supprimer (seulement ssh_host_* dans /etc/ssh).",
       "not_drifted": "{path} ne diffère plus de ce que son paquet a livré : rien à restaurer.",
-      "no_origin": "{path} : aucune copie de ce que le paquet a livré n'a été trouvée hors-ligne — rien vers quoi restaurer."
+      "no_origin": "{path} : aucune copie de ce que le paquet a livré n'a été trouvée hors-ligne — rien vers quoi restaurer.",
+      "unavailable_no_ufw": "ufw n'est pas installé.",
+      "ufw_no_ssh_ports": "Aucun port SSH à garder ouvert : ufw n'a pas été activé (il couperait la voie d'accès).",
+      "ufw_unarmed": "Le repli n'a pu être armé ({reason}) : ufw n'a pas été basculé — une bascule sans filet de secours est le verrouillage distant que ceci prévient.",
+      "unavailable_no_nft": "nft n'est pas installé.",
+      "nft_not_managed_path": "{path} n'est pas le script que nftables.service charge : BOB ne charge à chaud que celui-là.",
+      "nft_firewalld": "firewalld pilote le pare-feu ici : il possède le jeu de règles, donc BOB ne charge pas un script nftables en dessous (ils se combattraient). Arrêtez firewalld, ou gérez les règles via lui.",
+      "nft_capture_failed": "Le jeu de règles en cours n'a pu être lu (nft list ruleset) : BOB ne charge pas le fichier à chaud sans jeu de règles vers lequel revenir.",
+      "nft_unarmed": "Le repli n'a pu être armé ({reason}) : le fichier n'a pas été chargé à chaud — un chargement sans filet de secours est le verrouillage distant que ceci prévient. Le fichier tient toujours au prochain amorçage.",
+      "ufw_policy_unread": "La politique d'entrée par défaut d'ufw n'a pas pu être lue : l'action n'a pas été appliquée (son repli ne pouvait pas être posé sûrement).",
+      "ufw_logging_unread": "Le niveau de journalisation d'ufw n'a pas pu être lu : l'action n'a pas été appliquée (son repli ne pouvait pas être posé sûrement).",
+      "nft_iptables": "iptables (via la couche iptables-nft — ufw, docker, ou un iptables lancé à la main) gère le jeu de règles en cours : charger ce script à chaud l'écraserait. Le fichier tient tout de même au prochain amorçage."
     },
     "done": {
       "copies_off": "Plus aucune copie n'est gardée des fichiers modifiés.",
@@ -6661,8 +6686,8 @@
     }
   },
   "nft_kb_ui": {
-    "intro": "Les règles de durcissement que BOB connaît pour nftables, chacune lue dans ce script. a ajoute une règle au fichier ou la retire ; seul le fichier est modifié ici.",
-    "armed_note": "Appliquer un changement au pare-feu en cours est une étape à part — elle peut vous verrouiller dehors — et n'est pas faite ici.",
+    "intro": "Les règles de durcissement que BOB connaît pour nftables, chacune lue dans ce script. a ajoute une règle au fichier ou la retire ; après l'écriture, BOB propose de le charger dans le pare-feu en cours.",
+    "armed_note": "Charger le fichier dans le pare-feu en cours peut vous verrouiller dehors, aussi BOB le propose sous un repli minuté qui l'annule sauf si vous confirmez votre accès depuis une nouvelle connexion.",
     "group": {
       "input": "Chaîne d'entrée",
       "forward": "Chaîne de transfert"
@@ -6679,7 +6704,7 @@
       "why": "Pourquoi :",
       "danger": "Danger :"
     },
-    "lockout": "Ce changement peut couper l'opérateur : BOB garde d'abord la voie d'accès et ne l'applique que sous un repli minuté (pas ici).",
+    "lockout": "Ce changement peut couper l'opérateur : BOB garde d'abord la voie d'accès et ne le charge à chaud que sous un repli minuté que vous confirmez depuis une nouvelle connexion.",
     "now": "Ce fichier : {state}",
     "hint": {
       "present": "a la retire du fichier.",
@@ -6691,8 +6716,30 @@
     "ssh_ports_prompt": "Ports TCP à garder joignables (SSH), séparés par des espaces",
     "bad_ports": "Aucun port valide donné : rien de fait.",
     "nothing": "Le fichier se lit déjà comme demandé : rien à écrire.",
-    "review_foot": "y écrit le fichier (vérifié par nft -c -f d'abord). L'appliquer au pare-feu en cours est une étape à part, sous repli minuté — pas faite ici.",
+    "review_foot": "y écrit le fichier (vérifié par nft -c -f d'abord). Puis BOB propose de le charger dans le pare-feu en cours (nft -f), sous un repli minuté qui l'annule sauf si vous confirmez votre accès.",
     "unreadable": "{path} ne peut être lu : rien de fait."
+  },
+  "nft_apply_ui": {
+    "apply_ask": "Charger {path} dans le pare-feu en cours maintenant (nft -f) ? L'ancien jeu de règles revient dans {seconds} s sauf si vous le gardez depuis une nouvelle connexion.",
+    "not_applied": "Non chargé à chaud : le fichier tient au prochain amorçage. Vous pourrez le charger plus tard.",
+    "apply_unknown": "Si le jeu de règles a été chargé n'est pas connu ici ({reason}) : voir le journal d'administration.",
+    "applied": "Le fichier a été chargé dans le pare-feu en cours.",
+    "apply_failed": "nft -f a échoué (code {code} : {last}) ; le repli reste armé.",
+    "title": "chargement à chaud nftables",
+    "keep_ask": "Ouvrez MAINTENANT une NOUVELLE connexion SSH vers cet hôte, en gardant celle-ci, et vérifiez qu'elle s'ouvre. y garde le jeu de règles ; n ramène l'ancien tout de suite ; sans réponse, l'ancien jeu de règles revient à {deadline} ({seconds} s).",
+    "armed_how": {
+      "systemd": "Le repli est une minuterie systemd à part : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : le jeu de règles chargé reste (et le fichier tient à l'amorçage).",
+      "detached": "Le repli est un processus de sa propre session : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : le jeu de règles chargé reste (et le fichier tient à l'amorçage)."
+    },
+    "kept": "{path} gardé à chaud : le repli est désarmé.",
+    "too_late": "Trop tard : l'ancien jeu de règles de {path} est déjà revenu (journal admin).",
+    "now": {
+      "done": "L'ancien jeu de règles est revenu ({path} n'est plus à chaud ; il tient toujours à l'amorçage).",
+      "skipped": "Un redémarrage depuis : le jeu de règles est laissé tel que la config d'amorçage l'a mis (journal admin).",
+      "failed": "L'ancien jeu de règles n'a pu être rétabli (journal admin).",
+      "gone": "Rien à annuler : le repli a déjà eu lieu, ou a été gardé."
+    },
+    "left_armed": "Quitté sans réponse : l'ancien jeu de règles revient à {deadline}."
   },
   "ufw_kb": {
     "enable": {
@@ -6713,9 +6760,9 @@
   },
   "ufw_ui": {
     "home_actions": "{count} actions de durcissement",
-    "intro": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant. Entrée montre ce que c'est et la commande qui l'applique.",
+    "intro": "Les actions de durcissement que BOB connaît pour ufw, chacune lue dans ufw maintenant. Entrée montre en quoi elle consiste et la commande qui l'applique ; Espace active ou désactive ufw ; a applique l'action deny-incoming ou journalisation sélectionnée.",
     "not_read": "L'état d'ufw n'a pu être lu (ufw nécessite root) : l'état ci-dessous n'est pas mesuré. Lancez bob en root pour le lire.",
-    "apply_note": "BOB ne lance pas ces commandes ici — il les montre. Les appliquer au pare-feu en cours est une étape à part, sous repli minuté.",
+    "apply_note": "Espace est l'interrupteur marche/arrêt ; a applique l'action deny-incoming ou journalisation sélectionnée. Chacune s'applique à chaud, sous un repli minuté que vous confirmez depuis une nouvelle connexion.",
     "col_now": "dans ufw :",
     "state": {
       "present": "activée",
@@ -6733,7 +6780,45 @@
     "head_command": "La commande qui l'applique",
     "not_run": "Montrée seulement — BOB ne la lance pas ici.",
     "no_ssh_ports": "Aucun port SSH donné : la commande qui garde votre voie d'accès n'est pas montrée (un changement qui pourrait couper sshd n'est pas un correctif).",
-    "ssh_ports_prompt": "Ports TCP à garder joignables (SSH), séparés par des espaces"
+    "ssh_ports_prompt": "Ports TCP à garder joignables (SSH), séparés par des espaces",
+    "switch_unknown": "L'état d'ufw n'a pas été lu (lancez bob en root) : BOB ne bascule pas ce qu'il ne voit pas.",
+    "switch_no_ports": "Aucun port SSH donné : ufw n'a pas été activé — l'activer au refus par défaut couperait votre voie d'accès.",
+    "switch_ask_enable": "Activer ufw maintenant ? Il autorise d'abord vos ports SSH ({ports}), puis s'active, et arme un repli de désactivation pour {seconds} s sauf si vous le gardez depuis une nouvelle connexion.",
+    "switch_ask_disable": "Désactiver ufw maintenant ? Le pare-feu cesse de filtrer ; un repli de réactivation est armé pour {seconds} s sauf si vous gardez le changement.",
+    "switched_on": "ufw activé.",
+    "switched_off": "ufw désactivé.",
+    "switch_failed": "ufw {action} a échoué (code {code} : {last}) ; le repli reste armé.",
+    "not_switched": "ufw non basculé.",
+    "switch_title": "interrupteur ufw",
+    "keep_ask": "Ouvrez MAINTENANT une NOUVELLE connexion SSH vers cet hôte, en gardant celle-ci, et vérifiez qu'elle s'ouvre. y garde le changement ; n l'annule tout de suite ; sans réponse, ufw est remis en place à {deadline} ({seconds} s).",
+    "armed_how": {
+      "systemd": "Le repli est une minuterie systemd à part : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : la bascule reste.",
+      "detached": "Le repli est un processus de sa propre session : une connexion coupée ne l'arrête pas. Un redémarrage de l'hôte pendant le délai l'annule : la bascule reste."
+    },
+    "kept": "Bascule gardée : le repli est désarmé.",
+    "too_late": "Trop tard : ufw a déjà été remis en place (journal admin).",
+    "switch_now": {
+      "done": "ufw a été remis dans son état d'avant.",
+      "skipped": "Un redémarrage depuis : ufw est laissé tel que l'amorçage l'a laissé (journal admin).",
+      "failed": "ufw n'a pu être remis en place (journal admin).",
+      "gone": "Rien à annuler : le repli a déjà eu lieu, ou a été gardé."
+    },
+    "left_armed": "Quitté sans réponse : ufw est remis en place à {deadline}.",
+    "use_switch": "C'est l'action de l'interrupteur : utilisez Espace pour activer ou désactiver ufw.",
+    "apply_no_ports": "Aucun port SSH indiqué : l'action n'a pas été appliquée (passer en refus par défaut sans voie d'accès autorisée couperait sshd).",
+    "not_applied": "Action non appliquée.",
+    "apply_ask": {
+      "deny_incoming": "Passer en refus des entrées par défaut maintenant ? Vos ports SSH ({ports}) sont autorisés d'abord, puis la politique est posée, et un repli vers la politique actuelle est armé pour {seconds} s sauf si vous le conservez depuis une nouvelle connexion.",
+      "logging": "Activer la journalisation ufw (low) maintenant ? Un repli vers le niveau de journalisation actuel est armé pour {seconds} s sauf si vous conservez le changement."
+    },
+    "applied": {
+      "deny_incoming": "Refus des entrées par défaut posé.",
+      "logging": "Journalisation ufw activée (low)."
+    },
+    "apply_title": "Changement ufw",
+    "apply_failed": "La commande ufw a échoué (code {code} : {last}) ; le repli reste armé.",
+    "apply_keep_ask_lockout": "Ouvrez MAINTENANT une NOUVELLE connexion SSH vers cet hôte, en gardant celle-ci, et vérifiez qu'elle s'ouvre. y conserve le changement ; n l'annule tout de suite ; sans réponse, ufw est remis en l'état à {deadline} ({seconds} s).",
+    "apply_keep_ask_plain": "Vérifiez que le changement est correct. y le conserve ; n l'annule tout de suite ; sans réponse, ufw est remis en l'état à {deadline} ({seconds} s)."
   },
   "ssh_keys_ui": {
     "born": "créé le {date} à {time}",

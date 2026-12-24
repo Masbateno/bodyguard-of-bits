@@ -273,41 +273,26 @@ def _write(stdscr, curses, t, f, base: str, new: str):
 def _keep_screen(stdscr, curses, t, has_color, f, armed: dict) -> str:
     """After sshd's reload: y keeps the change (asked from a new
     connection), n gives the former text back now; Esc leaves, and the
-    rollback runs at its time."""
-    from bob import config_files as C
-    from bob.tui import _chrome, _help
-    from bob.tui import fixlog as _fl
-    deadline = time.strftime("%H:%M:%S", time.localtime(time.time() + armed["seconds"]))
-    body = []
+    rollback runs at its time. The shared timed-rollback panel
+    (:mod:`bob.tui.rollback_panel`, lot 4); v0.48.0 was its template."""
+    from bob.tui import rollback_panel as RP
+    path = str(f.path)
     if armed.get("code") not in (0, None):
-        body.append(("  " + t("ssh_assist_ui.reload_failed", code=armed["code"], last=armed.get("last", "")), "alert"))
+        lead = [("  " + t("ssh_assist_ui.reload_failed", code=armed["code"], last=armed.get("last", "")), "alert")]
     elif armed.get("code") == 0:
-        body.append(("  " + t("ssh_assist_ui.reloaded"), "ok"))
+        lead = [("  " + t("ssh_assist_ui.reloaded"), "ok")]
     else:
-        body.append(("  " + t("ssh_assist_ui.socket_applies"), "info"))
-    body += [("", "body"),
-             ("  " + t("ssh_assist_ui.keep_ask", seconds=armed["seconds"], deadline=deadline), "warn"),
-             ("", "body"),
-             ("  " + t(f"ssh_assist_ui.armed_how.{armed['how']}"), "info")]
-    body = _fl._wrap(body, stdscr.getmaxyx()[1])
-    while True:
-        # Not the form's title: e and a restored copy come here too.
-        title = "  ›  ".join([t("config_ui.title"), str(f.path), t("config_ui.rollback_title")])
-        _fl._draw(stdscr, curses, t, title, body, _KEEP_KEYS, has_color, 0, None, "")
-        ch = _keys.complete_escape(stdscr, curses, stdscr.getch())
-        act = _keys.resolve(curses, ch, _KEEP_KEYS)
-        if _help.handled(act, stdscr, curses, t, has_color, "ssh_assist_keep"):
-            continue
-        if act == _keys.CONFIRM:
-            if C.rollback_keep(armed["token"]):
-                return _chrome.done(t("ssh_assist_ui.kept", path=str(f.path)))
-            return _chrome.refused(t("ssh_assist_ui.too_late", path=str(f.path)))
-        if act == _keys.ROLLBACK_NOW:
-            got = C.rollback_now(armed["token"])
-            text = t(f"ssh_assist_ui.now.{got}", path=str(f.path))
-            return _chrome.done(text) if got == "done" else _chrome.refused(text)
-        if act == _keys.BACK:
-            return _chrome.info(t("ssh_assist_ui.left_armed", deadline=deadline))
+        lead = [("  " + t("ssh_assist_ui.socket_applies"), "info")]
+    deadline = time.strftime("%H:%M:%S", time.localtime(time.time() + armed["seconds"]))
+    # Not the form's title: e and a restored copy come here too.
+    title = "  ›  ".join([t("config_ui.title"), path, t("config_ui.rollback_title")])
+    return RP.keep_panel(
+        stdscr, curses, t, has_color, keep_keys=_KEEP_KEYS, title=title, token=armed["token"], lead=lead,
+        keep_ask=t("ssh_assist_ui.keep_ask", seconds=armed["seconds"], deadline=deadline),
+        armed_how=t(f"ssh_assist_ui.armed_how.{armed['how']}"), topic="ssh_assist_keep",
+        kept=t("ssh_assist_ui.kept", path=path), too_late=t("ssh_assist_ui.too_late", path=path),
+        now_texts={k: t(f"ssh_assist_ui.now.{k}", path=path) for k in ("done", "skipped", "failed", "gone")},
+        left_armed=t("ssh_assist_ui.left_armed", deadline=deadline))
 
 
 def _after_write(stdscr, curses, t, has_color, f, out, said) -> str:

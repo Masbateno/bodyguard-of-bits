@@ -68,6 +68,44 @@ _RULESET: "dict[str, dict]" = {
 }
 
 
+#: v0.59.0 (B-126, lot 3) — ufw drives its config file (``ENABLED=``) and the
+#: live ruleset together, so a raw-ruleset snapshot would leave the two out of
+#: step. Its rollback is the opposite sub-command instead: the revert of an
+#: enable is a disable, of a disable an enable. A closed list, fixed argv
+#: (``--force`` so the timer never waits on a prompt); the state holds only the
+#: revert's name, never a command.
+_UFW: "dict[str, tuple[str, ...]]" = {
+    "enable":  ("ufw", "--force", "enable"),
+    "disable": ("ufw", "--force", "disable"),
+}
+
+#: v0.59.0 (B-126, lot 3, 24 December 2026) — deny-incoming and logging are
+#: reverted to the value ufw had before (read server-side at apply time), not a
+#: fixed opposite: the revert of ``default deny incoming`` is the prior policy,
+#: of ``logging low`` the prior level. The state still holds only a short name,
+#: never a command; every field is checked against a closed enum below before a
+#: single, fixed ``ufw`` argv is built — nothing unchecked reaches a subprocess.
+_UFW_POLICIES = ("allow", "deny", "reject")
+_UFW_DIRECTIONS = ("incoming", "outgoing", "routed")
+_UFW_LEVELS = ("off", "on", "low", "medium", "high", "full")
+
+
+def _ufw_argv(revert: str) -> "tuple[str, ...] | None":
+    """The fixed ``ufw`` command a *revert* name maps to, or None when it is not
+    one of the closed set: ``"enable"``/``"disable"`` (the on/off switch);
+    ``"default:<policy>:<direction>"`` (a default-policy revert); or
+    ``"logging:<level>"`` (a logging revert). Each field is validated against a
+    closed enum, so the restore never runs a command the state merely names."""
+    if revert in _UFW:
+        return _UFW[revert]
+    parts = revert.split(":")
+    if len(parts) == 3 and parts[0] == "default" and parts[1] in _UFW_POLICIES and parts[2] in _UFW_DIRECTIONS:
+        return ("ufw", "default", parts[1], parts[2])
+    if len(parts) == 2 and parts[0] == "logging" and parts[1] in _UFW_LEVELS:
+        return ("ufw", "logging", parts[1])
+    return None
+
+
 def _ruleset_run(argv: "tuple[str, ...]", data: "bytes | None" = None) -> "tuple[int, bytes]":
     """Run a ruleset command (a seam for the tests): (code, stdout bytes).
     *data*, when given, is fed on stdin (a snapshot to restore)."""
@@ -211,6 +249,18 @@ def arm_ruleset(backend: str, snapshot: bytes, seconds: int) -> "tuple[str, str]
                  "snapshot": base64.b64encode(snapshot).decode("ascii")}, seconds)
 
 
+def arm_ufw(revert: str, seconds: int) -> "tuple[str, str]":
+    """Root: the rollback of a ufw change in *seconds*, unless kept. *revert*
+    names what undoes the change just made — ``"disable"`` after an enable,
+    ``"enable"`` after a disable, ``"default:<policy>:<direction>"`` after a
+    default-policy change, ``"logging:<level>"`` after a logging change — and
+    must be one of the closed set (:func:`_ufw_argv`). (token, how). v0.59.0
+    (B-126, lot 3)."""
+    if _ufw_argv(revert) is None:
+        raise ValueError(f"not a ufw rollback: {revert!r}")
+    return _arm({"kind": "ufw", "revert": revert}, seconds)
+
+
 def _take(token: str) -> "dict | None":
     """The state, removed: whoever takes it first acts (kept, or fired)."""
     p = _state_path(token)
@@ -266,11 +316,37 @@ def now(token: str) -> "str":
 
 
 def _names(state: dict) -> "tuple[str, str]":
-    """The (tool, path) a journal line names, for a file or a ruleset state."""
-    if state.get("kind") == "ruleset":
+    """The (tool, path) a journal line names, for a file, a ruleset or a ufw
+    state."""
+    kind = state.get("kind")
+    if kind == "ruleset":
         backend = state.get("backend", "?")
         return backend, "ruleset:" + backend
+    if kind == "ufw":
+        return "ufw", "ufw:" + state.get("revert", "?")
     return state["tool"], state["path"]
+
+
+def _restore_ufw(state: dict) -> int:
+    """Root: the ufw revert sub-command run (v0.59.0, B-126, lot 3) — the
+    opposite switch, or the prior default policy / logging level. 0 done, 1
+    failed, 3 the state waited too long (a reboot since: ufw's state persists,
+    so it is left as the boot left it). Journaled."""
+    from bob import journals
+    revert = state.get("revert", "")
+    tool, path = _names(state)
+    if time.time() - float(state.get("armed", 0)) > _STALE:
+        journals.record("fichiers", "config_file", op="rollback_stale", tool=tool, path=path)
+        return 3
+    spec = _ufw_argv(revert)
+    if spec is None:
+        journals.record("fichiers", "config_file", op="rollback_failed", tool=tool, path=path,
+                        value="unknown ufw revert")
+        return 1
+    code, _out = _ruleset_run(spec)
+    journals.record("fichiers", "config_file", op="rollback", tool=tool, path=path,
+                    value=" ".join(spec), outcome=str(code))
+    return 0 if code == 0 else 1
 
 
 def _restore_ruleset(state: dict) -> int:
@@ -350,6 +426,8 @@ def give_back(tool: str, path: str, before: bytes, after_digest: str) -> str:
 def _restore(state: dict) -> int:
     if state.get("kind") == "ruleset":
         return _restore_ruleset(state)
+    if state.get("kind") == "ufw":
+        return _restore_ufw(state)
     from bob import config_files as C
     from bob import journals
     path = Path(state["path"])

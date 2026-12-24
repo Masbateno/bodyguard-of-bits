@@ -30,6 +30,11 @@ _DISCOVERY_KEYS = frozenset({
     "services.labels.avahi_local_network_discovery",      # v0.42.0 — « découverte du réseau local »
     "cups.browsing_on_detail",
     "explain.cpu_security.vulnerable.how",
+    # v0.59.0 (B-126) — « découverte de voisins ICMPv6 » is ICMPv6 Neighbor
+    # Discovery, the protocol a host needs over IPv6, not a finding.
+    "nft_kb.icmpv6_nd.what",
+    "nft_kb.input_drop.danger",
+    "screen_help.nftables_rules.body",
 })
 
 #: The French documents that describe the current tool (not its history).

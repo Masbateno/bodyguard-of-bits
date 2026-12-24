@@ -2621,6 +2621,194 @@ def rollback_now(token: str, *, say=None) -> str:
     return R.now(token)
 
 
+def ufw_status(*, say=None) -> str:
+    """Served (v0.59.0, B-126 lot 3 step 1): ``ufw status verbose`` read by
+    root, for the ufw screen of --manage-config. ufw needs root, so the child
+    (the calling account) reads nothing on its own — the screen then says the
+    state was not read. Routed to root (``_SCREENS``), it is filled in. A read
+    of firewall state only: no argument crosses, no write."""
+    from bob.checks import _ufw
+    return _ufw.status_verbose()
+
+
+#: v0.59.0 (B-126 lot 3) — ufw's IPV6=no turned on, as a fixed argv (never a
+#: shell): ufw-init drops all IPv6 when IPV6=no, so an allow cannot keep an
+#: IPv6 SSH path open unless IPv6 is on first (measured v0.24.2). The pattern
+#: is constant — the same sed ``_ufw.enable_cmd`` prints, run as root here.
+_UFW_IPV6_ON = ("sed", "-i", "-E", r"s/^IPV6[[:space:]]*=[[:space:]]*no\b.*/IPV6=yes/I", "/etc/default/ufw")
+
+
+def apply_ufw_guarded(action: str, ssh_ports: "list[int] | None", t, *,
+                      ipv6_off: bool = False, ask=None, say=None) -> "dict | None":
+    """Served (a dialog), v0.59.0 (B-126 lot 3): a ufw hardening action applied
+    live with the timed rollback armed first — the on/off switch the user asked
+    for (24 December 2026), and, the same day, the default-deny-incoming and
+    logging actions of the closed catalogue (:mod:`bob.ufw_knowledge`).
+
+    *action* is ``"enable"``, ``"disable"``, ``"deny_incoming"`` or
+    ``"logging"``. ``enable`` and ``deny_incoming`` can cut the operator (ufw
+    denies incoming by default; the policy turns to deny), so the SSH ports are
+    allowed first (``ssh_ports`` None means the listening set was not read:
+    refused, as the audit's own ``enable_cmd`` declines rather than guess), and
+    for ``enable`` IPv6 is turned on when ufw had it off and sshd answers over
+    it (*ipv6_off*). The rollback's revert is the opposite switch for
+    enable/disable, and the value ufw had **before** for the policy and logging
+    actions — read here, server-side (``ufw status verbose``), never taken from
+    the child — so ``default deny incoming`` is put back to the prior incoming
+    policy and ``logging low`` to the prior level. ``logging`` cannot lock
+    anyone out but is armed all the same (the user's choice: every action is
+    reversible the same way). The rollback undoes the change unless the person,
+    from a new connection, says the access still holds.
+
+    Each command runs on its own (never a ``&&`` string — ``--fix --apply`` once
+    ran one as a single argv and only the first took: see ``_ufw.enable_cmd``).
+    {"token", "how", "seconds", "code", "last"}; None when the perimeter said
+    no."""
+    from bob import config_rollback as R
+    from bob import journals
+    from bob import team
+    if action not in ("enable", "disable", "deny_incoming", "logging"):
+        raise ValueError(f"not a ufw action: {action!r}")
+    if not _root():
+        raise ConfigError("needs_root")
+    if shutil.which("ufw") is None:
+        raise ConfigError("unavailable_no_ufw")
+    _require_caller_full_sudo()
+    if not team.gate(ATTRIBUTES["ufw"], "config_edit", t, ask=ask, say=say):
+        return None
+    pre: "list[list[str]]" = []
+    if action in ("enable", "deny_incoming"):
+        if ssh_ports is None:
+            raise ConfigError("ufw_no_ssh_ports")
+        ports = sorted(set(ssh_ports))
+        if action == "enable" and ipv6_off and ports:
+            pre.append(list(_UFW_IPV6_ON))
+        pre += [["ufw", "allow", f"{p}/tcp"] for p in ports]
+    if action in ("enable", "disable"):
+        revert = "disable" if action == "enable" else "enable"
+        apply_argv = ["ufw", "--force", action]
+    else:
+        # The revert is the value ufw has now, read server-side before the
+        # change; an unreadable value is no net, so the change is refused.
+        from bob import ufw_knowledge as UK
+        from bob.checks import _ufw
+        status = UK.read_status(_ufw.status_verbose())
+        if action == "deny_incoming":
+            if status.incoming not in ("allow", "deny", "reject"):
+                raise ConfigError("ufw_policy_unread")
+            revert = "default:" + status.incoming + ":incoming"
+            apply_argv = ["ufw", "default", "deny", "incoming"]
+        else:  # logging
+            if status.logging not in ("off", "on", "low", "medium", "high", "full"):
+                raise ConfigError("ufw_logging_unread")
+            revert = "logging:" + status.logging
+            apply_argv = ["ufw", "logging", "low"]
+    # The allows (and the IPv6 edit) never shut anyone out — they run before
+    # the rollback is armed. The change that can, runs after.
+    for argv in pre:
+        code, _said = _run(argv)
+        journals.record("fichiers", "config_file", op="ufw", tool="ufw",
+                        value=" ".join(argv), outcome=str(code), say=say)
+    seconds = load_settings().rollback
+    try:
+        token, how = R.arm_ufw(revert, seconds)
+    except (OSError, ValueError) as exc:
+        # The change is not made if its rollback could not be armed: a ufw
+        # enable with no net would be exactly the remote lockout lot 3 exists
+        # to prevent (incidents 0.24.3 / 0.26.0). The allows above are harmless.
+        reason = getattr(exc, "strerror", None) or str(exc)
+        journals.record("fichiers", "config_file", op="rollback_unarmed", tool="ufw",
+                        path="ufw:" + action, value=reason, say=say)
+        raise ConfigError("ufw_unarmed", reason=reason) from None
+    journals.record("fichiers", "config_file", op="rollback_armed", tool="ufw",
+                    path="ufw:" + action, value=str(seconds), say=say)
+    code, said = _run(apply_argv)
+    journals.record("fichiers", "config_file", op="ufw", tool="ufw",
+                    value=" ".join(apply_argv), outcome=str(code), say=say)
+    last = said.strip().splitlines()[-1] if said.strip() else ""
+    return {"token": token, "how": how, "seconds": seconds, "code": code, "last": last}
+
+
+#: v0.59.0 (B-126, lot 3) — the standard iptables table names the iptables-nft
+#: compatibility layer creates in the ip/ip6 families (ufw, docker, a hand-run
+#: iptables all land here). A live ruleset holding one is iptables', not a file
+#: nftables manages — the firewall-stack audit reads it the same way
+#: (``firewall_stack._has_user_nft_rules``).
+_IPTABLES_NFT_TABLES = frozenset({"filter", "nat", "mangle", "raw", "security"})
+
+
+def _ruleset_has_iptables_nft(ruleset: str) -> bool:
+    """Whether the live nft ruleset holds tables the iptables-nft layer manages:
+    a standard iptables table in the ip/ip6 family, or nft's own "managed by
+    iptables-nft" warning. Loading a plain nft script over such a ruleset would
+    clobber it — the same hazard firewalld's gate guards against."""
+    if "managed by iptables-nft" in ruleset:
+        return True
+    for line in ruleset.splitlines():
+        m = re.match(r"\s*table\s+(?:ip|ip6)\s+(\w+)", line)
+        if m and m.group(1) in _IPTABLES_NFT_TABLES:
+            return True
+    return False
+
+
+def apply_nftables_guarded(path: str, t, *, ask=None, say=None) -> "dict | None":
+    """Served (a dialog), v0.59.0 (B-126 lot 3): the nftables script loaded into
+    the running kernel (``nft -f <path>``) with the ruleset rollback armed
+    first. The file edit (``config_files.edit``) already holds at the next boot;
+    this makes it live now, and ``nft -f`` replaces the running ruleset, so it
+    can cut the operator off — hence the armed rollback and the access
+    confirmation, as sshd's reload (0.48.0).
+
+    The live ruleset is read first (``capture_ruleset``), armed to come back in
+    *seconds*, then the file is loaded. A refusal rather than a blind apply when:
+    the file is not the one the service loads; firewalld runs it, or iptables
+    (via the iptables-nft layer: ufw, docker) manages the live ruleset — either
+    owns it, and ``nft -f`` under it would fight and desync; the live ruleset
+    cannot be read, or the rollback cannot be armed (no net). {"token", "how",
+    "seconds", "code", "last"}; None when the perimeter said no."""
+    from bob import config_rollback as R
+    from bob import journals
+    from bob import team
+    if not _root():
+        raise ConfigError("needs_root")
+    if shutil.which("nft") is None:
+        raise ConfigError("unavailable_no_nft")
+    if path != str(nftables_conf_path()):
+        raise ConfigError("nft_not_managed_path", path=path)
+    # firewalld owns the kernel ruleset; loading a file under it desyncs the two.
+    if _active("firewalld.service"):
+        raise ConfigError("nft_firewalld")
+    snapshot = R.capture_ruleset("nftables")
+    if snapshot is None:
+        raise ConfigError("nft_capture_failed")
+    # iptables (via the iptables-nft layer: ufw, docker, a hand-run iptables)
+    # owns the live ruleset; loading a plain nft script would clobber it. The
+    # file still holds at the next boot — only the live load is refused.
+    if _ruleset_has_iptables_nft(snapshot.decode("utf-8", "replace")):
+        raise ConfigError("nft_iptables")
+    _require_caller_full_sudo()
+    if not team.gate(ATTRIBUTES["nftables"], "config_edit", t, ask=ask, say=say):
+        return None
+    seconds = load_settings().rollback
+    try:
+        token, how = R.arm_ruleset("nftables", snapshot, seconds)
+    except (OSError, ValueError) as exc:
+        # The ruleset is not loaded if its rollback could not be armed: a load
+        # that cuts the operator with no net is the lockout lot 3 prevents.
+        reason = getattr(exc, "strerror", None) or str(exc)
+        journals.record("fichiers", "config_file", op="rollback_unarmed", tool="nftables",
+                        path=path, value=reason, say=say)
+        raise ConfigError("nft_unarmed", reason=reason) from None
+    journals.record("fichiers", "config_file", op="rollback_armed", tool="nftables",
+                    path=path, value=str(seconds), say=say)
+    argv = ["nft", "-f", path]
+    code, said = _run(argv, err_only=True)
+    journals.record("fichiers", "config_file", op="nft_load", tool="nftables",
+                    path=path, value=" ".join(argv), outcome=str(code), say=say)
+    last = said.strip().splitlines()[-1] if said.strip() else ""
+    return {"token": token, "how": how, "seconds": seconds, "code": code, "last": last}
+
+
 def _write_own_trace(op: str, f: File, out: Outcome, removed, say, restored: str = "") -> None:
     _record(op, f, out, say, **({"restored": restored} if restored else {}))
     from bob import journals

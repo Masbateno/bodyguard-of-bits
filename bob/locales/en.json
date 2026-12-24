@@ -849,7 +849,9 @@
       "focus_summary": "summary",
       "focus_menu": "menu",
       "reread": "read again",
-      "focus": "switch column"
+      "focus": "switch column",
+      "ufw_switch": "turn on/off",
+      "ufw_apply": "apply"
     },
     "mode_notes": "[NOTES]",
     "confirm_too_long": "This question does not fit on this screen whole: nothing done. Widen or heighten the terminal, then ask again."
@@ -6297,11 +6299,19 @@
     },
     "nftables_review": {
       "title": "Before writing (nftables)",
-      "body": "The difference between the file and what will be written.\n- y writes it, the text checked by nft -c -f first.\n- Applying it to the running firewall is not done here: it is a step of its own, under a timed rollback.\n- Esc goes back."
+      "body": "The difference between the file and what will be written.\n- y writes it, the text checked by nft -c -f first.\n- Then BOB offers to load it into the running firewall (nft -f), under a timed rollback that undoes it unless you confirm your access.\n- Esc goes back."
+    },
+    "nftables_apply": {
+      "title": "Keep the loaded ruleset?",
+      "body": "The file was loaded into the running firewall; the former ruleset comes back by itself at the time said, unless kept.\n- Open a new SSH connection to this host, keeping this one open, and check it logs in.\n- y keeps it (the rollback is disarmed); n brings the former ruleset back now; Esc leaves without an answer: it comes back at its time.\n- The rollback runs apart from this session (a systemd timer, or a process of its own): a cut connection does not stop it; a reboot during the delay cancels it, and the loaded ruleset stays. The file holds at the next boot either way."
     },
     "ufw_actions": {
       "title": "ufw actions",
-      "body": "The hardening actions BOB knows for ufw, each read from ufw now (needs root to read; otherwise shown as not measured): set, not set, or not read.\n- Enter: what the action is, why, the danger, and the ufw command that applies it.\n- BOB shows the command, it does not run it here; applying it to the running firewall is a step of its own, under a timed rollback. A lockout-prone action's command allows the SSH ports first."
+      "body": "The hardening actions BOB knows for ufw, each read from ufw now (needs root to read; otherwise shown as not measured): set, not set, or not read.\n- Enter: what the action is, why, the danger, and the ufw command that applies it.\n- Space: the on/off switch. It enables ufw (allowing your SSH ports first) or disables it, live, under a timed rollback.\n- a: apply the selected deny-incoming or logging action, live, under a timed rollback."
+    },
+    "ufw_switch": {
+      "title": "Keep the switch?",
+      "body": "ufw was switched; it goes back by itself at the time said, unless kept.\n- Open a new SSH connection to this host, keeping this one open, and check it logs in.\n- y keeps the switch (the rollback is disarmed); n undoes it now; Esc leaves without an answer: ufw goes back at its time.\n- The rollback runs apart from this session (a systemd timer, or a process of its own): a cut connection does not stop it; a reboot of the host during the delay cancels it, and the switch stays."
     },
     "ufw_action": {
       "title": "A ufw action",
@@ -6322,6 +6332,10 @@
     "delete_host_keys": {
       "title": "Deleting host keys",
       "body": "The host keys of /etc/ssh BOB lists (ssh_host_*): each key's files — private, .pub, -cert.pub — go together.\n- Space marks a key, a marks all, u unmarks; Enter deletes the marked ones, or the one under the cursor.\n- A restorable copy of each is kept first (root, in BOB's copies); the Files screen's Copies panel gives it back.\n- Deleting a host key changes the host's ssh identity: clients that knew it warn until their known_hosts is updated. sshd makes a missing default key again at its next start.\n- Esc goes back, nothing deleted."
+    },
+    "ufw_apply": {
+      "title": "Keep the change?",
+      "body": "The ufw change was applied live; ufw goes back to where it was by itself at the time said, unless kept.\n- Open a new SSH connection to this host, keeping this one open, and check it logs in.\n- y keeps the change (the rollback is disarmed); n puts ufw back now; Esc leaves without an answer: it goes back at its time.\n- The rollback runs apart from this session (a systemd timer, or a process of its own): a cut connection does not stop it; a reboot of the host during the delay cancels it, and the change stays."
     }
   },
   "team_mail": {
@@ -6501,7 +6515,18 @@
       "not_deletable": "{path} is not a configuration drop-in BOB may delete (only apt sources under /etc/apt/sources.list.d, or ssh *.conf under /etc/ssh/sshd_config.d or /etc/ssh/ssh_config.d; never a main file).",
       "not_a_host_key": "{name} is not a host key BOB may delete (only ssh_host_* in /etc/ssh).",
       "not_drifted": "{path} no longer differs from what its package shipped: nothing to restore.",
-      "no_origin": "{path}: no copy of what the package shipped was found offline — nothing to restore to."
+      "no_origin": "{path}: no copy of what the package shipped was found offline — nothing to restore to.",
+      "unavailable_no_ufw": "ufw is not installed.",
+      "ufw_no_ssh_ports": "No SSH port to keep open: ufw was not enabled (it would cut the way in).",
+      "ufw_unarmed": "The rollback could not be armed ({reason}): ufw was not switched — a switch with no safety net is the remote lockout this guards against.",
+      "unavailable_no_nft": "nft is not installed.",
+      "nft_not_managed_path": "{path} is not the script nftables.service loads: BOB loads only that one live.",
+      "nft_firewalld": "firewalld runs the firewall here: it owns the ruleset, so BOB does not load an nftables script under it (they would fight). Stop firewalld, or manage the rules through it.",
+      "nft_capture_failed": "The running ruleset could not be read (nft list ruleset): BOB will not load the file live with no ruleset to roll back to.",
+      "nft_unarmed": "The rollback could not be armed ({reason}): the file was not loaded live — a load with no safety net is the remote lockout this guards against. The file still holds at the next boot.",
+      "ufw_policy_unread": "ufw's default incoming policy could not be read: the action was not applied (its rollback could not be set safely).",
+      "ufw_logging_unread": "ufw's logging level could not be read: the action was not applied (its rollback could not be set safely).",
+      "nft_iptables": "iptables (via the iptables-nft layer — ufw, docker, or a hand-run iptables) manages the live ruleset: loading this script live would clobber it. The file still holds at the next boot."
     },
     "done": {
       "copies_off": "No more copies are kept of the files edited.",
@@ -6661,8 +6686,8 @@
     }
   },
   "nft_kb_ui": {
-    "intro": "The hardening rules BOB knows for nftables, each read from this script. a adds a rule to the file or reverts it; the file alone is edited here.",
-    "armed_note": "Applying a change to the running firewall is a step of its own — it can lock you out — and is not done here.",
+    "intro": "The hardening rules BOB knows for nftables, each read from this script. a adds a rule to the file or reverts it; after writing, BOB offers to load it into the running firewall.",
+    "armed_note": "Loading the file into the running firewall can lock you out, so BOB offers it under a timed rollback that undoes it unless you confirm your access from a new connection.",
     "group": {
       "input": "Input chain",
       "forward": "Forward chain"
@@ -6679,7 +6704,7 @@
       "why": "Why:",
       "danger": "Danger:"
     },
-    "lockout": "This change can cut the operator off: BOB keeps the way in first and applies it only under a timed rollback (not here).",
+    "lockout": "This change can cut the operator off: BOB keeps the way in first and loads it live only under a timed rollback you confirm from a new connection.",
     "now": "This file: {state}",
     "hint": {
       "present": "a reverts it from the file.",
@@ -6691,8 +6716,30 @@
     "ssh_ports_prompt": "TCP ports to keep reachable (SSH), space-separated",
     "bad_ports": "No valid port given: nothing done.",
     "nothing": "The file already reads as asked: nothing to write.",
-    "review_foot": "y writes the file (checked by nft -c -f first). Applying it to the running firewall is a step of its own, under a timed rollback — not done here.",
+    "review_foot": "y writes the file (checked by nft -c -f first). Then BOB offers to load it into the running firewall (nft -f), under a timed rollback that undoes it unless you confirm your access.",
     "unreadable": "{path} cannot be read: nothing done."
+  },
+  "nft_apply_ui": {
+    "apply_ask": "Load {path} into the running firewall now (nft -f)? The former ruleset comes back in {seconds} s unless you keep it from a new connection.",
+    "not_applied": "Not loaded live: the file holds at the next boot. You can load it later.",
+    "apply_unknown": "Whether the ruleset was loaded is not known here ({reason}): see the admin journal.",
+    "applied": "The file was loaded into the running firewall.",
+    "apply_failed": "nft -f failed (code {code}: {last}); the rollback stays armed.",
+    "title": "nftables live apply",
+    "keep_ask": "Open a NEW SSH connection to this host now, keeping this one, and check it opens. y keeps the ruleset; n brings the former one back now; without an answer, the former ruleset comes back at {deadline} ({seconds} s).",
+    "armed_how": {
+      "systemd": "The rollback is a systemd timer of its own: a cut connection does not stop it. A reboot of the host during the delay cancels it: the loaded ruleset stays (and the file holds at boot).",
+      "detached": "The rollback is a process of its own session: a cut connection does not stop it. A reboot of the host during the delay cancels it: the loaded ruleset stays (and the file holds at boot)."
+    },
+    "kept": "{path} kept live: the rollback is disarmed.",
+    "too_late": "Too late: the former ruleset of {path} is already back (admin journal).",
+    "now": {
+      "done": "The former ruleset is back ({path} no longer live; it still holds at boot).",
+      "skipped": "A reboot since: the ruleset is left as the boot config set it (admin journal).",
+      "failed": "The former ruleset could not be restored (admin journal).",
+      "gone": "Nothing to undo: the rollback already ran, or was kept."
+    },
+    "left_armed": "Left without an answer: the former ruleset comes back at {deadline}."
   },
   "ufw_kb": {
     "enable": {
@@ -6713,9 +6760,9 @@
   },
   "ufw_ui": {
     "home_actions": "{count} hardening actions",
-    "intro": "The hardening actions BOB knows for ufw, each read from ufw now. Enter shows what it is and the command that applies it.",
+    "intro": "The hardening actions BOB knows for ufw, each read from ufw now. Enter shows what it is and the command that applies it; Space turns ufw on or off; a applies the selected deny-incoming or logging action.",
     "not_read": "ufw status could not be read (ufw needs root): the state below is not measured. Run bob as root to read it.",
-    "apply_note": "BOB does not run these commands here — it shows them. Applying them to the running firewall is a step of its own, under a timed rollback.",
+    "apply_note": "Space is the on/off switch; a applies the selected deny-incoming or logging action. Each runs live, under a timed rollback you confirm from a new connection.",
     "col_now": "in ufw now:",
     "state": {
       "present": "set",
@@ -6733,7 +6780,45 @@
     "head_command": "The command that applies it",
     "not_run": "Shown only — BOB does not run it here.",
     "no_ssh_ports": "No SSH port given: the command that keeps your way in is not shown (a change that might cut sshd is no fix).",
-    "ssh_ports_prompt": "TCP ports to keep reachable (SSH), space-separated"
+    "ssh_ports_prompt": "TCP ports to keep reachable (SSH), space-separated",
+    "switch_unknown": "ufw's state was not read (run bob as root): BOB will not switch what it cannot see.",
+    "switch_no_ports": "No SSH port given: ufw was not enabled — enabling at default deny would cut your way in.",
+    "switch_ask_enable": "Enable ufw now? It allows your SSH ports ({ports}) first, then enables, and arms a disable rollback for {seconds} s unless you keep it from a new connection.",
+    "switch_ask_disable": "Disable ufw now? The firewall stops filtering; an enable rollback is armed for {seconds} s unless you keep the change.",
+    "switched_on": "ufw enabled.",
+    "switched_off": "ufw disabled.",
+    "switch_failed": "ufw {action} failed (code {code}: {last}); the rollback stays armed.",
+    "not_switched": "ufw not switched.",
+    "switch_title": "ufw switch",
+    "keep_ask": "Open a NEW SSH connection to this host now, keeping this one, and check it opens. y keeps the switch; n undoes it now; without an answer, ufw is put back at {deadline} ({seconds} s).",
+    "armed_how": {
+      "systemd": "The rollback is a systemd timer of its own: a cut connection does not stop it. A reboot of the host during the delay cancels it: the switch stays.",
+      "detached": "The rollback is a process of its own session: a cut connection does not stop it. A reboot of the host during the delay cancels it: the switch stays."
+    },
+    "kept": "Switch kept: the rollback is disarmed.",
+    "too_late": "Too late: ufw was already put back (admin journal).",
+    "switch_now": {
+      "done": "ufw was put back to where it was.",
+      "skipped": "A reboot since: ufw is left as the boot left it (admin journal).",
+      "failed": "ufw could not be put back (admin journal).",
+      "gone": "Nothing to undo: the rollback already ran, or was kept."
+    },
+    "left_armed": "Left without an answer: ufw is put back at {deadline}.",
+    "use_switch": "This is the on/off switch's action: use Space to enable or disable ufw.",
+    "apply_no_ports": "No SSH port given: the action was not applied (setting default deny with no allowed way in would cut sshd).",
+    "not_applied": "Action not applied.",
+    "apply_ask": {
+      "deny_incoming": "Set default deny incoming now? It allows your SSH ports ({ports}) first, then sets the policy, and arms a rollback to the current policy for {seconds} s unless you keep it from a new connection.",
+      "logging": "Turn ufw logging on (low) now? A rollback to the current logging level is armed for {seconds} s unless you keep the change."
+    },
+    "applied": {
+      "deny_incoming": "Default deny incoming set.",
+      "logging": "ufw logging turned on (low)."
+    },
+    "apply_title": "ufw change",
+    "apply_failed": "The ufw command failed (code {code}: {last}); the rollback stays armed.",
+    "apply_keep_ask_lockout": "Open a NEW SSH connection to this host now, keeping this one, and check it opens. y keeps the change; n undoes it now; without an answer, ufw is put back at {deadline} ({seconds} s).",
+    "apply_keep_ask_plain": "Check the change is right. y keeps it; n undoes it now; without an answer, ufw is put back at {deadline} ({seconds} s)."
   },
   "ssh_keys_ui": {
     "born": "created {date} at {time}",

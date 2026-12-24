@@ -13,11 +13,13 @@ session gets nothing, and the screen says so rather than guessing.
 from __future__ import annotations
 
 import re
+import time
 
 from bob.tui import _keys
 
-_ACTIONS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.HELP) + _keys.NESTED_EXIT
+_ACTIONS_KEYS = _keys.NAVIGATION + (_keys.SELECT, _keys.UFW_SWITCH, _keys.UFW_APPLY, _keys.HELP) + _keys.NESTED_EXIT
 _SHEET_KEYS = _keys.NAVIGATION + (_keys.HELP,) + _keys.NESTED_EXIT
+_KEEP_KEYS = (_keys.CONFIRM, _keys.ROLLBACK_NOW) + _keys.NESTED_EXIT
 
 
 def _title(t, *parts: str) -> str:
@@ -26,10 +28,13 @@ def _title(t, *parts: str) -> str:
 
 
 def _status():
-    """(the status read from ``ufw status verbose``, whether it was read)."""
+    """(the status read from ``ufw status verbose``, whether it was read).
+
+    v0.59.0 (B-126 lot 3 step 1): routed through ``config_files.ufw_status``,
+    so that under ``sudo bob`` root reads the status the child cannot."""
+    from bob import config_files as C
     from bob import ufw_knowledge as UK
-    from bob.checks import _ufw
-    text = _ufw.status_verbose()
+    text = C.ufw_status()
     return UK.read_status(text), bool(text.strip())
 
 
@@ -91,9 +96,130 @@ def action_sheet(stdscr, curses, t, has_color, a, status) -> str:
     return ""
 
 
+def _ufw_now_texts(t):
+    """The four rollback_now outcomes, in ufw's words (shared by the switch and
+    the apply keep screens)."""
+    return {k: t(f"ufw_ui.switch_now.{k}") for k in ("done", "skipped", "failed", "gone")}
+
+
+def _keep_screen(stdscr, curses, t, has_color, action: str, armed: dict) -> str:
+    """After the switch: y keeps it (asked from a new connection), n undoes it
+    now; Esc leaves, and the rollback runs at its time. The shared timed-rollback
+    panel (:mod:`bob.tui.rollback_panel`, lot 4)."""
+    from bob.tui import rollback_panel as RP
+    deadline = time.strftime("%H:%M:%S", time.localtime(time.time() + armed["seconds"]))
+    if armed.get("code") not in (0, None):
+        lead = [("  " + t("ufw_ui.switch_failed", action=action, code=armed["code"],
+                          last=armed.get("last", "")), "alert")]
+    else:
+        lead = [("  " + t("ufw_ui.switched_on" if action == "enable" else "ufw_ui.switched_off"), "ok")]
+    return RP.keep_panel(
+        stdscr, curses, t, has_color, keep_keys=_KEEP_KEYS, title=_title(t, t("ufw_ui.switch_title")),
+        token=armed["token"], lead=lead,
+        keep_ask=t("ufw_ui.keep_ask", seconds=armed["seconds"], deadline=deadline),
+        armed_how=t(f"ufw_ui.armed_how.{armed['how']}"), topic="ufw_switch",
+        kept=t("ufw_ui.kept"), too_late=t("ufw_ui.too_late"), now_texts=_ufw_now_texts(t),
+        left_armed=t("ufw_ui.left_armed", deadline=deadline))
+
+
+def _switch(stdscr, curses, t, has_color, status) -> str:
+    """Space: ufw's on/off switch. Enabling (ufw inactive now) keeps the SSH
+    ports first; disabling (active now) does not cut access. Either goes under
+    an armed rollback (the user's choice, 24 December 2026: symmetric); the
+    state is read again by the caller afterwards."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui import config as screen
+    if status.active is None:
+        return _chrome.info(t("ufw_ui.switch_unknown"))
+    action = "disable" if status.active else "enable"
+    ssh_ports: "list[int] | None" = None
+    if action == "enable":
+        ssh_ports = _ask_ports(stdscr, t)
+        if ssh_ports is None:
+            return ""                                   # backed out
+        if not ssh_ports:
+            return _chrome.refused(t("ufw_ui.switch_no_ports"))
+    seconds = C.load_settings().rollback
+    if action == "enable":
+        question = t("ufw_ui.switch_ask_enable", ports=" ".join(str(p) for p in ssh_ports), seconds=seconds)
+    else:
+        question = t("ufw_ui.switch_ask_disable", seconds=seconds)
+    if not _chrome.ask_confirm(stdscr, curses, t, question):
+        return _chrome.info(t("ufw_ui.not_switched"))
+    said: "list[str]" = []
+    try:
+        armed = C.apply_ufw_guarded(action, ssh_ports, t, ask=screen._asker(stdscr, t), say=said.append)
+    except C.ConfigError as exc:
+        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+    except OSError as exc:
+        return _chrome.refused(t("ufw_ui.switch_failed", action=action, code="?", last=str(exc)))
+    if armed is None:                                   # the perimeter said no
+        return _chrome.refused(" ".join(s.strip() for s in said) or t("ufw_ui.not_switched"))
+    return _keep_screen(stdscr, curses, t, has_color, action, armed)
+
+
+def _apply_keep_screen(stdscr, curses, t, has_color, a, armed: dict) -> str:
+    """After a default-policy or logging apply: y keeps it (asked from a new
+    connection for the lockout-prone one), n undoes it now; Esc leaves it armed
+    and the rollback runs at its time. The shared timed-rollback panel
+    (:mod:`bob.tui.rollback_panel`, lot 4)."""
+    from bob.tui import rollback_panel as RP
+    deadline = time.strftime("%H:%M:%S", time.localtime(time.time() + armed["seconds"]))
+    if armed.get("code") not in (0, None):
+        lead = [("  " + t("ufw_ui.apply_failed", code=armed["code"], last=armed.get("last", "")), "alert")]
+    else:
+        lead = [("  " + t(f"ufw_ui.applied.{a.key}"), "ok")]
+    ask_key = "ufw_ui.apply_keep_ask_lockout" if a.lockout else "ufw_ui.apply_keep_ask_plain"
+    return RP.keep_panel(
+        stdscr, curses, t, has_color, keep_keys=_KEEP_KEYS, title=_title(t, t("ufw_ui.apply_title")),
+        token=armed["token"], lead=lead,
+        keep_ask=t(ask_key, seconds=armed["seconds"], deadline=deadline),
+        armed_how=t(f"ufw_ui.armed_how.{armed['how']}"), topic="ufw_apply",
+        kept=t("ufw_ui.kept"), too_late=t("ufw_ui.too_late"), now_texts=_ufw_now_texts(t),
+        left_armed=t("ufw_ui.left_armed", deadline=deadline))
+
+
+def _apply_action(stdscr, curses, t, has_color, a, status) -> str:
+    """``a``: apply the selected hardening action live, under an armed rollback.
+    The on/off switch is Space's job, so this sends the enable/disable rows
+    there; it applies the deny-incoming and logging actions. A lockout-prone
+    action asks the SSH ports first, so the way in is kept."""
+    from bob import config_files as C
+    from bob.tui import _chrome
+    from bob.tui import config as screen
+    if a.key in ("enable", "disable"):
+        return _chrome.info(t("ufw_ui.use_switch"))
+    ssh_ports: "list[int] | None" = None
+    if "ssh_ports" in a.needs:
+        ssh_ports = _ask_ports(stdscr, t)
+        if ssh_ports is None:
+            return ""                                   # backed out
+        if not ssh_ports:
+            return _chrome.refused(t("ufw_ui.apply_no_ports"))
+    seconds = C.load_settings().rollback
+    kw = {"seconds": seconds}
+    if ssh_ports:
+        kw["ports"] = " ".join(str(p) for p in ssh_ports)
+    if not _chrome.ask_confirm(stdscr, curses, t, t(f"ufw_ui.apply_ask.{a.key}", **kw)):
+        return _chrome.info(t("ufw_ui.not_applied"))
+    said: "list[str]" = []
+    try:
+        armed = C.apply_ufw_guarded(a.key, ssh_ports, t, ask=screen._asker(stdscr, t), say=said.append)
+    except C.ConfigError as exc:
+        return _chrome.refused(t(f"config_files.err.{exc.key}", **exc.vars))
+    except OSError as exc:
+        return _chrome.refused(t("ufw_ui.apply_failed", code="?", last=str(exc)))
+    if armed is None:                                   # the perimeter said no
+        return _chrome.refused(" ".join(s.strip() for s in said) or t("ufw_ui.not_applied"))
+    return _apply_keep_screen(stdscr, curses, t, has_color, a, armed)
+
+
 def screen(stdscr, curses, t, has_color) -> str:
     """ufw's entry: every catalogue action, its state in ufw now; Enter its
-    sheet (what/why/danger + the command). Nothing is applied here."""
+    sheet (what/why/danger + the command), Space the on/off switch, a applies
+    the selected deny-incoming or logging action (all live, under an armed
+    rollback)."""
     from bob import config_files as C
     from bob.tui import _chrome
     from bob.tui import apt_knowledge as AK
@@ -115,6 +241,16 @@ def screen(stdscr, curses, t, has_color) -> str:
         return action_rows(t, state["status"][0])
 
     def on_act(act, a):
+        if act == _keys.UFW_SWITCH:
+            msg = _switch(stdscr, curses, t, has_color, state["status"][0])
+            state["status"] = _status()                 # read again: the switch changed it
+            return msg, True
+        if act == _keys.UFW_APPLY:
+            if a is None:
+                return "", False
+            msg = _apply_action(stdscr, curses, t, has_color, a, state["status"][0])
+            state["status"] = _status()                 # read again: the apply changed it
+            return msg, True
         if a is None:
             return "", False
         if act == _keys.SELECT:

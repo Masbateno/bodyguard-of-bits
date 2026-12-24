@@ -9,7 +9,7 @@ import pytest
 from bob import config_files as C
 from bob import manage_logs as ml
 from bob.tui import nftables_config as NFC
-from tests.test_v0450_config_screen import _english, ran, run, t  # noqa: F401 — the screen's fixtures
+from tests.test_v0450_config_screen import _english, editor, ran, run, t  # noqa: F401 — the screen's fixtures
 from tests.test_v0450_masters_screen import DOWN, ENTER, ESC  # noqa: F401
 
 _OPEN = """\
@@ -34,6 +34,9 @@ table inet filter {
 	}
 }
 """
+
+
+_ARMED = {"token": "f" * 32, "how": "systemd", "seconds": 120, "code": 0, "last": ""}
 
 
 def flat(scr):
@@ -84,20 +87,43 @@ def test_a_rule_sheet_shows_what_why_and_danger(nft):
 
 
 # --------------------------------------------------------------------------
-# Adding a rule, the armed apply, the refusals
+# Adding a rule, the armed live apply, the refusals
 # --------------------------------------------------------------------------
 
-def test_adding_a_rule_writes_it_and_only_names_the_armed_apply(nft, ran):
-    scr = run("8", ENTER, "a", "a", "y", ESC, ESC, ESC, "q")
+def test_adding_a_rule_writes_it_then_offers_the_live_apply_which_can_be_declined(nft, ran):
+    # after the write, 'n' declines the live apply: the file holds at boot.
+    scr = run("8", ENTER, "a", "a", "y", "n", ESC, ESC, ESC, "q")
     assert 'iif "lo" accept' in nft.read_text()
-    assert seen(scr, "Applying it to the running firewall")   # the armed note, not a reload prompt
+    assert seen(scr, "holds at the next boot")     # declined the live load
     assert not seen(scr, "Reload now")
+
+
+def test_confirming_the_live_apply_loads_under_rollback_and_keeps(nft, ran, monkeypatch):
+    from bob.tui import _chrome
+    monkeypatch.setattr(_chrome, "ask_confirm", lambda *a, **k: True)      # accept the apply prompt
+    calls = []
+    monkeypatch.setattr(C, "apply_nftables_guarded",
+                        lambda path, t, **k: calls.append(path) or _ARMED)
+    monkeypatch.setattr(C, "rollback_keep", lambda token: True)
+    scr = run("8", ENTER, "a", "a", "y", "y", ESC, ESC, ESC, "q")          # write, apply, keep
+    assert calls == [str(nft)]                      # the managed script loaded live
+    assert seen(scr, "loaded into the running firewall") or seen(scr, "Keep the loaded ruleset")
+    assert seen(scr, "kept live")
+
+
+def test_the_plain_edit_of_the_script_also_offers_the_live_apply(nft, ran, editor, monkeypatch):
+    # e on the file (not the rule screen) → written → the same armed live apply.
+    from bob.tui import _chrome
+    editor("flush ruleset\ntable inet filter { chain input { } }\n")
+    monkeypatch.setattr(_chrome, "ask_confirm", lambda *a, **k: False)     # decline the apply
+    scr = run("8", ENTER, "e", ESC, ESC, "q")
+    assert seen(scr, "holds at the next boot")      # the live apply was offered, then declined
 
 
 def test_input_drop_asks_the_ssh_ports_and_keeps_the_way_in(nft, ran, monkeypatch):
     monkeypatch.setattr(ml, "_context_input", lambda *a, **k: "22")
     # input_drop is the fourth rule (loopback, conntrack, icmpv6_nd, input_drop).
-    scr = run("8", ENTER, "a", DOWN, DOWN, DOWN, "a", "y", ESC, ESC, ESC, "q")
+    scr = run("8", ENTER, "a", DOWN, DOWN, DOWN, "a", "y", "n", ESC, ESC, ESC, "q")  # 'n' declines the apply
     written = nft.read_text()
     assert "policy drop;" in written
     assert "tcp dport 22 accept" in written and 'iif "lo" accept' in written

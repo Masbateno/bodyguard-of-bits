@@ -141,3 +141,100 @@ def test_capture_returns_none_when_the_ruleset_cannot_be_read(ruleset):
 def test_capture_rejects_an_unknown_backend():
     with pytest.raises(ValueError):
         R.capture_ruleset("pf")
+
+
+# --- the ufw switch (lot 3): a command-pair revert, not a ruleset snapshot ---
+
+def test_arm_ufw_writes_the_revert_name_not_a_command(started):
+    token, how = R.arm_ufw("disable", 120)
+    assert how == "systemd" and started == [(token, 120)]
+    state = json.loads((R.STATE_DIR / f"{token}.json").read_text())
+    assert state["kind"] == "ufw" and state["revert"] == "disable" and state["seconds"] == 120
+    assert "snapshot" not in state and "backend" not in state      # ufw is not a raw ruleset
+
+
+def test_arm_ufw_refuses_a_revert_outside_the_closed_set(started):
+    with pytest.raises(ValueError):
+        R.arm_ufw("reset", 120)
+    assert started == [] and not list(R.STATE_DIR.glob("*.json"))
+
+
+def test_fire_runs_the_opposite_ufw_subcommand(started, ruleset):
+    # an enable was made → the revert is a disable
+    token, _how = R.arm_ufw("disable", 120)
+    assert R.fire(token) == 0
+    assert ruleset == [(("ufw", "--force", "disable"), None)]       # --force: the timer never waits on a prompt
+
+
+def test_fire_re_enables_after_a_disable(started, ruleset):
+    token, _how = R.arm_ufw("enable", 120)
+    assert R.fire(token) == 0
+    assert ruleset == [(("ufw", "--force", "enable"), None)]
+
+
+def test_a_failed_ufw_revert_is_reported(started, ruleset):
+    ruleset.answer(1, b"")
+    token, _how = R.arm_ufw("disable", 120)
+    assert R.fire(token) == 1
+
+
+def test_ufw_kept_runs_no_command(started, ruleset):
+    token, _how = R.arm_ufw("disable", 120)
+    assert R.keep(token) is True
+    assert R.fire(token) == 0 and ruleset == []
+
+
+def test_ufw_now_and_gone(started, ruleset):
+    token, _how = R.arm_ufw("enable", 120)
+    assert R.now(token) == "done" and ruleset == [(("ufw", "--force", "enable"), None)]
+    assert R.now(token) == "gone"
+
+
+def test_a_ufw_state_left_too_long_is_not_acted_on(started, ruleset, monkeypatch):
+    real = R.time.time
+    token, _how = R.arm_ufw("disable", 120)
+    monkeypatch.setattr(R.time, "time", lambda: real() + R._STALE + 1)
+    assert R.fire(token) == 3 and ruleset == []        # a reboot since: ufw's ENABLED= persists
+
+
+def test_a_ufw_rollback_reads_in_the_journal(started, ruleset):
+    token, _how = R.arm_ufw("disable", 120)
+    R.fire(token)
+    assert any(d.get("op") == "rollback" and d.get("tool") == "ufw" and d.get("path") == "ufw:disable"
+               for d in _events())
+
+
+# --- ufw default-policy and logging reverts (lot 3, 24 December 2026): the
+#     prior value ufw had, built from a closed enum, not a fixed opposite ---
+
+def test_ufw_argv_builds_a_default_policy_revert():
+    assert R._ufw_argv("default:allow:incoming") == ("ufw", "default", "allow", "incoming")
+
+
+def test_ufw_argv_builds_a_logging_revert():
+    assert R._ufw_argv("logging:off") == ("ufw", "logging", "off")
+
+
+@pytest.mark.parametrize("revert", ["default:evil:incoming", "default:allow:sideways", "default:allow",
+                                    "logging:screaming", "logging:off:extra", "logging: rm -rf", "whatever"])
+def test_ufw_argv_rejects_anything_outside_the_enums(revert):
+    assert R._ufw_argv(revert) is None
+
+
+def test_arm_ufw_accepts_a_default_policy_revert(started):
+    token, _how = R.arm_ufw("default:allow:incoming", 120)
+    state = json.loads((R.STATE_DIR / f"{token}.json").read_text())
+    assert state["kind"] == "ufw" and state["revert"] == "default:allow:incoming"
+
+
+def test_fire_restores_the_prior_default_policy(started, ruleset):
+    # default deny incoming was set → the revert puts the prior policy back
+    token, _how = R.arm_ufw("default:allow:incoming", 120)
+    assert R.fire(token) == 0
+    assert ruleset == [(("ufw", "default", "allow", "incoming"), None)]
+
+
+def test_fire_restores_the_prior_logging_level(started, ruleset):
+    token, _how = R.arm_ufw("logging:off", 120)
+    assert R.fire(token) == 0
+    assert ruleset == [(("ufw", "logging", "off"), None)]

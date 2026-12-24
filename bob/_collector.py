@@ -307,6 +307,13 @@ def _seconds(v) -> bool:
     return v is None or (type(v) in (int, float) and 0 <= v < 1e7)
 
 
+def _int_ports_or_none(v) -> bool:
+    """A list of TCP ports (the SSH ones a ufw enable keeps), or None (the
+    listening set was not read). v0.59.0 (B-126 lot 3)."""
+    return v is None or (isinstance(v, list) and len(v) <= 64
+                         and all(type(p) is int and 0 < p < 65536 for p in v))
+
+
 def _sysctl_action(v) -> bool:
     """A sysctl fix as BOB writes it: a kernel parameter's name, a file under
     /etc/sysctl.d — never another path, never a command."""
@@ -741,6 +748,22 @@ _SCREENS.update({
     "config_files.rollback_keep": _cf("rollback_keep", {"token": _token}, dialog=True),
     "config_files.rollback_now": _cf("rollback_now", {"token": _token}, dialog=True),
     "config_files.set_rollback": _cf("set_rollback", {"seconds": _rollback_seconds}, dialog=True),
+    # v0.59.0 (B-126 lot 3 step 1) — ufw needs root, so the child reads no
+    # status; root runs "ufw status verbose" and hands back the text. A read
+    # of firewall state only, no argument.
+    "config_files.ufw_status": _cf("ufw_status"),
+    # v0.59.0 (B-126 lot 3) — the ufw on/off switch applied live, the rollback
+    # armed first. action a closed token, ssh_ports a list of TCP ports (kept
+    # before an enable) or None, ipv6_off a flag. A dialog: the perimeter and
+    # the access confirmation are root's.
+    "config_files.apply_ufw_guarded": _cf("apply_ufw_guarded",
+                                          {"action": _one_of("enable", "disable", "deny_incoming", "logging"),
+                                           "ssh_ports": _int_ports_or_none, "ipv6_off": _bool}, dialog=True),
+    # v0.59.0 (B-126 lot 3) — the nftables script loaded live (nft -f) under a
+    # ruleset rollback armed first. path a file path (checked = the managed one
+    # by the function), nothing else crosses. A dialog (perimeter + access).
+    "config_files.apply_nftables_guarded": _cf("apply_nftables_guarded",
+                                               {"path": _text(4096)}, dialog=True),
     # v0.50.0 (B-077) — a bash file written in this session, its former text
     # back at once: a new shell no longer started after the write.
     "config_files.give_back_written": _cf("give_back_written", {"tool": _tool, "path": _text(4096)},

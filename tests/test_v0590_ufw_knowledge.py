@@ -120,3 +120,41 @@ def test_edit_ufw_is_a_team_edit_attribute():
     from bob import team
     assert "edit:ufw" in team.EDIT_ATTRIBUTES
     assert C.ATTRIBUTES["ufw"] == "edit:ufw"
+
+
+def test_ufw_status_delegates_to_the_status_read(monkeypatch):
+    # v0.59.0 (B-126 lot 3 step 1): the served read hands back exactly what
+    # ``ufw status verbose`` printed, nothing else.
+    from bob import config_files as C
+    from bob.checks import _ufw
+    monkeypatch.setattr(_ufw, "status_verbose", lambda: "Status: active\n")
+    assert C.ufw_status() == "Status: active\n"
+
+
+def test_ufw_status_is_a_served_read_routed_to_root():
+    # Registered as a collection (under sudo bob, root runs it): a read, so
+    # no dialog; the child's call is replaced in bob.config_files.
+    from bob import _collector
+    op = _collector._SCREENS["config_files.ufw_status"]
+    assert op.module == "bob.config_files" and op.target == "ufw_status"
+    assert op.dialog is False
+    assert op.sites == (("bob.config_files", "ufw_status"),)
+
+
+def test_apply_ufw_guarded_is_a_served_dialog_with_a_closed_action():
+    # v0.59.0 (B-126 lot 3): the switch is a write, so a dialog (perimeter and
+    # access confirmation are root's); action is a closed token, ssh_ports a
+    # bounded list of ports or None.
+    from bob import _collector as col
+    op = col._SCREENS["config_files.apply_ufw_guarded"]
+    assert op.module == "bob.config_files" and op.target == "apply_ufw_guarded" and op.dialog is True
+    assert op.kwargs["action"]("enable") and op.kwargs["action"]("disable")
+    # lot 3 (24 December 2026): deny-incoming and logging join the closed set.
+    assert op.kwargs["action"]("deny_incoming") and op.kwargs["action"]("logging")
+    assert not op.kwargs["action"]("reset") and not op.kwargs["action"]("ufw enable; rm -rf /")
+
+
+def test_the_ssh_ports_argument_only_admits_a_bounded_list_of_ports():
+    from bob._collector import _int_ports_or_none as ok
+    assert ok(None) and ok([22]) and ok([22, 2222])
+    assert not ok([0]) and not ok([70000]) and not ok(["22"]) and not ok(list(range(65)))
