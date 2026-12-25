@@ -4,7 +4,7 @@
 
 What is planned or waiting, sorted by severity. Each line is one item of the maintainer's backlog; its ID never changes (missing numbers are items already dealt with: see the [changelog](CHANGELOG.md)). **Planned** names the version it is scheduled for, or `pending` when none is set.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-25.
 
 ## Severity
 
@@ -23,11 +23,9 @@ Last updated: 2026-12-22.
 | Severity | ID | Description | Planned |
 |---|---|---|---|
 | 🟡 LOW | B-026 | A CI test that fails on purpose when an image reaches end of support (next deadline: 1 May 2027). | pending |
-| 🟡 LOW | B-120 | Deleting an SSH host key: if an unlink fails mid-group the state can stay partial (recoverable via the copy kept first) and an old-copy eviction is not journaled on that failure path. | pending |
-| 🟡 LOW | B-121 | Locale keys composed at runtime (e.g. `ssh_keys_ui.allowed_<state>`) are not checked leaf by leaf; strict parity and dynamic-prefix checks cover the common case. | pending |
-| 🟡 LOW | B-122 | Reading journald's oldest entry goes through a subprocess with no timeout (theoretical hang). | pending |
-| 🟡 LOW | B-123 | One screen test asks for an extra key under a recent local Python interpreter; green in CI. | pending |
 | ⚪ EXTERNAL | B-016 | Wait for CIS Fedora (draft) and Ubuntu 26.04 level 2 at ComplianceAsCode. | pending |
+| 🟢 ENHANCEMENT | B-126 | Add nftables and ufw as managed `--manage-config` tools (knowledge base + assisted editing, files and rule add/remove), with a rollback armed BEFORE any apply to the live ruleset and an access-confirmation step. | CADRÉ en détail avec l'user (23 décembre 2026, les deux KB verrouillées ↓) ; lot 0 FAIT, lot 1 FAIT (formulaire de règles inclus), lot 2 FAIT (ufw surface commandes seules) ; restent lot 3 (apply live unifié nftables+ufw, risque ÉLEVÉ) + lot 4 (finitions). fstab **différé** (même session). |
+| 🟢 ENHANCEMENT | B-127 | Extend B-125's original recovery to the rpm package cache (dnf/libdnf5/zypper) via an `.rpm` extractor — the rpm-side equivalent of the "`.deb` still in the apt cache" tier. | NON retenu pour l'instant (décidé avec l'user, 23 décembre 2026 ; sorti de B-125 au « on tague » 0.59.0, 25 décembre 2026) — gain faible × coût non nul : |
 | ⚫ LONG TERM | B-018 | Run other Raspberry Pi models on real hardware. | pending |
 
 No item at 🔴 HIGH, 🟠 MEDIUM or 🔵 LIMIT today.
