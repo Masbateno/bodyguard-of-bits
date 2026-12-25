@@ -1,7 +1,7 @@
 %global pypi_name bodyguard-of-bits
 
 Name:           bob
-Version:        0.58.0
+Version:        0.59.0
 Release:        1%{?dist}
 Summary:        Linux hardening auditor with CIS benchmark mapping
 License:        MIT
@@ -94,6 +94,27 @@ install -D -m 0644 SECURITY.md       %{buildroot}%{_docdir}/%{name}/SECURITY.md
 # ---------------------------------------------------------------------------
 
 %changelog
+* Fri Dec 25 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.59.0-1
+- Firewall managed in --manage-config (B-126): nftables (8th managed tool) and
+  ufw (9th). The rollback mechanism, until now a file's bytes, is generalized to
+  a live firewall state: before any apply BOB captures the current
+  nftables/iptables ruleset (or ufw's on/off state), arms a restore on a
+  session-surviving systemd-run timer, applies, and either you keep it or it
+  reverts by itself. nftables: a closed catalogue of five audit-aligned rules,
+  file edit validated with nft -c -f, live load under the ruleset rollback,
+  refused when firewalld is active or the ruleset is managed by iptables-nft.
+  ufw: a command tool, Space switches enable/disable, a applies default deny
+  incoming or logging, each under the armed rollback with SSH allowed first.
+  Field-tested on a real Linux Mint host with a VPN kill-switch.
+- Jump from a finding to its fix (B-124): in the audit TUI a WARN/ALERT finding
+  opens --manage-config's assisted editor on the directive that fixes it.
+- Restore a managed file to what the package shipped (B-125): o on a system file
+  tells you offline whether it drifted and restores through the safe path.
+- Fixes: eviction journaled before the unlinks (B-120); journald oldest-entry
+  read bounded by a timer (B-122).
+- Not BREAKING: management actions only — no JSON-schema, CSV-column,
+  finding-key, EXPLAIN_KEYS, domain-key, section-name or exit-code change.
+
 * Tue Dec 22 2026 Cédric Clauzel <cedricclauzel@mailo.com> - 0.58.0-1
 - Delete configuration drop-ins and SSH keys (user and host) from the wizards,
   a restorable copy kept first. From --manage-config and the SSH-keys wizard,

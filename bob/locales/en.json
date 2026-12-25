@@ -6039,7 +6039,7 @@
     },
     "audit_edits": {
       "title": "Set a finding right",
-      "body": "The last report's WARN and ALERT findings that an assisted edit can set right — those that set a directive in a file BOB manages (ssh, samba, cups, kernel, grub). A finding about the firewall, a service or an account sets no such directive and is not listed here; apply it from the fixes screen or by hand.\n\nEnter opens the one under the cursor in --manage-config, on the file that holds its directive. From there you edit it guided (a), read what BOB measured, and write it — a restorable copy kept first, the reload (sshd) with its rollback armed, as everywhere in --manage-config.\n\nThe list is this report's, not a fresh audit: run the audit again (F7) to see what an edit set right. Esc comes back."
+      "body": "The last report's WARN and ALERT findings that an assisted edit can set right — those that set a directive in a file BOB manages (ssh, samba, cups, kernel) or an nftables rule it manages. A finding about ufw, grub, a service or an account sets no such directive and is not listed here; apply it from the fixes screen or by hand.\n\nEnter opens the one under the cursor in --manage-config, on the file that holds its directive. From there you edit it guided (a), read what BOB measured, and write it — a restorable copy kept first, the reload (sshd) with its rollback armed, as everywhere in --manage-config.\n\nThe list is this report's, not a fresh audit: run the audit again (F7) to see what an edit set right. Esc comes back."
     },
     "key_table": {
       "title": "The table of keys",

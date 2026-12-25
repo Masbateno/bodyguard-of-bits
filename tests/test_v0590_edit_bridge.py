@@ -1,7 +1,7 @@
 """v0.59.0 (B-124, lot 1) — the reverse index audit finding → assisted edit.
 
 ``config_files.edit_targets()`` maps each finding key a knowledge directive
-declares (ssh, samba, cups, kernel, grub) to the ``EditTarget`` that sets it
+declares (ssh, samba, cups, kernel, nftables) to the ``EditTarget`` that sets it
 right. The later lots (the audit screen jumping into ``--manage-config``)
 consume it; here we hold its shape and that it stays consistent with the
 knowledge modules it is built from.
@@ -48,6 +48,32 @@ def test_samba_cups_kernel_each_contribute():
 def test_a_finding_with_no_directive_has_no_target():
     # a firewall finding sets no managed-file directive: no assisted edit.
     assert "firewall.ufw_disabled" not in C.edit_targets()
+
+
+def test_the_help_names_exactly_the_jumpable_tools():
+    """The "Set a finding right" help must name every tool the jump reaches
+    and none it does not. A draft shipped the inverse — it listed grub (which
+    has no target) and said the firewall is not listed (nftables has targets).
+    This ties the help's positive clause to ``edit_targets()`` so the two
+    cannot drift apart again."""
+    import json
+    from pathlib import Path
+
+    import bob
+
+    covered = {tgt.tool for targets in C.edit_targets().values() for tgt in targets}
+    assert covered == {"ssh", "samba", "cups", "kernel", "nftables"}
+
+    loc_dir = Path(bob.__file__).resolve().parent / "locales"
+    # the positive clause (what IS jumpable) is everything up to where the
+    # negative clause begins ("A finding about … is not listed here").
+    for loc, cut in (("en", ". A finding about"), ("fr", ". Un constat sur")):
+        body = json.loads((loc_dir / f"{loc}.json").read_text(encoding="utf-8")
+                          )["screen_help"]["audit_edits"]["body"]
+        positive = body.split(cut)[0]
+        for tool in covered:
+            assert tool in positive, (loc, tool)
+        assert "grub" not in positive, loc   # grub has no target: never positive
 
 
 def test_every_target_resolves_to_a_real_directive():

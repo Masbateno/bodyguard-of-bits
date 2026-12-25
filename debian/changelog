@@ -1,3 +1,38 @@
+bodyguard-of-bits (0.59.0-1) unstable; urgency=medium
+
+  * Firewall managed in --manage-config (B-126): nftables (8th managed tool)
+    and ufw (9th). The rollback mechanism, until now a file's bytes, is
+    generalized to a live firewall state: before any apply BOB captures the
+    current nftables/iptables ruleset (or ufw's on/off state), arms a restore
+    on a session-surviving systemd-run timer, applies, and either you keep it
+    (an explicit access-confirmation step) or it reverts by itself. nftables:
+    a closed catalogue of five audit-aligned rules, file edit of
+    /etc/nftables.conf validated with nft -c -f, live load (nft -f) under the
+    ruleset rollback, refused when firewalld is active or the live ruleset is
+    managed by iptables-nft. ufw: a command tool (no files edited), Space is
+    the enable/disable switch, a applies default deny incoming or logging,
+    each under the armed rollback with SSH allowed first and the revert read
+    root-side. Root-served writes gated like every other root write
+    (full-sudo + safe_path + the team config gate). Field-tested on a real
+    Linux Mint host with a VPN kill-switch and iptables-nft tables.
+  * Jump from a finding to its fix (B-124): in the audit TUI a WARN/ALERT
+    finding opens --manage-config's assisted editor on the directive that
+    fixes it (55 keys across ssh, samba, cups, kernel and nftables; grub
+    deliberately out).
+  * Restore a managed file to what the package shipped (B-125): o on a system
+    file tells you offline whether a managed /etc file drifted from what its
+    package delivered (dpkg --verify / rpm -Vf), shows the diff, and restores
+    through the existing safe path (factory tree, /usr/etc, apt cache, or an
+    honest "unavailable").
+  * Fixes: an old-copy eviction is journaled before the unlinks when deleting
+    a config drop-in or SSH host key (B-120); reading journald's oldest
+    witness entry is bounded by a timer (B-122).
+  * Not BREAKING: every new affordance is a management action, not an audit
+    check — no JSON-schema, CSV-column, finding-key, EXPLAIN_KEYS, domain-key,
+    section-name or exit-code-meaning change.
+
+ -- Cédric Clauzel <cedricclauzel@mailo.com>  Fri, 25 Dec 2026 12:00:00 +0100
+
 bodyguard-of-bits (0.58.0-1) unstable; urgency=medium
 
   * Delete configuration drop-ins and SSH keys (user and host) from the

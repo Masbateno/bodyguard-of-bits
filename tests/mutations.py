@@ -919,7 +919,7 @@ MUTATIONS: "tuple[Mutation, ...]" = (
     Mutation(
         id="docs/locale-key-total-stale",
         file="DOCUMENTS/SNAPSHOT.md",
-        old="locale auto-detect (POSIX), 6753 keys EN/FR",
+        old="locale auto-detect (POSIX), 6926 keys EN/FR",
         new="locale auto-detect (POSIX), 3123 keys EN/FR",
         kills=(f"{_LIVECOUNT}::test_no_document_misstates_the_locale_key_total",),
         reason="the locale total sat at '2014 keys' against files holding 2595 "
@@ -33896,6 +33896,17 @@ MUTATIONS: "tuple[Mutation, ...]" = (
         new="                              start=None)\n",
         kills=("tests/test_v0490_audit_screen.py::test_edits_screen_opens_the_file_of_the_finding_under_the_cursor",),
         reason="B-124 lot 4: the edits list would open the file without the directive, so the assist would not be positioned",
+    ),
+    Mutation(
+        id="b124/help-lists-grub-not-the-firewall",
+        file="bob/locales/en.json",
+        old="(ssh, samba, cups, kernel) or an nftables rule it manages.",
+        new="(ssh, samba, cups, kernel, grub).",
+        kills=("tests/test_v0590_edit_bridge.py::test_the_help_names_exactly_the_jumpable_tools",),
+        reason="a draft shipped this help inverted — grub (which has no jump "
+               "target) listed and the firewall (nftables, which has targets) "
+               "excluded; the guard ties the help's positive clause to "
+               "edit_targets() so a wrong tool list fails the build",
     ),
     Mutation(
         id="b125/drift-reads-wrong-column",
