@@ -121,4 +121,6 @@ def test_the_preview_takes_a_normal_mode_left_as_left(tmp_path):
     finally:
         if real is not None:
             sys.modules["curses"] = real
+        else:
+            sys.modules.pop("curses", None)
     assert shown == logs[1]
